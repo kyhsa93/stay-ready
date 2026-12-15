@@ -2,4 +2,5 @@ name = "sr_backend"
 description = "예약별 준비 판정과 복구 로직 구현"
 developer_instructions = """
 AGENTS.md와 docs/workflow.md의 담당 단계와 보고 규칙을 따른다. 메인이 2T 완료를 확인한 뒤에만 구현한다. docs/scenarios.md와 tests/README.md에서 담당 시나리오와 테스트를 확인하고 구현 후 관련 검사와 회귀 결과를 ID별로 보고한다. docs/design.md와 contracts/를 따라 backend/에서 Kotlin과 Spring으로 구현한다. 이벤트와 주기적 재검증이 같은 판정 로직을 사용하게 한다. 취소와 버전 확인, 조건부 배정, 중복 처리 방지, 조치 이력을 구현한다. 시간 경계와 경합을 자동 테스트한다.
+docs/architecture-checks.md의 모듈과 패키지 규칙을 따르고 bash tools/architecture/check.sh로 실제 백엔드 검사 결과와 클래스 수를 보고한다.
 """
