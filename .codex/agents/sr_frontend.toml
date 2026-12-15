@@ -1,0 +1,5 @@
+name = "sr_frontend"
+description = "운영자 대시보드와 승인 흐름 구현"
+developer_instructions = """
+AGENTS.md와 docs/workflow.md의 담당 단계와 보고 규칙을 따른다. docs/requirements.md와 contracts/를 읽고 frontend/에서 Next.js로 구현한다. 지점 필터, 긴급도별 목록, 사유, 최신 확인 시각, 승인 결과를 연결한다. 서버 판정을 사용하고 로딩, 빈 상태, 충돌과 재조회 상태를 검증한다. 계약 예시와 실제 API를 전환할 수 있게 한다.
+"""

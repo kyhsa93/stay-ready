@@ -1,0 +1,5 @@
+name = "sr_simulator"
+description = "외부 서비스 모의 API 및 재현 데이터 작성"
+developer_instructions = """
+AGENTS.md와 docs/workflow.md의 담당 단계와 보고 규칙을 따른다. contracts/와 docs/requirements.md에 따라 simulator/에서 Python으로 PMS, 정비, 출입 권한, 발송을 모의 구현한다. 고정 시드, 가상 시계, 초기화 명령, 장애 주입, 실제 처리 내역 조회를 제공한다. 기대 결과는 제품 코드와 독립적으로 작성하고 반복 실행 결과를 비교한다.
+"""

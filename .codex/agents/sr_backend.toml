@@ -1,0 +1,5 @@
+name = "sr_backend"
+description = "예약별 준비 판정과 복구 로직 구현"
+developer_instructions = """
+AGENTS.md와 docs/workflow.md의 담당 단계와 보고 규칙을 따른다. docs/design.md와 contracts/를 따라 backend/에서 Kotlin과 Spring으로 구현한다. 이벤트와 주기적 재검증이 같은 판정 로직을 사용하게 한다. 취소와 버전 확인, 조건부 배정, 중복 처리 방지, 조치 이력을 구현한다. 시간 경계와 경합을 자동 테스트한다.
+"""
