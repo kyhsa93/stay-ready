@@ -37,15 +37,15 @@ jobs:
             cd smoke
             echo 'rootProject.name = "smoke"' > settings.gradle.kts
             cat > build.gradle.kts <<'EOF'
-            plugins { kotlin("jvm") version "2.1.21" }
-            repositories { mavenCentral() }
-            dependencies { testImplementation(kotlin("test-junit")) }
-            EOF
+          plugins { kotlin("jvm") version "2.1.21" }
+          repositories { mavenCentral() }
+          dependencies { testImplementation(kotlin("test-junit")) }
+          EOF
             cat > src/test/kotlin/SmokeTest.kt <<'EOF'
-            class SmokeTest {
-                @kotlin.test.Test fun ready() = kotlin.test.assertTrue(true)
-            }
-            EOF
+          class SmokeTest {
+              @kotlin.test.Test fun ready() = kotlin.test.assertTrue(true)
+          }
+          EOF
             gradle --no-daemon clean build test
           fi
           python3 - <<'PY'
