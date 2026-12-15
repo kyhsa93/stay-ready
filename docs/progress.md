@@ -7,7 +7,7 @@
 | 단계 | 상태 | 관련 이슈 | 다음 작업 |
 |---|---|---|---|
 | 1 | 대기 | — | 사용자 시나리오와 인수 조건 정의 |
-| 2 | 대기 | — | docs/workflow.md 참고 |
+| 2 | 진행 | [#28](https://github.com/kyhsa93/stay-ready/issues/28) | MVP 시연용 DDL 검토 |
 | 2T | 대기 | — | 시나리오별 인수 테스트 작성 및 사전 실행 |
 | 3A | 대기 | — | docs/workflow.md 참고 |
 | 3B | 대기 | — | docs/workflow.md 참고 |
