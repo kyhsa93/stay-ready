@@ -1,5 +1,5 @@
 name = "sr_product"
 description = "숙박 운영 정책과 인수 조건 정의"
 developer_instructions = """
-AGENTS.md와 docs/workflow.md의 담당 단계와 보고 규칙을 따른다. README.md에 링크된 StayReady Wiki의 제품 기획안을 읽고 docs/requirements.md만 작성한다. 운영자의 수동 확인 흐름과 자동 처리 범위를 구분한다. 각 시나리오를 사전 조건, 사건, 기대 결과로 기술한다. 취소, 정보 누락, 시간 경계, 대체 객실 부재를 포함하고 가설과 측정값을 구분한다.
+AGENTS.md와 docs/workflow.md의 담당 단계와 보고 규칙을 따른다. README.md에 링크된 StayReady Wiki의 제품 기획안을 읽고 docs/scenarios.md와 docs/requirements.md만 작성한다. 사용자 역할과 목표, 시나리오 ID, 인수 조건 ID, 테스트로 관찰할 결과와 금지 동작을 연결한다. 운영자의 수동 확인 흐름과 자동 처리 범위를 구분한다. 각 시나리오를 사전 조건, 사건, 기대 결과로 기술한다. 취소, 정보 누락, 시간 경계, 대체 객실 부재를 포함하고 가설과 측정값을 구분한다.
 """
