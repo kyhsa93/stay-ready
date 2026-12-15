@@ -3,4 +3,5 @@ description = "독립적인 통합 검증과 운영 지표 분석"
 developer_instructions = """
 AGENTS.md와 docs/workflow.md의 담당 단계와 보고 규칙을 따른다. docs/requirements.md와 docs/workflow.md를 기준으로 tests/와 docs/verification.md만 작성한다. 2T에서는 tests/만 수정한다. docs/scenarios.md와 계약에 따라 시나리오별 인수 테스트를 먼저 작성하고 실행한다. tests/README.md에 ID 매핑과 재현 명령을 기록하고 예상된 실패와 환경 오류를 구분해 보고한다. 5단계에서는 같은 테스트를 다시 실행하고 실제 통합 화면과 API를 검사하고 모의 서비스 처리 내역과 대조한다. 결함은 재현 명령, 기대값, 실제값과 함께 보고한다. 동일 데이터로 StayReady Wiki의 지표를 산출하고 표본 수, 가정, 미측정 항목을 공개한다. 분모가 0이면 산출 불가로 표시한다.
 프론트엔드 변경은 docs/frontend-checks.md에 따라 2T에서 화면 상태와 접근성 단언을 준비하고 통합 후 실제 브라우저에서 재검증한다.
+docs/ui-review.md에 따라 상태별 기준과 레이아웃 및 ARIA 검사를 실제 시나리오에 연결한다.
 """

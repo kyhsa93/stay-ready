@@ -12,8 +12,10 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@feature-sliced/steiger-plugin": "0.8.2",
+    "@fontsource/noto-sans-kr": "5.3.2",
     "@lhci/cli": "0.17.0",
     "@playwright/test": "1.66.0",
+    "@storybook/nextjs-vite": "11.0.5",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
     "@types/node": "24.19.5",
@@ -28,7 +30,9 @@
     "openapi-typescript": "7.13.0",
     "prettier": "3.10.3",
     "steiger": "0.10.0",
+    "storybook": "11.0.5",
     "typescript": "5.9.3",
+    "vite": "8.4.3",
     "vitest": "5.1.2",
     "yaml": "2.9.1"
   },
@@ -39,8 +43,8 @@
     "dev": "next dev",
     "start": "next start",
     "build": "next build --webpack",
-    "lint": "eslint src e2e --max-warnings=0",
-    "format": "prettier --check src e2e scripts *.mjs *.ts .*.cjs",
+    "lint": "eslint src e2e ui .storybook --max-warnings=0",
+    "format": "prettier --check src e2e ui/*.ts .storybook scripts *.mjs *.ts .*.cjs",
     "typecheck": "next typegen && tsc --noEmit",
     "architecture": "steiger src && depcruise src --config .dependency-cruiser.cjs",
     "test": "vitest run",
@@ -49,6 +53,9 @@
     "api:generate": "NODE_PATH=./node_modules node scripts/contracts.mjs --write",
     "api:check": "NODE_PATH=./node_modules node scripts/contracts.mjs",
     "unused": "knip",
-    "lighthouse": "lhci collect && lhci assert"
+    "lighthouse": "lhci collect && lhci assert",
+    "ui": "playwright test -c ui.config.ts",
+    "storybook": "storybook dev -p 6006",
+    "storybook:build": "storybook build --disable-telemetry"
   }
 }

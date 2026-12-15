@@ -4,9 +4,19 @@
     "src/**/*.{test,spec}.{ts,tsx}",
     "e2e/**/*.spec.ts",
     "scripts/*.mjs",
-    "steiger.config.ts"
+    "steiger.config.ts",
+    "ui/**/*.spec.ts",
+    "ui.config.ts",
+    "src/**/*.stories.tsx",
+    ".storybook/main.ts"
   ],
-  "project": ["src/**/*.{ts,tsx}", "e2e/**/*.ts", "scripts/*.mjs"],
+  "project": [
+    "src/**/*.{ts,tsx}",
+    "e2e/**/*.ts",
+    "scripts/*.mjs",
+    "ui/**/*.ts",
+    ".storybook/**/*.ts"
+  ],
   "ignore": ["src/shared/api/generated/**"],
   "ignoreDependencies": ["yaml"]
 }

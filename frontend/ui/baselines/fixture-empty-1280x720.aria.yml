@@ -1,0 +1,7 @@
+- main:
+  - article:
+    - text: /UI 검사 예시 \d+ \/ \d+/
+    - heading "점검 목록" [level=1]
+    - status: 항목 없음
+    - button "다시 확인"
+- alert

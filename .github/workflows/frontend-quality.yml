@@ -13,6 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  STORYBOOK_DISABLE_TELEMETRY: '1'
   NEXT_TELEMETRY_DISABLED: '1'
 
 defaults:
@@ -27,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [lint, typecheck, architecture, unused, test, api-contract, build, e2e, accessibility, lighthouse]
+        check: [lint, typecheck, architecture, unused, test, api-contract, build, e2e, accessibility, lighthouse, ui, 'storybook:build']
     steps:
       - uses: actions/checkout@v6
         with:
@@ -46,20 +47,28 @@ jobs:
         if: matrix.check == 'api-contract'
         run: bash scripts/check-contracts.sh
       - name: Install Chromium
-        if: matrix.check == 'e2e' || matrix.check == 'accessibility'
+        if: matrix.check == 'e2e' || matrix.check == 'accessibility' || matrix.check == 'ui'
         run: npx --no-install playwright install --with-deps chromium
       - name: Prepare production app
-        if: contains(fromJSON('["e2e","accessibility","lighthouse"]'), matrix.check)
+        if: contains(fromJSON('["e2e","accessibility","lighthouse","ui"]'), matrix.check)
         run: npm run build
       - name: Run check
         if: matrix.check != 'api-contract'
         run: npm run ${{ matrix.check }}
       - uses: actions/upload-artifact@v4
-        if: always() && contains(fromJSON('["e2e","accessibility","lighthouse"]'), matrix.check)
+        if: always() && contains(fromJSON('["e2e","accessibility","lighthouse","ui"]'), matrix.check)
         with:
           name: frontend-${{ matrix.check }}
           retention-days: 5
           include-hidden-files: true
           path: |
             frontend/playwright-report/
+            frontend/test-results/**/*.png
             frontend/.lighthouseci/*.html
+      - uses: actions/upload-artifact@v4
+        if: matrix.check == 'storybook:build'
+        with:
+          name: frontend-storybook
+          path: frontend/storybook-static/
+          if-no-files-found: error
+          retention-days: 5

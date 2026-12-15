@@ -1,0 +1,14 @@
+- main:
+  - article:
+    - text: /UI 검사 예시 \d+ \/ \d+/
+    - heading "점검 목록" [level=1]
+    - status: 확인 대기
+    - list:
+      - listitem: 점검 항목 1 확인 전
+      - listitem: 점검 항목 2 확인 전
+    - button "다시 확인"
+  - dialog "변경 확인":
+    - heading "변경 확인" [level=2]
+    - paragraph: 목록을 다시 불러올까요?
+    - button "확인"
+- alert

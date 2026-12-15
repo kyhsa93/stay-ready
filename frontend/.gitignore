@@ -8,3 +8,5 @@ test-results/
 coverage/
 .env*
 !.env.example
+storybook-static/
+.ui-smoke

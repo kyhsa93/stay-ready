@@ -1,0 +1,32 @@
+- main:
+  - article:
+    - text: /UI 검사 예시 \d+ \/ \d+/
+    - heading "점검 목록" [level=1]
+    - status: 목록
+    - list:
+      - listitem: 점검 항목 1 확인 전
+      - listitem: 점검 항목 2 확인 전
+      - listitem: 점검 항목 3 확인 전
+      - listitem: 점검 항목 4 확인 전
+      - listitem: 점검 항목 5 확인 전
+      - listitem: 점검 항목 6 확인 전
+      - listitem: 점검 항목 7 확인 전
+      - listitem: 점검 항목 8 확인 전
+      - listitem: 점검 항목 9 확인 전
+      - listitem: /점검 항목 \d+ 확인 전/
+      - listitem: /점검 항목 \d+ 확인 전/
+      - listitem: /점검 항목 \d+ 확인 전/
+      - listitem: /점검 항목 \d+ 확인 전/
+      - listitem: /점검 항목 \d+ 확인 전/
+      - listitem: /점검 항목 \d+ 확인 전/
+      - listitem: /점검 항목 \d+ 확인 전/
+      - listitem: /점검 항목 \d+ 확인 전/
+      - listitem: /점검 항목 \d+ 확인 전/
+      - listitem: /점검 항목 \d+ 확인 전/
+      - listitem: /점검 항목 \d+ 확인 전/
+      - listitem: /점검 항목 \d+ 확인 전/
+      - listitem: /점검 항목 \d+ 확인 전/
+      - listitem: /점검 항목 \d+ 확인 전/
+      - listitem: /점검 항목 \d+ 확인 전/
+    - button "다시 확인"
+- alert

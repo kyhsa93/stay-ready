@@ -1,0 +1,10 @@
+- main:
+  - article:
+    - text: /UI 검사 예시 \d+ \/ \d+/
+    - heading "점검 목록" [level=1]
+    - status: 인수인계가 필요한 항목입니다. 다음 근무자에게 변경 내역과 확인 절차를 자세히 전달해 주세요.
+    - list:
+      - listitem: 점검 항목 1 확인 전
+      - listitem: 점검 항목 2 확인 전
+    - button "다시 확인"
+- alert
