@@ -1,0 +1,59 @@
+name: Backend build and test
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ hashFiles('backend/gradlew') == '' && '8.14.3' || 'wrapper' }}
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+      - name: Build and test backend or bootstrap fixture
+        run: |
+          if [[ -d backend ]]; then
+            cd backend
+            test -f gradlew || { echo "::error::Missing backend/gradlew"; exit 1; }
+            bash gradlew --no-daemon clean build test
+          else
+            echo "::notice::No backend yet. Running a temporary Kotlin/JUnit fixture only."
+            cd "$RUNNER_TEMP"
+            mkdir -p smoke/src/test/kotlin
+            cd smoke
+            echo 'rootProject.name = "smoke"' > settings.gradle.kts
+            cat > build.gradle.kts <<'EOF'
+            plugins { kotlin("jvm") version "2.1.21" }
+            repositories { mavenCentral() }
+            dependencies { testImplementation(kotlin("test-junit")) }
+            EOF
+            cat > src/test/kotlin/SmokeTest.kt <<'EOF'
+            class SmokeTest {
+                @kotlin.test.Test fun ready() = kotlin.test.assertTrue(true)
+            }
+            EOF
+            gradle --no-daemon clean build test
+          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          cases = [case for file in Path("build/test-results/test").glob("TEST-*.xml")
+                   for case in ET.parse(file).iter("testcase") if case.find("skipped") is None]
+          if not cases or any(c.find("failure") is not None or c.find("error") is not None for c in cases):
+              raise SystemExit("Expected at least one executed test and no failures")
+          print(f"Passed {len(cases)} tests")
+          PY
