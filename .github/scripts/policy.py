@@ -32,7 +32,10 @@ def check(pr, commits, others):
         errors.append("PR 제목 형식 오류. 예시: feat(api): 예약 조회 추가")
     if not commits or len(commits) != pr["commits"]:
         errors.append("전체 커밋을 확인하지 못했습니다. PR 범위를 확인하세요.")
-    for index, message in enumerate(commits, 1):
+    for index, item in enumerate(commits, 1):
+        if len(item["parents"]) >= 2:
+            continue
+        message = item["commit"]["message"]
         if not valid(message.partition("\n")[0]):
             errors.append(f"{index}번째 커밋 제목 형식 오류. 예시: fix: 중복 발송 방지")
     number = issue_id(pr["body"])
@@ -60,7 +63,7 @@ def main():
     pr = api(path)
     commits = api(path + "/commits?per_page=100", many=True)
     others = api("pulls?state=all&per_page=100", many=True)
-    errors = check(pr, [c["commit"]["message"] for c in commits], others)
+    errors = check(pr, commits, others)
     target = issue_id(pr["body"])
     if target:
         issue = api(f"issues/{target}")
@@ -70,7 +73,8 @@ def main():
         print(f"::error::{error}")
     if errors:
         sys.exit(1)
-    print(f"PR #{number}, 이슈 #{target}, 커밋 {len(commits)}개 검사 통과")
+    merges = sum(len(item["parents"]) >= 2 for item in commits)
+    print(f"PR #{number}, 이슈 #{target} 검사 통과 (전체 {len(commits)}개, 병합 커밋 {merges}개 제목 제외)")
 
 
 if __name__ == "__main__":
