@@ -3,4 +3,5 @@ description = "운영자 대시보드와 승인 흐름 구현"
 developer_instructions = """
 AGENTS.md와 docs/workflow.md의 담당 단계와 보고 규칙을 따른다. 메인이 2T 완료를 확인한 뒤에만 구현한다. docs/scenarios.md와 tests/README.md에서 담당 시나리오와 테스트를 확인하고 구현 후 관련 검사와 회귀 결과를 ID별로 보고한다. docs/requirements.md와 contracts/를 읽고 frontend/에서 Next.js로 구현한다. 지점 필터, 긴급도별 목록, 사유, 최신 확인 시각, 승인 결과를 연결한다. 서버 판정을 사용하고 로딩, 빈 상태, 충돌과 재조회 상태를 검증한다. 계약 예시와 실제 API를 전환할 수 있게 한다.
 프론트엔드 변경은 docs/frontend-checks.md에 따라 src/app 기반 화면을 구현하고 실제 화면에 품질 검사와 시나리오 테스트를 연결한다.
+docs/ui-review.md에 따라 실제 화면별 Storybook 스토리와 화면 비교 대상을 준비한다.
 """

@@ -1,6 +1,6 @@
 # Next.js 품질 검사
 
-Node.js 24에서 frontend/로 이동해 `npm ci`를 실행한다. PR과 main 푸시마다 Frontend quality의 10개 작업이 독립적으로 실행된다. 앱이 없으면 CI가 tools/frontend-smoke의 예시를 임시 체크아웃에 복사한다. 예시 통과는 제품 기능의 검증 근거가 될 수 없다. 실제 앱은 frontend/src/app에 구현하고 실제 테스트를 함께 제출한다.
+Node.js 24에서 frontend/로 이동해 `npm ci`를 실행한다. PR과 main 푸시마다 Frontend quality의 12개 작업이 독립적으로 실행된다. 앱이 없으면 CI가 tools/frontend-smoke의 예시를 임시 체크아웃에 복사한다. 예시 통과는 제품 기능의 검증 근거가 될 수 없다. 실제 앱은 frontend/src/app에 구현하고 실제 테스트를 함께 제출한다.
 
 | 작업 | 실행 명령 | 확인 사항 |
 |---|---|---|
@@ -14,6 +14,10 @@ Node.js 24에서 frontend/로 이동해 `npm ci`를 실행한다. PR과 main 푸
 | e2e | `npm run e2e` | Chromium에서 운영자 시나리오 재현 |
 | accessibility | `npm run accessibility` | Playwright와 axe-core로 화면 상태별 접근성 검사 |
 | lighthouse | `npm run lighthouse` | 첫 화면 성능 80점, 접근성 90점 미만 경고 |
+| ui | `npm run ui` | 화면 비교, 레이아웃, 반응형, ARIA 검사 |
+| storybook:build | `npm run storybook:build` | 스토리 빌드 |
+
+[기준 이미지 관리와 독립 UI 리뷰](ui-review.md)를 따른다.
 
 ## 설계와 테스트
 
