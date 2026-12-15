@@ -1,0 +1,40 @@
+name: Kotlin lint
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install ktlint 2.0.0
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/pinterest/ktlint/releases/download/2.0.0/ktlint_linux-x86-64 -o ktlint
+          echo '78c02e7af9127883b76fe691ff6607d140b4d6fcb09f3d19847fa111fe96c4f0  ktlint' | sha256sum -c -
+          chmod +x ktlint
+      - name: Verify lint detection
+        working-directory: ${{ runner.temp }}
+        run: |
+          echo 'class Example' > Example.kt
+          ./ktlint Example.kt
+          echo 'class Example{val x=1}' > Example.kt
+          if ./ktlint Example.kt > violations.log 2>&1; then exit 1; fi
+          grep -q 'Example.kt:' violations.log
+      - name: Check tracked backend Kotlin and Gradle scripts
+        run: |
+          git ls-files -z -- 'backend/*.kt' 'backend/*.kts' > "$RUNNER_TEMP/sources"
+          if [[ ! -s "$RUNNER_TEMP/sources" ]]; then
+            echo "::notice::No tracked backend Kotlin sources. Only lint fixtures were checked."
+            exit 0
+          fi
+          xargs -0 "$RUNNER_TEMP/ktlint" < "$RUNNER_TEMP/sources"
