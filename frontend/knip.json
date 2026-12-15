@@ -1,0 +1,12 @@
+{
+  "entry": [
+    "src/app/**/{page,layout,route,loading,error,not-found,template,default,global-error}.{ts,tsx}",
+    "src/**/*.{test,spec}.{ts,tsx}",
+    "e2e/**/*.spec.ts",
+    "scripts/*.mjs",
+    "steiger.config.ts"
+  ],
+  "project": ["src/**/*.{ts,tsx}", "e2e/**/*.ts", "scripts/*.mjs"],
+  "ignore": ["src/shared/api/generated/**"],
+  "ignoreDependencies": ["yaml"]
+}

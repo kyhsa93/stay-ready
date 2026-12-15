@@ -1,0 +1,65 @@
+name: Frontend quality
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
+defaults:
+  run:
+    working-directory: frontend
+
+jobs:
+  frontend:
+    name: Frontend / ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [lint, typecheck, architecture, unused, test, api-contract, build, e2e, accessibility, lighthouse]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: bash scripts/prepare-ci.sh
+      - name: Validate formatting
+        if: matrix.check == 'lint'
+        run: npm run format
+      - name: Verify generated API types
+        if: matrix.check == 'api-contract'
+        run: bash scripts/check-contracts.sh
+      - name: Install Chromium
+        if: matrix.check == 'e2e' || matrix.check == 'accessibility'
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Prepare production app
+        if: contains(fromJSON('["e2e","accessibility","lighthouse"]'), matrix.check)
+        run: npm run build
+      - name: Run check
+        if: matrix.check != 'api-contract'
+        run: npm run ${{ matrix.check }}
+      - uses: actions/upload-artifact@v4
+        if: always() && contains(fromJSON('["e2e","accessibility","lighthouse"]'), matrix.check)
+        with:
+          name: frontend-${{ matrix.check }}
+          retention-days: 5
+          include-hidden-files: true
+          path: |
+            frontend/playwright-report/
+            frontend/.lighthouseci/*.html
