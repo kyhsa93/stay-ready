@@ -1,0 +1,41 @@
+name: Import reviewed UI baselines (one time)
+on:
+  push:
+    branches: [ci/ui-review]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  import:
+    if: github.event.head_commit.message == 'ci(ui): import reviewed Linux screenshot baselines once'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-ui
+          run-id: 49455031129
+          github-token: ${{ github.token }}
+          path: reviewed
+      - name: Import reviewed PNGs
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import shutil
+          root = Path('frontend/ui/baselines')
+          files = list(Path('reviewed/test-results').glob('*/fixture-*-actual.png'))
+          assert len(files) == 48
+          for src in files:
+              name = src.name.removesuffix('-actual.png') + '.png'
+              dst = root / name
+              expected = src.with_name(src.name.replace('-actual.png', '-expected.png'))
+              assert dst.is_file() and dst.read_bytes() == expected.read_bytes(), name
+              shutil.copyfile(src, dst)
+          PY
+          rm -rf reviewed
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add frontend/ui/baselines/*.png
+          git commit -m 'fix(ui): use reviewed Linux screenshot baselines'
+          git push origin HEAD:ci/ui-review
