@@ -19,6 +19,10 @@ StayReady 디렉토리를 Codex 작업 루트로 열고 아래 요청 중 하나
 | 5. 독립 검증 | sr_qa | 통합 환경과 인수 조건 → tests/, docs/verification.md | 인수 조건별 검사 결과와 지표를 재현할 수 있고 잘못된 객실 안내, 중복 발송, 미탐 사례가 모두 해결됐다. |
 | 6. 제출 준비 | 메인 | 검증 보고서 → README.md, docs/demo.md, docs/ai-usage.md | 실행법, 시연 순서, 설계 선택의 근거, AI 활용 및 검증 내역, 한계를 확인한다. |
 
+## 백엔드 아키텍처 검사
+
+2단계 설계, 3A 구현과 PR 리뷰에 [DDD 및 계층 검사 기준](architecture-checks.md)을 적용한다. 3A와 통합 단계에서는 `bash tools/architecture/check.sh`로 실제 백엔드의 검사 결과를 이슈에 기록한다. 예제만 통과한 상태는 제품 검증으로 인정하지 않는다.
+
 ## REST API 계약 검사
 
 2단계에서 sr_architect는 API별로 `contracts/<서비스>/openapi.yaml`을 작성한다. PR과 main 푸시에서 **REST API contracts**가 실행된다. 이 검사는 실행 중인 서버와 계약의 일치 여부까지 확인하지 않는다. 5단계에서 실제 API의 응답을 대조한다.
