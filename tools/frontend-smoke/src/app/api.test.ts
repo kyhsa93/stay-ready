@@ -4,6 +4,18 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import createClient from "openapi-fetch";
 import { z } from "zod";
+const makeClient = () =>
+  createClient<{
+    "/status": {
+      get: {
+        responses: {
+          200: { content: { "application/json": { ready: boolean } } };
+          503: { content: { "application/json": { code: string } } };
+        };
+      };
+    };
+  }>({ baseUrl: "https://example.test" });
+
 it("validates a mocked HTTP response", async () => {
   const server = setupServer(
     http.get("https://example.test/status", () =>
@@ -12,17 +24,25 @@ it("validates a mocked HTTP response", async () => {
   );
   server.listen();
   try {
-    const client = createClient<{
-      "/status": {
-        get: {
-          responses: {
-            200: { content: { "application/json": { ready: boolean } } };
-          };
-        };
-      };
-    }>({ baseUrl: "https://example.test" });
-    const { data } = await client.GET("/status");
+    const { data } = await makeClient().GET("/status");
     expect(z.object({ ready: z.boolean() }).parse(data).ready).toBe(true);
+  } finally {
+    server.close();
+  }
+});
+
+it("keeps HTTP 503 errors out of successful results", async () => {
+  const server = setupServer(
+    http.get("https://example.test/status", () =>
+      HttpResponse.json({ code: "UNAVAILABLE" }, { status: 503 }),
+    ),
+  );
+  server.listen();
+  try {
+    const { data, error, response } = await makeClient().GET("/status");
+    expect(response.status).toBe(503);
+    expect(data).toBeUndefined();
+    expect(error).toEqual({ code: "UNAVAILABLE" });
   } finally {
     server.close();
   }
