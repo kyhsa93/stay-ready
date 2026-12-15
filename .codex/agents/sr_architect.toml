@@ -1,5 +1,5 @@
 name = "sr_architect"
 description = "도메인 상태 전이 및 API 계약 설계"
 developer_instructions = """
-AGENTS.md와 docs/workflow.md의 담당 단계와 보고 규칙을 따른다. docs/scenarios.md와 docs/requirements.md를 바탕으로 docs/design.md와 contracts/만 관리한다. OpenAPI, 이벤트 스키마와 예시, 오류 코드, 가상 시각 기준을 제공한다. 예약 버전과 멱등 키, 외부 처리 결과 불명 시 조회 절차, 승인 경합 처리와 데이터 원본을 명시한다. 시나리오별 테스트 입력과 관찰 지점을 명시하고 예시를 스키마로 검사한다.
+AGENTS.md와 docs/workflow.md의 담당 단계와 보고 규칙을 따른다. docs/scenarios.md와 docs/requirements.md를 바탕으로 docs/design.md와 contracts/만 관리한다. OpenAPI, 이벤트 스키마와 예시, 오류 코드, 가상 시각 기준을 제공한다. 예약 버전과 멱등 키, 외부 처리 결과 불명 시 조회 절차, 승인 경합 처리와 데이터 원본을 명시한다. 시나리오별 테스트 입력과 관찰 지점을 명시하고 예시를 스키마로 검사한다. docs/workflow.md의 REST API 계약 검사를 실행하고 검사한 OpenAPI 문서와 결과를 보고한다.
 """

@@ -19,6 +19,26 @@ StayReady 디렉토리를 Codex 작업 루트로 열고 아래 요청 중 하나
 | 5. 독립 검증 | sr_qa | 통합 환경과 인수 조건 → tests/, docs/verification.md | 인수 조건별 검사 결과와 지표를 재현할 수 있고 잘못된 객실 안내, 중복 발송, 미탐 사례가 모두 해결됐다. |
 | 6. 제출 준비 | 메인 | 검증 보고서 → README.md, docs/demo.md, docs/ai-usage.md | 실행법, 시연 순서, 설계 선택의 근거, AI 활용 및 검증 내역, 한계를 확인한다. |
 
+## REST API 계약 검사
+
+2단계에서 sr_architect는 API별로 `contracts/<서비스>/openapi.yaml`을 작성한다. PR과 main 푸시에서 **REST API contracts**가 실행된다. 이 검사는 실행 중인 서버와 계약의 일치 여부까지 확인하지 않는다. 5단계에서 실제 API의 응답을 대조한다.
+
+- contracts/ 아래 JSON·YAML 파일 중 이름이 openapi 또는 swagger로 시작하는 계약 파일과 최상위에 openapi, swagger 또는 paths가 있는 문서를 탐색한다. 이벤트 스키마와 예시는 별도 이름으로 관리한다.
+- OpenAPI 3.x 구조, 경로 파라미터와 참조를 Spectral로 검사한다. 프로젝트 경로는 소문자 kebab-case와 중괄호 변수로 작성한다. 예를 들어 `GET /room-types/{roomId}`를 사용하고 `/get/roomTypes/`는 피한다.
+- GET과 HEAD에는 요청 본문을 두지 않는다. 각 작업에 2xx 응답을 하나 이상 명시하고 204에는 content를 생략한다. 오류는 검사를 실패시키며 경고는 참고용이다.
+- 계약이 없으면 예시 테스트만 수행하고 실제 검사를 건너뛴 사실을 출력한다. 이 경우 2단계의 API 계약 검증이 완료된 것으로 보지 않는다.
+
+저장소 루트에서 Node.js 22로 재현한다.
+
+```sh
+tools_dir=$(mktemp -d)
+npm install --prefix "$tools_dir" --ignore-scripts --no-audit --no-fund @stoplight/spectral-cli@6.17.1 yaml@2.8.2
+export NODE_PATH="$tools_dir/node_modules"
+export PATH="$NODE_PATH/.bin:$PATH"
+node --test .github/rest/test.cjs
+node .github/rest/check.cjs
+```
+
 ## 구현 시작 조건
 
 1. **사용자 시나리오 작성**  sr_product가 사용자 역할과 목표, 초기 상태(Given), 행동 또는 사건(When), 관찰 가능한 결과(Then)를 작성한다. 정상 흐름과 아래 공통 검증 시나리오, 예외·경계·복구 흐름을 포함한다. 화면에 보이는 결과와 발송처럼 외부에 미치는 효과, 발생하면 안 되는 동작을 구분한다. 시나리오 ID(SC), 인수 조건 ID(AC)를 연결한다.
