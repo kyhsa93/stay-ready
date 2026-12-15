@@ -1,0 +1,51 @@
+name: CodeQL
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript, java-kotlin]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Detect JVM backend
+        id: scope
+        run: |
+          if [[ '${{ matrix.language }}' == java-kotlin && ! -d backend ]]; then
+            echo "::notice::No backend yet. JVM analysis skipped."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v4
+        if: matrix.language == 'java-kotlin' && steps.scope.outputs.skip != 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: github/codeql-action/init@v4
+        if: steps.scope.outputs.skip != 'true'
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.language == 'java-kotlin' && 'manual' || 'none' }}
+          queries: security-extended
+      - name: Compile JVM sources under CodeQL tracing
+        if: matrix.language == 'java-kotlin' && steps.scope.outputs.skip != 'true'
+        working-directory: backend
+        run: bash gradlew --no-daemon --no-build-cache -Pkotlin.compiler.execution.strategy=in-process clean classes
+      - uses: github/codeql-action/analyze@v4
+        if: steps.scope.outputs.skip != 'true'
+        with:
+          category: /language:${{ matrix.language }}
