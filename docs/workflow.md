@@ -47,8 +47,8 @@ StayReady 디렉토리를 Codex 작업 루트로 열고 아래 요청 중 하나
 - 메인은 열린 PR과 닫힌 PR을 모두 확인한다. 기존 PR이 있으면 같은 브랜치에 후속 커밋을 푸시한다. 미병합 상태로 닫혔다면 기존 PR을 다시 연다. 이미 병합된 PR의 후속 변경은 새 이슈로 분리한다.
 - 새 이슈는 최신 main에서 전용 브랜치(예시 `issue-42-reservation`)를 만든다. 병렬 작업은 이슈별로 별도 worktree를 사용한다. 메인은 첫 변경을 푸시한 뒤 main 대상 PR을 하나 만들고 이슈 댓글에 링크를 남긴다.
 - PR 본문에 `Closes #42`처럼 같은 저장소의 열린 이슈 번호를 한 줄로 적는다. 다른 이슈는 일반 참조로만 남긴다. 커밋 메시지에는 이슈 종료 키워드를 넣지 않는다.
-- PR 제목과 모든 커밋의 첫 줄은 `type(scope)!: 설명` 형식이다. 범위와 호환성 변경 표시(!)는 선택 사항이다. 범위에는 공백이나 괄호를 쓰지 않는다. 허용 유형은 build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test다. 예시는 `feat(api): 예약 조회 추가`와 `fix: 중복 발송 방지`다.
-- GitHub Actions의 `Issue and Conventional Commits`가 PR 생성·편집·재개·커밋 갱신·검토 준비 시 연결과 제목을 검사한다. 병합 전 검사 성공을 확인하고 스쿼시 병합 시에도 같은 제목 규칙을 유지한다.
+- PR 제목과 일반 커밋의 첫 줄은 `type(scope)!: 설명` 형식이다. 범위와 호환성 변경 표시(!)는 선택 사항이다. 범위에는 공백이나 괄호를 쓰지 않는다. 허용 유형은 build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test다. 예시는 `feat(api): 예약 조회 추가`와 `fix: 중복 발송 방지`다.
+- GitHub Actions의 `Issue and Conventional Commits`가 PR 생성·편집·재개·커밋 갱신·검토 준비 시 연결과 제목을 검사한다. 부모가 둘 이상인 병합 커밋은 전체 개수에 포함하되 제목 검사에서 제외한다. 병합 전 검사 성공을 확인하고 스쿼시 병합 시에도 같은 제목 규칙을 유지한다.
 
 ### 진행과 오류 처리
 
