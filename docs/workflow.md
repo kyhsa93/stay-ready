@@ -8,7 +8,7 @@ StayReady 디렉토리를 Codex 작업 루트로 열고 아래 요청 중 하나
 
 | 단계 | 담당 | 입력 → 산출물 | 통과 기준 |
 |---|---|---|---|
-| 1. 문제와 정책 정의 | sr_product | README.md → docs/requirements.md | 정상·예외별 인수 조건에 ID를 부여하고 시간 경계와 지표 분모를 확정한다. |
+| 1. 문제와 정책 정의 | sr_product | [StayReady Wiki](https://github.com/kyhsa93/stay-ready/wiki) → docs/requirements.md | 정상·예외별 인수 조건에 ID를 부여하고 시간 경계와 지표 분모를 확정한다. |
 | 2. 도메인 및 연동 설계 | sr_architect | 요구사항 → docs/design.md, contracts/ | 상태 전이, API, 이벤트 예시, 실패 처리 정책이 일치하며 계약 예시를 검증한다. |
 | 3A. 검증 및 복구 | sr_backend | 설계와 계약 → backend/ | 중복·역순 이벤트, 승인 경합, 응답 유실 테스트가 통과한다. |
 | 3B. 운영 화면 | sr_frontend | 요구사항과 계약 예시 → frontend/ | 긴급 예약에서 원인 확인, 대체 객실 승인, 실패 후 재조회까지 시연한다. |

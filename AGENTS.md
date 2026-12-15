@@ -1,6 +1,6 @@
 # StayReady 개발 워크플로
 
-README.md는 제품 가설과 범위, docs/workflow.md는 단계별 산출물과 통과 기준이다. 작업 전 둘을 읽는다. 문서와 보고는 한국어로 작성한다. 가상 데이터와 모의 API만 사용한다.
+[StayReady Wiki](https://github.com/kyhsa93/stay-ready/wiki)는 제품 가설과 범위, docs/workflow.md는 단계별 산출물과 통과 기준이다. 작업 전 둘을 읽는다. 문서와 보고는 한국어로 작성한다. 가상 데이터와 모의 API만 사용한다.
 
 ## 메인 에이전트
 
