@@ -23,6 +23,10 @@ StayReady 디렉토리를 Codex 작업 루트로 열고 아래 요청 중 하나
 
 2단계 설계, 3A 구현과 PR 리뷰에 [DDD 및 계층 검사 기준](architecture-checks.md)을 적용한다. 3A와 통합 단계에서는 `bash tools/architecture/check.sh`로 실제 백엔드의 검사 결과를 이슈에 기록한다. 예제만 통과한 상태는 제품 검증으로 인정하지 않는다.
 
+## 프론트엔드 검사
+
+2단계 설계부터 2T·3B와 독립 리뷰까지 [Next.js 품질 검사](frontend-checks.md)를 적용한다. 메인은 PR의 실제 검사 대상과 실패한 작업을 이슈에 기록한다.
+
 ## REST API 계약 검사
 
 2단계에서 sr_architect는 API별로 `contracts/<서비스>/openapi.yaml`을 작성한다. PR과 main 푸시에서 **REST API contracts**가 실행된다. 이 검사는 실행 중인 서버와 계약의 일치 여부까지 확인하지 않는다. 5단계에서 실제 API의 응답을 대조한다.
