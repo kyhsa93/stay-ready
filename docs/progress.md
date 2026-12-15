@@ -1,12 +1,14 @@
 # 개발 진행 기록
 
-| 단계 | 상태 | 근거 및 검사 결과 | 다음 작업 |
+[GitHub Issues](https://github.com/kyhsa93/stay-ready/issues)의 단계별 요약이다. 작업과 오류 번호는 해당 이슈로 연결한다. 상세 근거는 이슈에 기록한다.
+
+| 단계 | 상태 | 관련 이슈 | 다음 작업 |
 |---|---|---|---|
-| 1 | 대기 | 미실행 | docs/workflow.md 참고 |
-| 2 | 대기 | 미실행 | docs/workflow.md 참고 |
-| 3A | 대기 | 미실행 | docs/workflow.md 참고 |
-| 3B | 대기 | 미실행 | docs/workflow.md 참고 |
-| 3C | 대기 | 미실행 | docs/workflow.md 참고 |
-| 4 | 대기 | 미실행 | docs/workflow.md 참고 |
-| 5 | 대기 | 미실행 | docs/workflow.md 참고 |
-| 6 | 대기 | 미실행 | docs/workflow.md 참고 |
+| 1 | 대기 | — | docs/workflow.md 참고 |
+| 2 | 대기 | — | docs/workflow.md 참고 |
+| 3A | 대기 | — | docs/workflow.md 참고 |
+| 3B | 대기 | — | docs/workflow.md 참고 |
+| 3C | 대기 | — | docs/workflow.md 참고 |
+| 4 | 대기 | — | docs/workflow.md 참고 |
+| 5 | 대기 | — | docs/workflow.md 참고 |
+| 6 | 대기 | — | docs/workflow.md 참고 |
