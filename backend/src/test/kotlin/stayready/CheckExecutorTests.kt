@@ -9,7 +9,9 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.testcontainers.mysql.MySQLContainer
+import stayready.change.application.command.CreateRoomChangeService
 import stayready.change.application.command.FindCandidatesService
+import stayready.change.application.command.PublishProposalsService
 import stayready.change.application.command.RecommendRoomsService
 import stayready.change.application.command.StartRoomChangeService
 import stayready.change.domain.ChangeStage
@@ -280,7 +282,8 @@ class CheckExecutorTests {
             val events = JdbcEventStore(jdbc, tx)
             val store = JdbcCheckStore(jdbc, tx)
             val queries = JdbcChangeIntake(jdbc)
-            val intake = StartRoomChangeService(events, queries, changes, JdbcReservationHistory(jdbc, tx), mapper, tx, clock)
+            val create = CreateRoomChangeService(queries, changes, JdbcReservationHistory(jdbc, tx), tx, clock)
+            val intake = StartRoomChangeService(create, events, mapper, clock)
             val executor =
                 ExecuteCheckService(
                     JdbcCheckQueue(jdbc, mapper),
@@ -417,7 +420,8 @@ class CheckExecutorTests {
             val events = JdbcEventStore(jdbc, tx)
             val store = JdbcCheckStore(jdbc, tx)
             val queries = JdbcChangeIntake(jdbc)
-            val intake = StartRoomChangeService(events, queries, changes, JdbcReservationHistory(jdbc, tx), mapper, tx, clock)
+            val create = CreateRoomChangeService(queries, changes, JdbcReservationHistory(jdbc, tx), tx, clock)
+            val intake = StartRoomChangeService(create, events, mapper, clock)
             val executor =
                 ExecuteCheckService(
                     JdbcCheckQueue(jdbc, mapper),
@@ -447,7 +451,9 @@ class CheckExecutorTests {
                     source.condition(property, roomId)
                 }
             val lookup = FindCandidatesService(AvailabilityAdapterImpl(client, mapper), housekeeping, clock)
-            val proposals = RecommendRoomsService(JdbcProposalState(jdbc), changes, lookup, tx, JdbcReservationHistory(jdbc, tx), clock)
+            val proposalState = JdbcProposalState(jdbc)
+            val publish = PublishProposalsService(proposalState, changes, tx, JdbcReservationHistory(jdbc, tx), clock)
+            val proposals = RecommendRoomsService(publish, proposalState, lookup, clock)
             val rooms = "available-rooms?grade=G&checkInDate=2026-12-16&checkOutDate=2026-12-18"
             val candidate = "rooms/105/condition"
             val meta = """{"observedAt":"$start","sourceVersion":4,"snapshotId":"s","nextCursor":null,"items":"""

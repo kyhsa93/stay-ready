@@ -96,16 +96,20 @@ class RoomChange private constructor(
         return null
     }
 
-    fun awaitingAssignment(proposalId: String): Boolean =
-        stage == ChangeStage.AWAITING_CONFIRMATIONS && confirmedAssignmentVersion == null &&
-            children.any { it.id == proposalId && it.status == "approved" }
+    val awaitingAssignment: String?
+        get() =
+            if (stage == ChangeStage.AWAITING_CONFIRMATIONS && confirmedAssignmentVersion == null) {
+                children.singleOrNull { it.status == "approved" }?.id
+            } else {
+                null
+            }
 
     fun resolveAssignment(
         proposalId: String,
         result: AssignmentResult,
         at: Instant,
     ): Boolean {
-        if (!awaitingAssignment(proposalId)) return false
+        if (awaitingAssignment != proposalId) return false
         when (result) {
             is AssignmentResult.Confirmed -> {
                 confirmedAssignmentVersion = result.version

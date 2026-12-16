@@ -32,15 +32,15 @@ class ApproveRoomService(
     private val clock: Clock,
     private val mapper: JsonMapper,
 ) {
-    fun execute(request: ApproveRoomCommand): ApproveRoomResult {
-        val before = target(request)
-        existing(before, request)?.let { return it }
+    fun execute(command: ApproveRoomCommand): ApproveRoomResult {
+        val before = target(command)
+        existing(before, command)?.let { return it }
         val evidence = collect(before)
-        return tx.withArrivalLock(request.property, before.reservation) {
-            val current = target(request)
-            existing(current, request)?.let { return@withArrivalLock it }
+        return tx.withArrivalLock(command.property, before.reservation) {
+            val current = target(command)
+            existing(current, command)?.let { return@withArrivalLock it }
             if (current.reservation != before.reservation || current.room != before.room) throw ApiFailure.missing()
-            decide(request, current, evidence)
+            decide(command, current, evidence)
         } ?: throw ApiFailure.missing()
     }
 
