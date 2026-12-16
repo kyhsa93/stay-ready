@@ -3,6 +3,7 @@ package stayready.readiness.interfaces
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestAttribute
@@ -23,6 +24,14 @@ class CheckController(
     private val checks: StartCheckCommandHandler,
     private val records: GetCheckQueryHandler,
 ) {
+    @GetMapping("/api/v1/properties/{propertyId}/reservations/{reservationId}/readiness-checks/{checkId}")
+    fun result(
+        @RequestAttribute("accessScope") scope: AccessScope,
+        @PathVariable propertyId: String,
+        @PathVariable reservationId: String,
+        @PathVariable checkId: String,
+    ) = records.execute(GetCheckQuery(scope, propertyId, reservationId, checkId))
+
     @PostMapping("/api/v1/properties/{propertyId}/arrivals/{reservationId}/readiness-checks")
     fun start(
         @RequestAttribute("accessScope") scope: AccessScope,
