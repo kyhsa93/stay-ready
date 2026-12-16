@@ -1,8 +1,8 @@
 package stayready
 
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.jdbc.core.JdbcTemplate
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.EventBus
 import stayready.readiness.application.command.CheckTicket
 import stayready.readiness.application.command.ExecuteCheckResult
 import stayready.readiness.application.command.FinishCheckCommand
@@ -24,14 +24,14 @@ internal class ReadinessFixture(
     constructor(
         jdbc: JdbcTemplate,
         tx: Transactions,
-        events: ApplicationEventPublisher,
+        events: EventBus,
     ) : this(ReadinessCaseRepositoryImpl(jdbc, events, JsonMapper()), tx)
 
-    val finishHandler = FinishCheckCommandHandler(repository, tx)
-    val assignment = ReviseAssignmentProblemsCommandHandler(repository, tx)
-    val housekeeping = ReviseHousekeepingProblemsCommandHandler(repository, tx)
+    val finishBus = commandBusOf(FinishCheckCommandHandler(repository, tx))
+    val assignment = commandBusOf(ReviseAssignmentProblemsCommandHandler(repository, tx))
+    val housekeeping = commandBusOf(ReviseHousekeepingProblemsCommandHandler(repository, tx))
 
-    fun starter(clock: Clock) = StartCheckCommandHandler(repository, tx, clock)
+    fun starter(clock: Clock) = commandBusOf(StartCheckCommandHandler(repository, tx, clock))
 
     fun start(
         command: StartCheckCommand,
@@ -44,7 +44,7 @@ internal class ReadinessFixture(
         result: ExecuteCheckResult,
         effects: () -> Unit,
     ) = tx.write {
-        val applied = finishHandler.execute(FinishCheckCommand(ticket, at, result))
+        val applied = finishBus.execute(FinishCheckCommand(ticket, at, result))
         if (applied) effects()
         applied
     }

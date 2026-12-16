@@ -33,21 +33,19 @@ import stayready.dispatch.application.Outcome
 import stayready.dispatch.application.command.ExecuteOperationCommand
 import stayready.dispatch.application.command.ExecuteOperationCommandHandler
 import stayready.dispatch.application.command.RecordOperationCommandHandler
-import stayready.dispatch.application.event.OperationTransitionedEvent
 import stayready.dispatch.application.support.GuestNoticeFactory
 import stayready.dispatch.infrastructure.HttpCommandGateway
 import stayready.platform.application.GrantPageSize
 import stayready.platform.application.HousekeepingSource
 import stayready.platform.application.Transactions
 import stayready.platform.application.VirtualClock
+import stayready.platform.application.bus.EventHandler
 import stayready.platform.infrastructure.HttpGrantSource
 import stayready.platform.infrastructure.HttpHousekeepingSource
 import stayready.platform.infrastructure.HttpNoticeSource
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.platform.infrastructure.MySqlConfiguration
-import stayready.readiness.application.command.CancellationEffect
 import stayready.readiness.application.command.CheckControl
-import stayready.readiness.application.command.CheckEffect
 import stayready.readiness.application.command.ExecuteBatchCommandHandler
 import stayready.readiness.application.command.ExecuteCheckCommand
 import stayready.readiness.application.command.ExecuteCheckCommandHandler
@@ -55,7 +53,7 @@ import stayready.readiness.application.command.RegisterBatchArrivalCommandHandle
 import stayready.readiness.application.command.ScheduleBatchCommandHandler
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckResult
-import stayready.readiness.application.event.CheckConcludedEvent
+import stayready.readiness.application.event.CheckCompletedEvent
 import stayready.readiness.application.event.IdentifyAssignmentProblemsEventHandler
 import stayready.readiness.application.event.PublishFinalCheckEventHandler
 import stayready.readiness.application.event.RecoverMissingNoticeEventHandler
@@ -185,6 +183,7 @@ class CheckExecutorTests {
                         RoomChangeRepositoryImpl::class.java,
                         JdbcReservationHistory::class.java,
                         RoomChangeSavedEventHandler::class.java,
+                        stayready.platform.infrastructure.bus.BusConfiguration::class.java,
                     )
                 context.refresh()
                 changes = context.getBean(RoomChangeRepository::class.java)
@@ -205,40 +204,44 @@ class CheckExecutorTests {
             changeTables(jdbc)
             operationTables(jdbc)
             val mapper = JsonMapper()
-            val ledger = operationLedger(jdbc, tx) {}
+            val ledger = operationLedger(jdbc, tx, eventBusOf())
             val delays = JdbcHousekeepingDelays(jdbc)
-            val store = ReadinessFixture(jdbc, tx) {}
+            val store = ReadinessFixture(jdbc, tx, eventBusOf())
             val housekeeping = HttpHousekeepingSource(client, mapper)
             val messages = HttpNoticeSource(client, mapper)
             val checks =
-                ExecuteCheckCommandHandler(
-                    JdbcCheckQueue(jdbc),
-                    store.finishHandler,
-                    tx,
-                    clock,
-                    PmsAdapterImpl(client, mapper),
-                    housekeeping,
-                    HttpGrantSource(client, mapper, GrantPageSize()),
-                    messages,
-                    listOf(
-                        ScheduleHousekeepingAlertEventHandler(
-                            delays,
-                            ledger,
-                            JdbcEventStore(jdbc, tx, receiver(jdbc, tx)),
-                            mapper,
-                            store.housekeeping,
+                commandBusOf(
+                    ExecuteCheckCommandHandler(
+                        JdbcCheckQueue(jdbc),
+                        store.finishBus,
+                        tx,
+                        clock,
+                        PmsAdapterImpl(client, mapper),
+                        housekeeping,
+                        HttpGrantSource(client, mapper, GrantPageSize()),
+                        messages,
+                        eventBusOf(
+                            ScheduleHousekeepingAlertEventHandler(
+                                delays,
+                                ledger,
+                                JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf()),
+                                mapper,
+                                store.housekeeping,
+                            ),
                         ),
                     ),
                 )
             val dispatch =
-                ExecuteOperationCommandHandler(
-                    ledger,
-                    HttpCommandGateway(client, mapper),
-                    RecordOperationCommandHandler(ledger, ledger.completeHandler, tx, clock),
-                    messages,
-                    clock,
-                    mapper,
-                    listOf(HousekeepingAlertGuard(delays, housekeeping, mapper, clock)),
+                commandBusOf(
+                    ExecuteOperationCommandHandler(
+                        ledger,
+                        HttpCommandGateway(client, mapper),
+                        commandBusOf(RecordOperationCommandHandler(ledger, ledger.bus, tx, clock, eventBusOf())),
+                        messages,
+                        clock,
+                        mapper,
+                        listOf(HousekeepingAlertGuard(delays, housekeeping, mapper, clock)),
+                    ),
                 )
 
             fun checkRoom(
@@ -315,8 +318,8 @@ class CheckExecutorTests {
             val mapper = JsonMapper()
             val history = JdbcReservationHistory(jdbc, tx)
             val ledger =
-                operationLedger(jdbc, tx) { OperationTransitionedEventHandler(history).handle(it as OperationTransitionedEvent) }
-            val store = ReadinessFixture(jdbc, tx) { CheckConcludedEventHandler(history).handle(it as CheckConcludedEvent) }
+                operationLedger(jdbc, tx, eventBusOf(OperationTransitionedEventHandler(history)))
+            val store = ReadinessFixture(jdbc, tx, eventBusOf(CheckConcludedEventHandler(history)))
             val pms = PmsAdapterImpl(client, mapper)
             val housekeeping = HttpHousekeepingSource(client, mapper)
             val grantsSource = HttpGrantSource(client, mapper, GrantPageSize())
@@ -326,36 +329,42 @@ class CheckExecutorTests {
             val verifier = GuestNoticeVerifier(state, clock, pms, housekeeping, grantsSource, messages)
             val recovery = RecoverMissingNoticeEventHandler(ledger, commands, state)
             val executor =
-                ExecuteCheckCommandHandler(
-                    JdbcCheckQueue(jdbc),
-                    store.finishHandler,
-                    tx,
-                    clock,
-                    pms,
-                    housekeeping,
-                    grantsSource,
-                    messages,
-                    listOf(
-                        recovery,
+                commandBusOf(
+                    ExecuteCheckCommandHandler(
+                        JdbcCheckQueue(jdbc),
+                        store.finishBus,
+                        tx,
+                        clock,
+                        pms,
+                        housekeeping,
+                        grantsSource,
+                        messages,
+                        eventBusOf(
+                            recovery,
+                        ),
                     ),
                 )
             val results =
-                RecordOperationCommandHandler(
-                    ledger,
-                    ledger.completeHandler,
-                    tx,
-                    clock,
-                    listOf(ScheduleRecheckEventHandler(store.starter(clock), mapper)),
+                commandBusOf(
+                    RecordOperationCommandHandler(
+                        ledger,
+                        ledger.bus,
+                        tx,
+                        clock,
+                        eventBusOf(ScheduleRecheckEventHandler(store.starter(clock), mapper)),
+                    ),
                 )
             val dispatch =
-                ExecuteOperationCommandHandler(
-                    ledger,
-                    HttpCommandGateway(client, mapper),
-                    results,
-                    messages,
-                    clock,
-                    mapper,
-                    listOf(StandaloneNoticeGuard(state, verifier)),
+                commandBusOf(
+                    ExecuteOperationCommandHandler(
+                        ledger,
+                        HttpCommandGateway(client, mapper),
+                        results,
+                        messages,
+                        clock,
+                        mapper,
+                        listOf(StandaloneNoticeGuard(state, verifier)),
+                    ),
                 )
 
             fun check(trigger: String = "event") {
@@ -434,22 +443,24 @@ class CheckExecutorTests {
         withSources { jdbc, tx, client ->
             changeTables(jdbc)
             val mapper = JsonMapper()
-            val events = JdbcEventStore(jdbc, tx, receiver(jdbc, tx))
-            val store = ReadinessFixture(jdbc, tx) {}
+            val events = JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf())
+            val store = ReadinessFixture(jdbc, tx, eventBusOf())
             val queries = JdbcChangeIntake(jdbc)
-            val create = CreateRoomChangeCommandHandler(queries, changes, tx, clock)
-            val intake = AssignmentProblemWorker(events, mapper, AssignmentProblemEventHandler(create), clock)
+            val create = commandBusOf(CreateRoomChangeCommandHandler(queries, changes, tx, clock))
+            val intake = AssignmentProblemWorker(events, mapper, eventBusOf(AssignmentProblemEventHandler(create)), clock)
             val executor =
-                ExecuteCheckCommandHandler(
-                    JdbcCheckQueue(jdbc),
-                    store.finishHandler,
-                    tx,
-                    clock,
-                    PmsAdapterImpl(client, mapper),
-                    HttpHousekeepingSource(client, mapper),
-                    HttpGrantSource(client, mapper, GrantPageSize()),
-                    HttpNoticeSource(client, mapper),
-                    listOf(IdentifyAssignmentProblemsEventHandler(JdbcAssignmentProblems(jdbc), events, mapper, store.assignment)),
+                commandBusOf(
+                    ExecuteCheckCommandHandler(
+                        JdbcCheckQueue(jdbc),
+                        store.finishBus,
+                        tx,
+                        clock,
+                        PmsAdapterImpl(client, mapper),
+                        HttpHousekeepingSource(client, mapper),
+                        HttpGrantSource(client, mapper, GrantPageSize()),
+                        HttpNoticeSource(client, mapper),
+                        eventBusOf(IdentifyAssignmentProblemsEventHandler(JdbcAssignmentProblems(jdbc), events, mapper, store.assignment)),
+                    ),
                 )
 
             fun check() {
@@ -586,22 +597,24 @@ class CheckExecutorTests {
         withSources { jdbc, tx, client ->
             changeTables(jdbc)
             val mapper = JsonMapper()
-            val events = JdbcEventStore(jdbc, tx, receiver(jdbc, tx))
-            val store = ReadinessFixture(jdbc, tx) {}
+            val events = JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf())
+            val store = ReadinessFixture(jdbc, tx, eventBusOf())
             val queries = JdbcChangeIntake(jdbc)
-            val create = CreateRoomChangeCommandHandler(queries, changes, tx, clock)
-            val intake = AssignmentProblemWorker(events, mapper, AssignmentProblemEventHandler(create), clock)
+            val create = commandBusOf(CreateRoomChangeCommandHandler(queries, changes, tx, clock))
+            val intake = AssignmentProblemWorker(events, mapper, eventBusOf(AssignmentProblemEventHandler(create)), clock)
             val executor =
-                ExecuteCheckCommandHandler(
-                    JdbcCheckQueue(jdbc),
-                    store.finishHandler,
-                    tx,
-                    clock,
-                    PmsAdapterImpl(client, mapper),
-                    HttpHousekeepingSource(client, mapper),
-                    HttpGrantSource(client, mapper, GrantPageSize()),
-                    HttpNoticeSource(client, mapper),
-                    listOf(IdentifyAssignmentProblemsEventHandler(JdbcAssignmentProblems(jdbc), events, mapper, store.assignment)),
+                commandBusOf(
+                    ExecuteCheckCommandHandler(
+                        JdbcCheckQueue(jdbc),
+                        store.finishBus,
+                        tx,
+                        clock,
+                        PmsAdapterImpl(client, mapper),
+                        HttpHousekeepingSource(client, mapper),
+                        HttpGrantSource(client, mapper, GrantPageSize()),
+                        HttpNoticeSource(client, mapper),
+                        eventBusOf(IdentifyAssignmentProblemsEventHandler(JdbcAssignmentProblems(jdbc), events, mapper, store.assignment)),
+                    ),
                 )
 
             sources()
@@ -621,7 +634,7 @@ class CheckExecutorTests {
                 }
             val lookup = CandidateEvidenceCollector(AvailabilityAdapterImpl(client, mapper), housekeeping, clock)
             val proposalState = JdbcProposalState(jdbc)
-            val publish = PublishProposalsCommandHandler(proposalState, changes, tx, clock)
+            val publish = commandBusOf(PublishProposalsCommandHandler(proposalState, changes, tx, clock))
             val proposals = ProposalRefreshWorker(publish, proposalState, lookup, clock)
             val rooms = "available-rooms?grade=G&checkInDate=2026-12-16&checkOutDate=2026-12-18"
             val candidate = "rooms/105/condition"
@@ -699,25 +712,27 @@ class CheckExecutorTests {
                     "confirmed_assignment_version,notice_id) VALUES('p','A','rechecking','c',NOW(),'problem',NOW(),2,'n')",
             )
             val mapper = JsonMapper()
-            val events = JdbcEventStore(jdbc, tx, receiver(jdbc, tx))
+            val events = JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf())
             val history = JdbcReservationHistory(jdbc, tx)
-            val store = ReadinessFixture(jdbc, tx) { CheckConcludedEventHandler(history).handle(it as CheckConcludedEvent) }
-            val apply = ApplyFinalCheckCommandHandler(JdbcFinalCheckState(jdbc), changes, tx)
-            val consumer = FinalCheckWorker(events, mapper, ReadinessCheckCompletedEventHandler(apply), clock)
+            val store = ReadinessFixture(jdbc, tx, eventBusOf(CheckConcludedEventHandler(history)))
+            val apply = commandBusOf(ApplyFinalCheckCommandHandler(JdbcFinalCheckState(jdbc), changes, tx))
+            val consumer = FinalCheckWorker(events, mapper, eventBusOf(ReadinessCheckCompletedEventHandler(apply)), clock)
             val publisher = PublishFinalCheckEventHandler(events, mapper)
             var before: (String) -> String? = { null }
             val executor =
-                ExecuteCheckCommandHandler(
-                    JdbcCheckQueue(jdbc),
-                    store.finishHandler,
-                    tx,
-                    clock,
-                    PmsAdapterImpl(client, mapper),
-                    HttpHousekeepingSource(client, mapper),
-                    HttpGrantSource(client, mapper, GrantPageSize()),
-                    HttpNoticeSource(client, mapper),
-                    listOf(publisher),
-                    listOf(CheckControl { before(it.trigger) }),
+                commandBusOf(
+                    ExecuteCheckCommandHandler(
+                        JdbcCheckQueue(jdbc),
+                        store.finishBus,
+                        tx,
+                        clock,
+                        PmsAdapterImpl(client, mapper),
+                        HttpHousekeepingSource(client, mapper),
+                        HttpGrantSource(client, mapper, GrantPageSize()),
+                        HttpNoticeSource(client, mapper),
+                        eventBusOf(publisher),
+                        listOf(CheckControl { before(it.trigger) }),
+                    ),
                 )
 
             fun run(
@@ -773,7 +788,7 @@ class CheckExecutorTests {
                     if (trigger == "manual") {
                         "source-failure"
                     } else {
-                        run("manual", "failure")
+                        CompletableFuture.supplyAsync { run("manual", "failure") }.get(10, TimeUnit.SECONDS)
                         null
                     }
                 }
@@ -783,7 +798,7 @@ class CheckExecutorTests {
                 assertFalse(events.relayNext(clock.instant()))
                 assertEquals("rechecking", state())
                 before = { trigger ->
-                    if (trigger == "final") run("manual", "replacement")
+                    if (trigger == "final") CompletableFuture.supplyAsync { run("manual", "replacement") }.get(10, TimeUnit.SECONDS)
                     null
                 }
                 val replaced = run("final")
@@ -812,18 +827,19 @@ class CheckExecutorTests {
                     "updated_at DATETIME(6),PRIMARY KEY(property_id,check_id))",
             )
             val mapper = JsonMapper()
-            val store = ReadinessFixture(jdbc, tx) {}
+            val store = ReadinessFixture(jdbc, tx, eventBusOf())
             val pms = PmsAdapterImpl(client, mapper)
             val checks =
                 ExecuteCheckCommandHandler(
                     JdbcCheckQueue(jdbc),
-                    store.finishHandler,
+                    store.finishBus,
                     tx,
                     clock,
                     pms,
                     HttpHousekeepingSource(client, mapper),
                     HttpGrantSource(client, mapper, GrantPageSize()),
                     HttpNoticeSource(client, mapper),
+                    eventBusOf(),
                 )
             val batches = JdbcBatchQueue(jdbc)
             val repository = BatchRepositoryImpl(jdbc)
@@ -835,8 +851,8 @@ class CheckExecutorTests {
                     tx,
                     clock,
                 )
-            val handler = ExecuteBatchCommandHandler(batches, pms, repository, register, checks, tx, clock)
-            val worker = BatchWorker(batches, ScheduleBatchCommandHandler(tx, repository, clock), handler, clock)
+            val handler = ExecuteBatchCommandHandler(batches, pms, repository, commandBusOf(register, checks), tx, clock)
+            val worker = BatchWorker(batches, commandBusOf(ScheduleBatchCommandHandler(tx, repository, clock), handler), clock)
             val today = "reservations?arrivalDate=2026-12-16"
 
             fun read(sql: String) = jdbc.queryForObject(sql, String::class.java)
@@ -890,35 +906,38 @@ class CheckExecutorTests {
         client: HttpServiceClient,
     ) {
         val mapper = JsonMapper()
-        val store = ReadinessFixture(jdbc, tx) {}
+        val store = ReadinessFixture(jdbc, tx, eventBusOf())
         val queue = JdbcCheckQueue(jdbc)
         val changes = mutableListOf<String>()
         val cancelled = mutableListOf<String>()
         var before: (String) -> Unit = {}
         val executor =
-            ExecuteCheckCommandHandler(
-                queue,
-                store.finishHandler,
-                tx,
-                clock,
-                PmsAdapterImpl(client, mapper),
-                HttpHousekeepingSource(client, mapper),
-                HttpGrantSource(client, mapper, GrantPageSize()),
-                HttpNoticeSource(client, mapper),
-                listOf(
-                    CheckEffect {
-                        assertTrue(TransactionSynchronizationManager.isActualTransactionActive())
-                        changes.add(it.work.ticket.id)
-                    },
+            commandBusOf(
+                ExecuteCheckCommandHandler(
+                    queue,
+                    store.finishBus,
+                    tx,
+                    clock,
+                    PmsAdapterImpl(client, mapper),
+                    HttpHousekeepingSource(client, mapper),
+                    HttpGrantSource(client, mapper, GrantPageSize()),
+                    HttpNoticeSource(client, mapper),
+                    eventBusOf(
+                        object : EventHandler<CheckCompletedEvent> {
+                            override fun handle(event: CheckCompletedEvent) {
+                                assertTrue(TransactionSynchronizationManager.isActualTransactionActive())
+                                if (event.cancelled) cancelled.add(event.work.ticket.id) else changes.add(event.work.ticket.id)
+                            }
+                        },
+                    ),
+                    listOf(
+                        CheckControl {
+                            assertFalse(TransactionSynchronizationManager.isActualTransactionActive())
+                            before(it.ticket.id)
+                            null
+                        },
+                    ),
                 ),
-                listOf(
-                    CheckControl {
-                        assertFalse(TransactionSynchronizationManager.isActualTransactionActive())
-                        before(it.ticket.id)
-                        null
-                    },
-                ),
-                listOf(CancellationEffect { cancelled.add(it.work.ticket.id) }),
             )
 
         fun checkId(): String {
@@ -999,7 +1018,7 @@ class CheckExecutorTests {
         before = { id ->
             if (id == older) {
                 replies[room] = replies.getValue(room).replace("\"inspected\":true", "\"inspected\":false")
-                newer = run("not-ready")
+                newer = CompletableFuture.supplyAsync { run("not-ready") }.get(10, TimeUnit.SECONDS)
             }
         }
         assertTrue(executor.execute(ExecuteCheckCommand(older)))

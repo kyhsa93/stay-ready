@@ -3,8 +3,8 @@ package stayready.change.application.worker
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.change.application.event.ReadinessCheckCompletedEvent
-import stayready.change.application.event.ReadinessCheckCompletedEventHandler
 import stayready.delivery.application.EventStore
+import stayready.platform.application.bus.EventBus
 import stayready.platform.application.fieldText
 import stayready.platform.application.version
 import tools.jackson.databind.json.JsonMapper
@@ -16,13 +16,13 @@ import java.time.Instant
 class FinalCheckWorker(
     private val events: EventStore,
     private val mapper: JsonMapper,
-    private val handler: ReadinessCheckCompletedEventHandler,
+    private val eventBus: EventBus,
     private val clock: Clock,
 ) {
     fun runNext() =
         events.consumeReadiness("ReadinessCheckCompleted", clock.instant()) { event ->
             val data = mapper.readTree(event.json).required("data")
-            handler.handle(
+            eventBus.publish(
                 ReadinessCheckCompletedEvent(
                     event.propertyId,
                     data.fieldText("reservationId"),

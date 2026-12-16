@@ -4,8 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.delivery.application.Envelope
 import stayready.delivery.application.EventStore
-import stayready.readiness.application.command.CancellationEffect
-import stayready.readiness.application.command.CheckEffect
+import stayready.platform.application.bus.EventHandler
 import tools.jackson.databind.json.JsonMapper
 import java.util.UUID
 
@@ -14,8 +13,7 @@ import java.util.UUID
 class PublishFinalCheckEventHandler(
     private val events: EventStore,
     private val mapper: JsonMapper,
-) : CheckEffect,
-    CancellationEffect {
+) : EventHandler<CheckCompletedEvent> {
     override fun handle(event: CheckCompletedEvent) {
         val notice = event.work.noticeId ?: return
         val ticket = event.work.ticket

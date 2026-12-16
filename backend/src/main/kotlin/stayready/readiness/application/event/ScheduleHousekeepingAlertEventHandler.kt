@@ -6,10 +6,10 @@ import stayready.delivery.application.Envelope
 import stayready.delivery.application.EventStore
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
-import stayready.readiness.application.command.CheckEffect
+import stayready.platform.application.bus.CommandBus
+import stayready.platform.application.bus.EventHandler
 import stayready.readiness.application.command.HousekeepingDelays
 import stayready.readiness.application.command.ReviseHousekeepingProblemsCommand
-import stayready.readiness.application.command.ReviseHousekeepingProblemsCommandHandler
 import tools.jackson.databind.json.JsonMapper
 
 @Component
@@ -19,10 +19,11 @@ class ScheduleHousekeepingAlertEventHandler(
     private val operations: OperationLedger,
     private val events: EventStore,
     private val mapper: JsonMapper,
-    private val revise: ReviseHousekeepingProblemsCommandHandler,
-) : CheckEffect {
+    private val commandBus: CommandBus,
+) : EventHandler<CheckCompletedEvent> {
     override fun handle(event: CheckCompletedEvent) {
-        val problem = revise.execute(ReviseHousekeepingProblemsCommand(event)) ?: return
+        if (event.cancelled) return
+        val problem = commandBus.execute(ReviseHousekeepingProblemsCommand(event)) ?: return
         val ticket = event.work.ticket
         val booking = requireNotNull(event.evidence.reservation).value
         val version = requireNotNull(booking.assignmentVersion)

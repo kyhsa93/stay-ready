@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.BusinessDay
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.QueryHandler
 import java.time.Clock
 import java.util.Base64
 
@@ -14,8 +15,8 @@ class ListArrivalsQueryHandler(
     private val arrivals: DailyArrivalReadPort,
     private val tx: Transactions,
     private val clock: Clock,
-) {
-    fun execute(query: ListArrivalsQuery): ListArrivalsResult {
+) : QueryHandler<ListArrivalsQuery, ListArrivalsResult> {
+    override fun execute(query: ListArrivalsQuery): ListArrivalsResult {
         val (scope, propertyId, priority, readiness, cursor, limit) = query
         scope.requireProperty(propertyId)
         if (limit !in 1..100 || priority !in setOf(null, "normal", "urgent", "watch") || readiness !in setOf(null, "ready", "not-ready")) {

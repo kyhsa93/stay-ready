@@ -9,14 +9,15 @@ import stayready.dispatch.application.request
 import stayready.dispatch.application.toCommand
 import stayready.dispatch.domain.OperationRepository
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandHandler
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ClaimOperationCommandHandler(
     private val operations: OperationRepository,
     private val tx: Transactions,
-) {
-    fun execute(command: ClaimOperationCommand): DispatchWork? {
+) : CommandHandler<ClaimOperationCommand, DispatchWork?> {
+    override fun execute(command: ClaimOperationCommand): DispatchWork? {
         check(!TransactionSynchronizationManager.isActualTransactionActive())
         val original = tx.write { listOfNotNull(operations.findOperationByKey(command.key)) }.singleOrNull() ?: return null
         if (!original.state.due(command.currentTime())) return null

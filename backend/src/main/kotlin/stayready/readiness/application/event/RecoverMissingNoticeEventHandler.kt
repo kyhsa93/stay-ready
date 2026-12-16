@@ -4,7 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.support.GuestNoticeFactory
-import stayready.readiness.application.command.CheckEffect
+import stayready.platform.application.bus.EventHandler
 import stayready.readiness.application.command.NoticeState
 import stayready.readiness.application.support.onlyNoticeMissing
 
@@ -14,8 +14,9 @@ class RecoverMissingNoticeEventHandler(
     private val operations: OperationLedger,
     private val commands: GuestNoticeFactory,
     private val state: NoticeState,
-) : CheckEffect {
+) : EventHandler<CheckCompletedEvent> {
     override fun handle(event: CheckCompletedEvent) {
+        if (event.cancelled) return
         if (!event.assessment.onlyNoticeMissing()) return
         val ticket = event.work.ticket
         val booking = event.evidence.reservation?.value ?: return

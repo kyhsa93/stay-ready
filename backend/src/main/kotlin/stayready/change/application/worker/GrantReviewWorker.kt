@@ -3,17 +3,17 @@ package stayready.change.application.worker
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.change.application.command.RevokeGrantsCommand
-import stayready.change.application.command.RevokeGrantsCommandHandler
 import stayready.change.application.command.RevokeGrantsResult
 import stayready.change.application.support.GrantReviewSources
 import stayready.change.domain.GrantReview
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandBus
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class GrantReviewWorker(
     private val reviews: GrantReviewSources,
-    private val revoke: RevokeGrantsCommandHandler,
+    private val commandBus: CommandBus,
     private val tx: Transactions,
 ) {
     fun runNext(onCleared: (GrantReview) -> Boolean = { false }) =
@@ -36,7 +36,7 @@ class GrantReviewWorker(
     ): RevokeGrantsResult {
         val evidence = reviews.collect(review)
         return tx.withArrivalLock(review.property, review.reservation) {
-            val result = revoke.execute(RevokeGrantsCommand(review, evidence))
+            val result = commandBus.execute(RevokeGrantsCommand(review, evidence))
             if (result != RevokeGrantsResult.CLEAR || !review.confirmed) return@withArrivalLock result
             val issued = requireNotNull(evidence).grants.any { it.version == review.version }
             if (onCleared(review.copy(alreadyIssued = issued))) RevokeGrantsResult.ADVANCED else result

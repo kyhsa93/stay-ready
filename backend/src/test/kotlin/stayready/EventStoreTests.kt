@@ -13,6 +13,7 @@ import stayready.delivery.domain.Receipt
 import stayready.delivery.infrastructure.JdbcEventStore
 import stayready.delivery.infrastructure.persistence.WebhookReceiptRepositoryImpl
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandBus
 import stayready.platform.infrastructure.MySqlConfiguration
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
@@ -22,9 +23,9 @@ import kotlin.test.assertFailsWith
 internal fun receiver(
     jdbc: JdbcTemplate,
     tx: Transactions,
-) = ReceiveWebhookCommandHandler(WebhookReceiptRepositoryImpl(jdbc), tx)
+) = commandBusOf(ReceiveWebhookCommandHandler(WebhookReceiptRepositoryImpl(jdbc), tx))
 
-internal fun ReceiveWebhookCommandHandler.receive(
+internal fun CommandBus.receive(
     event: Envelope,
     now: Instant,
 ) = execute(ReceiveWebhookCommand(event, now))
@@ -66,7 +67,7 @@ class EventStoreTests {
                 val tx = context.getBean(Transactions::class.java)
                 eventTables(jdbc)
                 jdbc.execute("CREATE TABLE effects (id VARCHAR(128))")
-                val store = JdbcEventStore(jdbc, tx, receiver(jdbc, tx))
+                val store = JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf())
                 val event = Envelope("readiness", "e", "p", "ReadinessCheckCompleted", """{"key":1}""")
                 val now = Instant.parse("2026-12-16T06:00:00Z")
 
@@ -114,7 +115,7 @@ class EventStoreTests {
                     }
                 }
                 assertEquals(3, count())
-                val resumed = JdbcEventStore(jdbc, tx, receiver(jdbc, tx))
+                val resumed = JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf())
                 assertEquals(false, resumed.consumeNext(Subscriber.READINESS, now, ::effect))
                 assertEquals(true, resumed.consumeNext(Subscriber.ROOM_CHANGE, now, ::effect))
                 assertEquals(false, resumed.consumeNext(Subscriber.ROOM_CHANGE, now, ::effect))

@@ -7,6 +7,8 @@ import stayready.change.domain.RoomChangeRepository
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.support.GuestNoticeFactory
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandBus
+import stayready.platform.application.bus.CommandHandler
 import stayready.readiness.application.support.GuestNoticeVerifier
 import java.time.Clock
 
@@ -19,10 +21,10 @@ class ScheduleChangeNoticeCommandHandler(
     private val ledger: OperationLedger,
     private val commands: GuestNoticeFactory,
     private val verify: GuestNoticeVerifier,
-    private val finish: FinishChangeNoticeCommandHandler,
+    private val commandBus: CommandBus,
     private val clock: Clock,
-) {
-    fun execute(command: ScheduleChangeNoticeCommand): Boolean {
+) : CommandHandler<ScheduleChangeNoticeCommand, Boolean> {
+    override fun execute(command: ScheduleChangeNoticeCommand): Boolean {
         val plan = command.plan
         val review = plan.review
         val status = plan.noticeStatus
@@ -40,7 +42,7 @@ class ScheduleChangeNoticeCommandHandler(
             }
             val key = checkNotNull(ledger.schedule(operation, now))
             if (status == "succeeded" || status == "permanent-failure") {
-                finish.execute(FinishChangeNoticeCommand(review, key, null, now))
+                commandBus.execute(FinishChangeNoticeCommand(review, key, null, now))
             }
             true
         } ?: false

@@ -6,18 +6,18 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestAttribute
 import org.springframework.web.bind.annotation.RestController
 import stayready.platform.application.AccessScope
+import stayready.platform.application.bus.QueryBus
 import stayready.readiness.application.query.GetArrivalQuery
-import stayready.readiness.application.query.GetArrivalQueryHandler
 
 @RestController
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ArrivalDetailController(
-    private val details: GetArrivalQueryHandler,
+    private val queryBus: QueryBus,
 ) {
     @GetMapping("/api/v1/properties/{propertyId}/arrivals/{reservationId}")
     fun detail(
         @RequestAttribute("accessScope") scope: AccessScope,
         @PathVariable propertyId: String,
         @PathVariable reservationId: String,
-    ) = details.execute(GetArrivalQuery(scope, propertyId, reservationId))
+    ) = queryBus.execute(GetArrivalQuery(scope, propertyId, reservationId))
 }

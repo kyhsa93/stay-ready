@@ -1,6 +1,7 @@
 package stayready.dispatch.application.event
 
 import stayready.dispatch.application.Command
+import stayready.platform.application.bus.Event
 import java.time.Instant
 
 data class OperationTransitionedEvent(
@@ -10,4 +11,4 @@ data class OperationTransitionedEvent(
     val status: String,
     val reason: String?,
     val blockedStep: String?,
-)
+) : Event

@@ -3,8 +3,9 @@ package stayready.readiness.application.event
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.dispatch.application.command.RecordOperationCommand
-import stayready.dispatch.application.command.RecordOperationCommandHandler
 import stayready.dispatch.application.support.ConfirmationMatcher
+import stayready.platform.application.bus.CommandBus
+import stayready.platform.application.bus.EventHandler
 import stayready.platform.application.fieldText
 import stayready.platform.application.version
 import stayready.readiness.application.adapter.GetReservationResult
@@ -15,12 +16,12 @@ import tools.jackson.databind.json.JsonMapper
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class OperationConfirmationEventHandler(
     private val confirmations: ConfirmationMatcher,
-    private val results: RecordOperationCommandHandler,
+    private val commandBus: CommandBus,
     private val mapper: JsonMapper,
-) {
-    fun handle(event: ExternalFactEvent) {
+) : EventHandler<ExternalFactEvent> {
+    override fun handle(event: ExternalFactEvent) {
         val confirmation = confirmations.match(event.event) ?: return
-        if (corroborated(event)) results.execute(RecordOperationCommand(confirmation.attempt, confirmation.outcome))
+        if (corroborated(event)) commandBus.execute(RecordOperationCommand(confirmation.attempt, confirmation.outcome))
     }
 
     private fun corroborated(fact: ExternalFactEvent): Boolean {

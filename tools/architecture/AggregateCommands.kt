@@ -59,7 +59,7 @@ class AggregateCommands {
             val context = action.substringBefore(".domain.")
             if (handler == null || !handler.name.startsWith("$context.application.command.") ||
                 !handler.name.endsWith("CommandHandler") || command == null || command !in commands ||
-                handler.methods.filter { it.name == "execute" && JavaModifier.PUBLIC in it.modifiers }.singleOrNull()
+                handler.methods.filter { it.name == "execute" && JavaModifier.PUBLIC in it.modifiers && JavaModifier.BRIDGE !in it.modifiers }.singleOrNull()
                     ?.rawParameterTypes?.singleOrNull()?.name != command
             ) {
                 errors.add("aggregate-command: $action -> ${owners[action]?.map { it.name }.orEmpty()}")

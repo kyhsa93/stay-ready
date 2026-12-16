@@ -7,13 +7,12 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 import stayready.dispatch.application.command.ExecuteOperationCommand
-import stayready.dispatch.application.command.ExecuteOperationCommandHandler
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.GrantPageSize
 import stayready.platform.application.VirtualClock
+import stayready.platform.application.bus.CommandBus
 import stayready.platform.application.fieldText
 import stayready.reporting.application.command.RunEvaluationCommand
-import stayready.reporting.application.command.RunEvaluationCommandHandler
 import stayready.reporting.application.control.LocalControls
 import stayready.reporting.application.worker.WorkflowWorker
 import tools.jackson.core.JacksonException
@@ -29,13 +28,12 @@ import java.time.Instant
 class LocalControlController(
     env: Environment,
     private val mapper: JsonMapper,
-    private val evaluation: RunEvaluationCommandHandler?,
+    private val commandBus: CommandBus,
     private val controls: LocalControls,
     private val faults: LocalFaultFilter,
     private val clock: Clock,
     private val pageSize: GrantPageSize,
     private val worker: WorkflowWorker?,
-    private val operations: ExecuteOperationCommandHandler?,
 ) {
     private val token =
         mapper
@@ -92,7 +90,7 @@ class LocalControlController(
             }
         when (action) {
             "run-evaluation" -> {
-                requireNotNull(evaluation).execute(mapper.treeToValue(d, RunEvaluationCommand::class.java))
+                commandBus.execute(mapper.treeToValue(d, RunEvaluationCommand::class.java))
             }
 
             "set-clock" -> {
@@ -153,7 +151,7 @@ class LocalControlController(
             }
 
             "run-recovery-once" -> {
-                requireNotNull(operations).execute(ExecuteOperationCommand(value("operationKey"), probe = true))
+                commandBus.execute(ExecuteOperationCommand(value("operationKey"), probe = true))
             }
 
             "drain-work", "drain-runnable-work" -> {

@@ -1,9 +1,9 @@
 package stayready.readiness.infrastructure.persistence
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
+import stayready.platform.application.bus.EventBus
 import stayready.readiness.application.event.CheckConcludedEvent
 import stayready.readiness.domain.CheckBasis
 import stayready.readiness.domain.CheckFindings
@@ -21,7 +21,7 @@ import java.time.ZoneId
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ReadinessCaseRepositoryImpl(
     private val jdbc: JdbcTemplate,
-    private val events: ApplicationEventPublisher,
+    private val events: EventBus,
     private val mapper: JsonMapper,
 ) : ReadinessCaseRepository {
     override fun lockCase(
@@ -230,7 +230,7 @@ class ReadinessCaseRepositoryImpl(
             check.id,
         )
         check.findings?.let { storeEvidence(property, reservation, check, it) }
-        events.publishEvent(CheckConcludedEvent(property, reservation, check.at, check.conclusion.result, check.conclusion.reason))
+        events.publish(CheckConcludedEvent(property, reservation, check.at, check.conclusion.result, check.conclusion.reason))
     }
 
     private fun storeEvidence(

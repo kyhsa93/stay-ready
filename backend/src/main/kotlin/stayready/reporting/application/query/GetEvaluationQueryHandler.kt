@@ -4,14 +4,15 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.QueryHandler
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class GetEvaluationQueryHandler(
     private val reports: EvaluationReadPort,
     private val tx: Transactions,
-) {
-    fun execute(query: GetEvaluationQuery): GetEvaluationResult =
+) : QueryHandler<GetEvaluationQuery, GetEvaluationResult> {
+    override fun execute(query: GetEvaluationQuery): GetEvaluationResult =
         tx.snapshot {
             val id = query.runId
             query.scope.requireRun(reports.properties(id))

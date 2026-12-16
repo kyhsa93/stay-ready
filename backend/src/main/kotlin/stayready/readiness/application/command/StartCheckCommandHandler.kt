@@ -3,6 +3,7 @@ package stayready.readiness.application.command
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandHandler
 import stayready.readiness.domain.CheckRequest
 import stayready.readiness.domain.ReadinessCaseRepository
 import java.time.Clock
@@ -13,8 +14,8 @@ class StartCheckCommandHandler(
     private val cases: ReadinessCaseRepository,
     private val tx: Transactions,
     private val clock: Clock,
-) {
-    fun execute(command: StartCheckCommand): StartCheckResult =
+) : CommandHandler<StartCheckCommand, StartCheckResult> {
+    override fun execute(command: StartCheckCommand): StartCheckResult =
         tx.write {
             val (property, reservation, trigger, key) = command
             val request = CheckRequest(trigger, key, command.noticeId, command.assignmentVersion, command.batchId)

@@ -7,13 +7,12 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.mysql.MySQLContainer
 import stayready.delivery.application.Envelope
 import stayready.delivery.application.command.ReceiveWebhookCommand
-import stayready.delivery.application.command.ReceiveWebhookCommandHandler
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.Outcome
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandBus
 import stayready.readiness.application.command.CancelReservationCommand
-import stayready.readiness.application.command.CancelReservationCommandHandler
 import stayready.readiness.application.command.ExecuteCheckResult
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckResult
@@ -178,9 +177,9 @@ class ReservationCancellationTests {
         jdbc: JdbcTemplate,
     ) {
         val ledger = app.getBean(OperationLedger::class.java)
-        val cancel = app.getBean(CancelReservationCommandHandler::class.java)
+        val cancel = app.getBean(CommandBus::class.java)
         val tx = app.getBean(Transactions::class.java)
-        val events = app.getBean(ReceiveWebhookCommandHandler::class.java)
+        val events = app.getBean(CommandBus::class.java)
         val dispatch = app.getBean(WebhookDeliveryWorker::class.java)
         val command = Command("p", "A", "access-grant", 8, "1205", "{}", "c")
 
@@ -240,7 +239,7 @@ class ReservationCancellationTests {
             assertTrue(dispatch.readinessNext())
         }
         assertNull(late.get(5, TimeUnit.SECONDS))
-        assertTrue(dispatch.changeNext { error("cancelled") })
+        assertTrue(dispatch.changeNext())
         assertFalse(cancel.execute(CancelReservationCommand("p", "A", 13)))
         assertEquals("cancelled", status(scheduled))
         assertEquals("cancelled", status(retry))

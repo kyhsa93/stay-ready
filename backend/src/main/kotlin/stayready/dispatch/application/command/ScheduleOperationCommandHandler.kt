@@ -6,21 +6,23 @@ import stayready.dispatch.application.request
 import stayready.dispatch.domain.Operation
 import stayready.dispatch.domain.OperationRepository
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandBus
+import stayready.platform.application.bus.CommandHandler
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ScheduleOperationCommandHandler(
     private val operations: OperationRepository,
     private val tx: Transactions,
-    private val refresh: RefreshOperationCommandHandler,
-) {
-    fun execute(command: ScheduleOperationCommand): String? =
+    private val commandBus: CommandBus,
+) : CommandHandler<ScheduleOperationCommand, String?> {
+    override fun execute(command: ScheduleOperationCommand): String? =
         with(command.request) {
             tx
                 .withArrivalLock(property, reservation) {
                     val previous = operations.findOperationKey(property, reservation, kind, basis, target)
                     if (previous != null) {
-                        refresh.execute(RefreshOperationCommand(previous, command.request, command.now))
+                        commandBus.execute(RefreshOperationCommand(previous, command.request, command.now))
                         return@withArrivalLock listOf(previous)
                     }
                     val arrival = operations.lockBasis(property, reservation) ?: return@withArrivalLock emptyList()

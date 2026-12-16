@@ -11,9 +11,8 @@ import stayready.change.application.worker.FinalCheckWorker
 import stayready.change.application.worker.ProposalRefreshWorker
 import stayready.delivery.application.EventStore
 import stayready.dispatch.application.command.ExecuteOperationCommand
-import stayready.dispatch.application.command.ExecuteOperationCommandHandler
+import stayready.platform.application.bus.CommandBus
 import stayready.readiness.application.command.ExecuteCheckCommand
-import stayready.readiness.application.command.ExecuteCheckCommandHandler
 import stayready.readiness.application.worker.OperationConfirmationWorker
 import stayready.readiness.application.worker.WebhookDeliveryWorker
 import stayready.reporting.application.control.LocalControls
@@ -30,8 +29,7 @@ class WorkflowWorker(
     clock: Clock,
     webhooks: WebhookDeliveryWorker,
     confirmations: OperationConfirmationWorker,
-    checks: ExecuteCheckCommandHandler,
-    operations: ExecuteOperationCommandHandler,
+    private val commandBus: CommandBus,
     problems: AssignmentProblemWorker,
     proposals: ProposalRefreshWorker,
     access: AccessPreparationWorker,
@@ -52,10 +50,10 @@ class WorkflowWorker(
             proposals::runNext,
             access::runNext,
             notices::runNext,
-            { checks.execute(ExecuteCheckCommand()) },
-            { checks.execute(ExecuteCheckCommand()) },
-            { operations.execute(ExecuteOperationCommand()) },
-            { operations.execute(ExecuteOperationCommand()) },
+            { commandBus.execute(ExecuteCheckCommand()) },
+            { commandBus.execute(ExecuteCheckCommand()) },
+            { commandBus.execute(ExecuteOperationCommand()) },
+            { commandBus.execute(ExecuteOperationCommand()) },
         )
     private val tasks = Array(jobs.size) { CompletableFuture.completedFuture(false) }
 

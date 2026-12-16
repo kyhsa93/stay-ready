@@ -5,8 +5,9 @@ import org.springframework.stereotype.Component
 import stayready.change.domain.GrantReview
 import stayready.change.domain.RoomChangeRepository
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandBus
+import stayready.platform.application.bus.CommandHandler
 import stayready.readiness.application.command.StartCheckCommand
-import stayready.readiness.application.command.StartCheckCommandHandler
 import stayready.readiness.application.command.StartCheckResult
 
 @Component
@@ -15,9 +16,9 @@ class FinishChangeNoticeCommandHandler(
     private val changes: RoomChangeRepository,
     private val tx: Transactions,
     private val access: AccessPreparationState,
-    private val checks: StartCheckCommandHandler,
-) {
-    fun execute(command: FinishChangeNoticeCommand) {
+    private val commandBus: CommandBus,
+) : CommandHandler<FinishChangeNoticeCommand, Unit> {
+    override fun execute(command: FinishChangeNoticeCommand) {
         val (review, key, reason, at) = command
         tx.withArrivalLock(review.property, review.reservation) {
             val plan =
@@ -34,15 +35,18 @@ class FinishChangeNoticeCommandHandler(
             if (!change.finishNotice(review, plan.noticeId, failure, at)) return@withArrivalLock
             changes.saveRoomChange(change)
             if (failure == null) {
-                val request =
-                    StartCheckCommand(
-                        change.property,
-                        change.reservation,
-                        "final",
-                        noticeId = plan.noticeId,
-                        assignmentVersion = review.version,
-                    )
-                check(checks.execute(request.copy(requestedAt = at)) is StartCheckResult.Started)
+                check(
+                    commandBus.execute(
+                        StartCheckCommand(
+                            change.property,
+                            change.reservation,
+                            "final",
+                            noticeId = plan.noticeId,
+                            assignmentVersion = review.version,
+                            requestedAt = at,
+                        ),
+                    ) is StartCheckResult.Started,
+                )
             }
         }
     }

@@ -61,7 +61,13 @@ class ChangeDetailTests {
                         "('c','p1','A','c2','guest-notice','scheduled',NOW(),NOW())",
                 )
                 val details =
-                    GetRoomChangeQueryHandler(JdbcChangeDetails(jdbc), ListChangeOperationsQueryHandler(JdbcChangeOperations(jdbc)), tx)
+                    queryBusOf(
+                        GetRoomChangeQueryHandler(
+                            JdbcChangeDetails(jdbc),
+                            queryBusOf(ListChangeOperationsQueryHandler(JdbcChangeOperations(jdbc))),
+                            tx,
+                        ),
+                    )
                 assertEquals(
                     404,
                     assertFailsWith<ApiFailure> { details.execute(GetRoomChangeQuery(AccessScope("both", setOf("p1", "p2")), "p2", "c1")) }

@@ -3,15 +3,16 @@ package stayready.change.application.event
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.change.application.command.ApplyFinalCheckCommand
-import stayready.change.application.command.ApplyFinalCheckCommandHandler
+import stayready.platform.application.bus.CommandBus
+import stayready.platform.application.bus.EventHandler
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ReadinessCheckCompletedEventHandler(
-    private val apply: ApplyFinalCheckCommandHandler,
-) {
-    fun handle(event: ReadinessCheckCompletedEvent) {
-        apply.execute(
+    private val commandBus: CommandBus,
+) : EventHandler<ReadinessCheckCompletedEvent> {
+    override fun handle(event: ReadinessCheckCompletedEvent) {
+        commandBus.execute(
             ApplyFinalCheckCommand(
                 event.propertyId,
                 event.reservationId,

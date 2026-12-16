@@ -7,8 +7,9 @@ import stayready.change.domain.GrantReview
 import stayready.change.domain.PriorGrant
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.command.ScheduleOperationCommand
-import stayready.dispatch.application.command.ScheduleOperationCommandHandler
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandBus
+import stayready.platform.application.bus.CommandHandler
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.Instant
@@ -17,12 +18,12 @@ import java.time.Instant
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class RevokeGrantsCommandHandler(
     private val reviews: GrantReviewSources,
-    private val ledger: ScheduleOperationCommandHandler,
+    private val commandBus: CommandBus,
     private val tx: Transactions,
     private val clock: Clock,
     private val mapper: JsonMapper,
-) {
-    fun execute(command: RevokeGrantsCommand): RevokeGrantsResult {
+) : CommandHandler<RevokeGrantsCommand, RevokeGrantsResult> {
+    override fun execute(command: RevokeGrantsCommand): RevokeGrantsResult {
         val (review, evidence) = command
         return tx.withArrivalLock(review.property, review.reservation) {
             if (review !in reviews.pending()) return@withArrivalLock RevokeGrantsResult.STALE
@@ -53,21 +54,20 @@ class RevokeGrantsCommandHandler(
                     "roomId" to grant.room,
                 ),
             )
-        return ledger
-            .execute(
-                ScheduleOperationCommand(
-                    Command(
-                        review.property,
-                        review.reservation,
-                        "access-revocation",
-                        grant.version,
-                        grant.id,
-                        json,
-                        review.changeId,
-                        review.generation,
-                    ),
-                    at,
+        return commandBus.execute(
+            ScheduleOperationCommand(
+                Command(
+                    review.property,
+                    review.reservation,
+                    "access-revocation",
+                    grant.version,
+                    grant.id,
+                    json,
+                    review.changeId,
+                    review.generation,
                 ),
-            )
+                at,
+            ),
+        )
     }
 }

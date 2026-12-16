@@ -129,14 +129,16 @@ class OperationExecutorTests {
         client: HttpServiceClient,
     ) {
         val mapper = JsonMapper()
-        val ledger = operationLedger(jdbc, tx) {}
+        val ledger = operationLedger(jdbc, tx, eventBusOf())
         val results =
-            RecordOperationCommandHandler(
-                ledger,
-                ledger.completeHandler,
-                tx,
-                clock,
-                listOf(ScheduleRecheckEventHandler(ReadinessFixture(jdbc, tx) {}.starter(clock), mapper)),
+            commandBusOf(
+                RecordOperationCommandHandler(
+                    ledger,
+                    ledger.bus,
+                    tx,
+                    clock,
+                    eventBusOf(ScheduleRecheckEventHandler(ReadinessFixture(jdbc, tx, eventBusOf()).starter(clock), mapper)),
+                ),
             )
         val probe =
             object : DispatchControl {
@@ -146,14 +148,16 @@ class OperationExecutorTests {
             }
 
         fun worker() =
-            ExecuteOperationCommandHandler(
-                ledger,
-                HttpCommandGateway(client, mapper),
-                results,
-                HttpNoticeSource(client, mapper),
-                clock,
-                mapper,
-                controls = listOf(probe),
+            commandBusOf(
+                ExecuteOperationCommandHandler(
+                    ledger,
+                    HttpCommandGateway(client, mapper),
+                    results,
+                    HttpNoticeSource(client, mapper),
+                    clock,
+                    mapper,
+                    controls = listOf(probe),
+                ),
             )
 
         fun schedule(

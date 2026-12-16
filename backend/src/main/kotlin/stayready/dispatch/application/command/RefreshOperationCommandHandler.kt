@@ -5,14 +5,15 @@ import org.springframework.stereotype.Component
 import stayready.dispatch.application.request
 import stayready.dispatch.domain.OperationRepository
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandHandler
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class RefreshOperationCommandHandler(
     private val operations: OperationRepository,
     private val tx: Transactions,
-) {
-    fun execute(command: RefreshOperationCommand) =
+) : CommandHandler<RefreshOperationCommand, Boolean> {
+    override fun execute(command: RefreshOperationCommand) =
         tx.write {
             val operation = operations.findOperationByKey(command.key) ?: return@write false
             val same = operations.samePayload(command.key, command.request.json)

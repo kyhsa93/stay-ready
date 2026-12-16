@@ -6,15 +6,15 @@ import org.springframework.stereotype.Component
 import stayready.delivery.application.Envelope
 import stayready.delivery.application.EventStore
 import stayready.delivery.application.ExternalInbox
-import stayready.delivery.application.HistoricalWebhook
 import stayready.delivery.application.Subscriber
 import stayready.delivery.application.command.ReceiveWebhookCommand
-import stayready.delivery.application.command.ReceiveWebhookCommandHandler
 import stayready.delivery.application.event.HistoricalWebhookEvent
 import stayready.delivery.application.query.PendingWebhookReadPort
 import stayready.delivery.domain.Receipt
 import stayready.platform.application.BusinessDay
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandBus
+import stayready.platform.application.bus.EventBus
 import java.sql.Timestamp
 import java.time.Instant
 import java.time.LocalDate
@@ -24,8 +24,8 @@ import java.time.LocalDate
 class JdbcEventStore(
     private val jdbc: JdbcTemplate,
     private val tx: Transactions,
-    private val receiver: ReceiveWebhookCommandHandler,
-    private val history: List<HistoricalWebhook> = emptyList(),
+    private val commandBus: CommandBus,
+    private val eventBus: EventBus,
 ) : EventStore,
     PendingWebhookReadPort,
     ExternalInbox {
@@ -61,7 +61,7 @@ class JdbcEventStore(
                         "ORDER BY next_attempt_at,producer,event_id LIMIT 1 FOR UPDATE SKIP LOCKED",
                     Timestamp.from(now),
                 ) ?: return@write false
-            check(receiver.execute(ReceiveWebhookCommand(event, now)) != Receipt.CONFLICT)
+            check(commandBus.execute(ReceiveWebhookCommand(event, now)) != Receipt.CONFLICT)
             jdbc.update(
                 "UPDATE event_outbox SET delivered_at=?, delivery_attempts=delivery_attempts+1 WHERE producer=? AND event_id=?",
                 Timestamp.from(now),
@@ -159,7 +159,7 @@ class JdbcEventStore(
             if (!obsolete(subscriber, event)) {
                 apply(BusinessDay.at(now, zone).date)
             } else if (subscriber == Subscriber.ROOM_CHANGE) {
-                history.forEach { it.handle(HistoricalWebhookEvent(event)) }
+                eventBus.publish(HistoricalWebhookEvent(event))
             }
             true
         }

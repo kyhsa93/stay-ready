@@ -11,18 +11,18 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.util.UriComponentsBuilder
 import stayready.platform.application.AccessScope
 import stayready.platform.application.ApiFailure
+import stayready.platform.application.bus.CommandBus
+import stayready.platform.application.bus.QueryBus
 import stayready.readiness.application.command.StartCheckCommand
-import stayready.readiness.application.command.StartCheckCommandHandler
 import stayready.readiness.application.command.StartCheckResult
 import stayready.readiness.application.query.GetCheckQuery
-import stayready.readiness.application.query.GetCheckQueryHandler
 import stayready.readiness.application.query.GetCheckResult
 
 @RestController
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class CheckController(
-    private val checks: StartCheckCommandHandler,
-    private val records: GetCheckQueryHandler,
+    private val commandBus: CommandBus,
+    private val queryBus: QueryBus,
 ) {
     @GetMapping("/api/v1/properties/{propertyId}/reservations/{reservationId}/readiness-checks/{checkId}")
     fun result(
@@ -30,7 +30,7 @@ class CheckController(
         @PathVariable propertyId: String,
         @PathVariable reservationId: String,
         @PathVariable checkId: String,
-    ) = records.execute(GetCheckQuery(scope, propertyId, reservationId, checkId))
+    ) = queryBus.execute(GetCheckQuery(scope, propertyId, reservationId, checkId))
 
     @PostMapping("/api/v1/properties/{propertyId}/arrivals/{reservationId}/readiness-checks")
     fun start(
@@ -44,7 +44,7 @@ class CheckController(
         if (key.isNullOrBlank() || key.length > 128 || request.inputStream.read() != -1) {
             throw ApiFailure(400, "invalid-parameter", "Idempotency-Key와 빈 본문을 확인하세요.")
         }
-        val result = checks.execute(StartCheckCommand(propertyId, reservationId, "manual", key))
+        val result = commandBus.execute(StartCheckCommand(propertyId, reservationId, "manual", key))
         val id =
             when (result) {
                 is StartCheckResult.Started -> result.ticket.id
@@ -58,7 +58,7 @@ class CheckController(
                 .build()
                 .encode()
                 .toUri()
-        val record = records.execute(GetCheckQuery(scope, propertyId, reservationId, id))
+        val record = queryBus.execute(GetCheckQuery(scope, propertyId, reservationId, id))
         return ResponseEntity.status(if (result is StartCheckResult.Started) 201 else 200).location(location).body(record)
     }
 }

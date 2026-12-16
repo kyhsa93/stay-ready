@@ -9,14 +9,15 @@ import stayready.dispatch.application.request
 import stayready.dispatch.application.toCommand
 import stayready.dispatch.domain.OperationRepository
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandHandler
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class HandoffOperationCommandHandler(
     private val operations: OperationRepository,
     private val tx: Transactions,
-) {
-    fun execute(command: HandoffOperationCommand): Attempt? {
+) : CommandHandler<HandoffOperationCommand, Attempt?> {
+    override fun execute(command: HandoffOperationCommand): Attempt? {
         check(!TransactionSynchronizationManager.isActualTransactionActive())
         return tx
             .write {

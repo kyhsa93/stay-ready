@@ -1,5 +1,7 @@
 package stayready.change.application.command
 
+import stayready.platform.application.bus.Command
+
 data class CreateRoomChangeCommand(
     val property: String,
     val reservation: String,
@@ -7,4 +9,4 @@ data class CreateRoomChangeCommand(
     val problemId: String,
     val room: String?,
     val reason: String,
-)
+) : Command<Unit>

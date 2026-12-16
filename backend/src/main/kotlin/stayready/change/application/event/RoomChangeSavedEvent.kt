@@ -1,5 +1,6 @@
 package stayready.change.application.event
 
+import stayready.platform.application.bus.Event
 import java.time.Instant
 
 data class RoomChangeSavedEvent(
@@ -11,4 +12,4 @@ data class RoomChangeSavedEvent(
     val result: String,
     val reason: String?,
     val operationKey: String?,
-)
+) : Event

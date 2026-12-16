@@ -5,14 +5,15 @@ import org.springframework.stereotype.Component
 import stayready.change.domain.AssignmentResult
 import stayready.change.domain.RoomChangeRepository
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandHandler
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ResolveAssignmentCommandHandler(
     private val changes: RoomChangeRepository,
     private val tx: Transactions,
-) {
-    fun execute(command: ResolveAssignmentCommand) {
+) : CommandHandler<ResolveAssignmentCommand, Unit> {
+    override fun execute(command: ResolveAssignmentCommand) {
         tx.withArrivalLock(command.property, command.reservation) {
             val change = changes.findRoomChangeById(command.property, command.reservation, command.changeId) ?: return@withArrivalLock
             val result = command.result

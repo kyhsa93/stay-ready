@@ -14,6 +14,8 @@ import stayready.dispatch.application.OperationRecovery
 import stayready.dispatch.application.Outcome
 import stayready.platform.application.NoticeSource
 import stayready.platform.application.Snapshot
+import stayready.platform.application.bus.CommandBus
+import stayready.platform.application.bus.CommandHandler
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.util.concurrent.ConcurrentHashMap
@@ -23,19 +25,19 @@ import java.util.concurrent.ConcurrentHashMap
 class ExecuteOperationCommandHandler(
     private val queue: OperationRecovery,
     private val gateway: CommandGateway,
-    private val results: RecordOperationCommandHandler,
+    private val commandBus: CommandBus,
     private val notices: NoticeSource,
     private val clock: Clock,
     private val mapper: JsonMapper,
     private val guards: List<DispatchGuard> = emptyList(),
     private val controls: List<DispatchControl> = emptyList(),
     private val active: ActiveOperationLock? = null,
-) {
+) : CommandHandler<ExecuteOperationCommand, Boolean> {
     private val running = ConcurrentHashMap.newKeySet<String>()
 
     private fun runNext(): Boolean = queue.candidates().any(::run)
 
-    fun execute(command: ExecuteOperationCommand): Boolean = command.key?.let { run(it, command.probe) } ?: runNext()
+    override fun execute(command: ExecuteOperationCommand): Boolean = command.key?.let { run(it, command.probe) } ?: runNext()
 
     private fun run(
         key: String,
@@ -63,7 +65,7 @@ class ExecuteOperationCommandHandler(
             } else {
                 interpret(attempt, reply, "lookup-unavailable")
             }
-        return outcome.status != "unknown" && results.execute(RecordOperationCommand(attempt, outcome))
+        return outcome.status != "unknown" && commandBus.execute(RecordOperationCommand(attempt, outcome))
     }
 
     private fun prepare(attempt: Attempt) = guards.all { it.prepare(attempt) }
@@ -91,7 +93,7 @@ class ExecuteOperationCommandHandler(
                     interpret(attempt, reply, "response-lost")
                 }
             }
-        results.execute(RecordOperationCommand(attempt, outcome))
+        commandBus.execute(RecordOperationCommand(attempt, outcome))
     }
 
     private fun recover(work: DispatchWork) {
@@ -109,9 +111,9 @@ class ExecuteOperationCommandHandler(
                 else -> interpret(attempt, reply, "lookup-unavailable")
             }
         if (outcome != null) {
-            results.execute(RecordOperationCommand(attempt, outcome))
+            commandBus.execute(RecordOperationCommand(attempt, outcome))
         } else if (resend && !prepare(attempt)) {
-            results.execute(RecordOperationCommand(attempt, unknown("eligibility-unconfirmed")))
+            commandBus.execute(RecordOperationCommand(attempt, unknown("eligibility-unconfirmed")))
         } else if (resend) {
             queue.resubmit(work, clock.instant(), ::eligible)?.let(::submit)
         }
