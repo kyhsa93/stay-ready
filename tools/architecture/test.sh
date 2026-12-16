@@ -28,8 +28,8 @@ annotation class Service
 @Service class BadService' > bad/sample/rooms/domain/BadService.kt
 rmdir good/sample/reservations/domain
 mkdir -p good/sample/rooms/application/{command,query} good/test bad/src/main/resources
-printf 'package sample.rooms.application.command\nclass CreateRoom\n' > good/sample/rooms/application/command/CreateRoom.kt
-printf 'package sample.rooms.application.query\nclass RoomView\n' > good/sample/rooms/application/query/RoomView.kt
+printf 'package sample.rooms.application.command\nclass CreateRoomService\n' > good/sample/rooms/application/command/CreateRoomService.kt
+printf 'package sample.rooms.application.query\nclass GetRoomService\n' > good/sample/rooms/application/query/GetRoomService.kt
 printf 'package sample.rooms.infrastructure\nclass RoomStore\n' > good/sample/rooms/infrastructure/RoomStore.kt
 printf 'package sample.rooms.interfaces\nclass NotificationE2ETest\n' > good/test/NotificationE2ETest.kt
 printf 'spring.jpa.hibernate.ddl-auto=validate\nspring.jpa.hibernate.ddl-auto=update\n' > bad/src/main/resources/application.properties
@@ -41,6 +41,16 @@ printf 'package sample.rooms.domain\nclass First private constructor(val next: S
 printf 'package sample.rooms.domain\nclass Second private constructor(val ids: List<String> = emptyList()) {\nvar amount = 0\n}\n' > bad/sample/rooms/domain/Second.kt
 printf 'package sample.rooms.domain\ninterface LostRepository\n' > bad/sample/rooms/domain/LostRepository.kt
 printf 'package sample.rooms.application\nclass BadSql(val connection: java.sql.Connection)\n' > bad/sample/rooms/application/BadSql.kt
+mkdir -p {good,bad}/sample/rooms/application/{command,query,event,adapter}
+printf 'package sample.rooms.application.event\nclass RoomCreatedHandler\n' > good/sample/rooms/application/event/RoomCreatedHandler.kt
+printf 'package sample.rooms.application.command\ndata class CreateRoomCommand(val id: String)\n' > good/sample/rooms/application/command/CreateRoomCommand.kt
+printf 'package sample.rooms.application.query\ninterface RoomQuery\n' > good/sample/rooms/application/query/RoomQuery.kt
+printf 'package sample.rooms.application.command\nclass ApproveRoom\ndata class ApprovalRequest(val id: String)\n' > bad/sample/rooms/application/command/ApproveRoom.kt
+printf 'package sample.rooms.application.query\nclass CandidateLookup\ninterface PropertyListing\n' > bad/sample/rooms/application/query/Other.kt
+printf 'package sample.rooms.application.event\nclass CancelRoomChanges\ndata class RoomCancelled(val id: String)\n' > bad/sample/rooms/application/event/CancelRoomChanges.kt
+printf 'package sample.rooms.application.command\nsealed interface CheckResult\n' > bad/sample/rooms/application/command/CheckResult.kt
+printf 'package sample.rooms.application.adapter\ninterface BookingAdapter\n' > good/sample/rooms/application/adapter/BookingAdapter.kt
+printf 'package sample.rooms.application.adapter\ninterface BookingSource\n' > bad/sample/rooms/application/adapter/BookingSource.kt
 for sample in good bad; do
   kotlinc "$sample" -d "$sample-classes"
 done
@@ -49,7 +59,7 @@ if java -cp "$CHECK_CP" VerifyKt bad bad-classes > result 2>&1; then
   echo "위반 예시가 통과했습니다." >&2
   exit 1
 fi
-for expected in domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
+for expected in adapter-name service-name command-name query-name handler-name event-name result-name role-file domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
   grep -q "^$expected:" result || { cat result; echo "누락된 규칙 $expected"; exit 1; }
 done
 echo '정상 예시와 위반 예시 검증 완료'

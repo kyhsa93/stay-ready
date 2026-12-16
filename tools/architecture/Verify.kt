@@ -77,6 +77,7 @@ fun main(args: Array<String>) {
     val errors = sortedSetOf<String>()
     require(sourceRules.size == 36)
     val project = File(sources)
+    verifyRoleNames(project, errors)
     val kotlin = File(project, "src/main/kotlin")
     for (file in harness.collectKtFiles(kotlin)) {
         val expected = file.parentFile.relativeTo(kotlin).path.replace(File.separatorChar, '.')

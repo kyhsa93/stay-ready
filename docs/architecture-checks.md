@@ -33,6 +33,21 @@ StayReady에 맞춰 아래 항목을 조정했다.
 - 도메인에서 생성하는 UUID와 타입 추론을 쓴 가변 속성도 검사한다. 스키마 자동 변경 설정은 YAML, properties와 Kotlin 설정에서 확인한다. 환경 변수로 주입한 설정이나 런타임 동작은 정적 검사 범위 밖이다.
 - 검사기 회귀 예제는 계층 역전, 미분류 클래스, 컨텍스트 간 직접 참조·순환, CQRS 누락과 스키마 자동 변경을 포함한다.
 
+## Kotlin 역할별 이름
+
+[플레이북 Kotlin 명명 규칙](https://github.com/kyhsa93/backend-service-playbook/blob/08f93ab971d883608176016f3d692d068d460bb5/implementations/kotlin-springboot/docs/conventions.md)의 1·2절을 따른다. 원본 36개 규칙과 별도로 Kotlin 컴파일러의 구문 트리에서 application/command, query, event, adapter 아래의 비공개가 아닌 최상위 클래스와 인터페이스를 읽는다. 각 선언과 같은 이름의 파일을 사용한다. 중첩 타입과 파일 전용 private 선언은 제외한다.
+
+| 역할 | 예시 |
+|---|---|
+| 명령·조회 서비스 | `ApproveRoomService`, `GetRoomService` |
+| 명령 입력 | `ApproveRoomCommand` |
+| 유스케이스 결과 | `ApproveRoomResult` |
+| 외부 어댑터 포트 | `BookingAdapter` |
+| 조회 포트 | `RoomQuery` |
+| 이벤트와 처리기 | `RoomApprovedEvent`, `RoomApprovalHandler` |
+
+일반 클래스는 서비스 또는 이벤트 처리기로, 조회 인터페이스는 조회 포트로, 명령·조회의 sealed 타입은 결과로 검사한다. 명령 패키지의 데이터 클래스에는 내부 값도 있으므로 Request로 끝나는 입력을 거부하고 Command·Result 이름의 형태를 확인한다. 이벤트 패키지의 데이터 클래스에는 Event를 요구한다. 동사와 명사의 의미, 사건의 과거형 및 데이터 클래스의 실제 역할은 리뷰에서 확인한다.
+
 ## 독립 PR 리뷰
 
 sr_reviewer는 변경된 시나리오를 기준으로 다음 질문을 검토하고 파일 위치와 판단 근거를 남긴다.
