@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import pymysql
 
+from .commands import command
 from .paging import Snapshots
 
 SERVICES = ("pms", "housekeeping", "access", "messaging")
@@ -32,6 +33,7 @@ class Runtime:
             json.loads(env.get("SIM_PROPERTIES", '["p1","p2"]'))
         )
         self.seed = env.get("SIM_SEED", "stayready")
+        self.effects = {}
         self.snapshots = {name: Snapshots() for name in SERVICES}
         self.random = {name: Random(f"{self.seed}:{name}") for name in SERVICES}
         self.db = dict(
@@ -62,7 +64,9 @@ def error(status, code, message):
 
 
 def dispatch(runtime, service, request):
-    return error(404, "not-found", "요청한 리소스가 없습니다")
+    return command(runtime, service, request) or error(
+        404, "resource-not-found", "요청한 리소스가 없습니다"
+    )
 
 
 class Handler(BaseHTTPRequestHandler):
