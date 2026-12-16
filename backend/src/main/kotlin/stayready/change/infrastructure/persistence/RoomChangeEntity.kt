@@ -1,8 +1,10 @@
 package stayready.change.infrastructure.persistence
 
+import jakarta.persistence.CascadeType
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
+import jakarta.persistence.OneToMany
 import jakarta.persistence.Table
 import jakarta.persistence.Version
 import java.time.Instant
@@ -10,6 +12,9 @@ import java.time.Instant
 @Entity
 @Table(name = "change_case")
 open class RoomChangeEntity {
+    @OneToMany(mappedBy = "change", cascade = [CascadeType.PERSIST, CascadeType.MERGE])
+    open var proposals: MutableList<RoomProposalEntity> = mutableListOf()
+
     @Id
     @Column(name = "change_id")
     open lateinit var id: String

@@ -29,6 +29,14 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+internal fun proposalTable(jdbc: JdbcTemplate) {
+    jdbc.execute(
+        "CREATE TABLE room_proposal(proposal_id VARCHAR(128) PRIMARY KEY,change_id VARCHAR(128)," +
+            "room_id VARCHAR(128),room_label VARCHAR(128),expected_reservation_version BIGINT,check_in_date DATE," +
+            "check_out_date DATE,proposed_at DATETIME(6),status VARCHAR(30),invalidation_reason VARCHAR(128))",
+    )
+}
+
 internal fun historyTable(jdbc: JdbcTemplate) {
     jdbc.execute(
         "CREATE TABLE reservation_history(history_id BIGINT AUTO_INCREMENT PRIMARY KEY," +
@@ -86,8 +94,15 @@ class ReservationCancellationTests {
                 "ADD created_at DATETIME(6)",
         )
         jdbc.update("UPDATE change_case SET problem_id=change_id,created_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP()")
-        jdbc.execute("CREATE TABLE room_proposal(change_id VARCHAR(10),status VARCHAR(30),invalidation_reason VARCHAR(64))")
-        jdbc.update("INSERT INTO room_proposal VALUES ('c','pending',NULL),('c','approved',NULL)")
+        proposalTable(jdbc)
+        for (status in listOf("pending", "approved")) {
+            jdbc.update(
+                "INSERT INTO room_proposal VALUES (?,'c',?,'room',12,'2026-12-16','2026-12-18',UTC_TIMESTAMP(),?,NULL)",
+                status,
+                status,
+                status,
+            )
+        }
         historyTable(jdbc)
         jdbc.execute(
             "CREATE TABLE event_inbox(producer VARCHAR(30),event_id VARCHAR(128),property_id VARCHAR(10),event_type VARCHAR(60)," +

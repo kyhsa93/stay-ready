@@ -2,6 +2,7 @@ package stayready.change.infrastructure.persistence
 
 import stayready.change.domain.ChangeStage
 import stayready.change.domain.RoomChange
+import stayready.change.domain.RoomProposal
 
 internal object RoomChangeMapper {
     fun toDomain(entity: RoomChangeEntity): RoomChange =
@@ -20,6 +21,9 @@ internal object RoomChangeMapper {
                 requireNotNull(version),
                 createdAt,
                 updatedAt,
+                proposals.map {
+                    RoomProposal(it.id, it.room, it.version, it.checkIn, it.checkOut, it.proposedAt, it.label, it.status, it.reason)
+                },
             )
         }
 
@@ -38,5 +42,19 @@ internal object RoomChangeMapper {
             version = change.version
             createdAt = change.createdAt
             updatedAt = change.updatedAt
+            for (proposal in change.proposals) {
+                val child = RoomProposalEntity()
+                child.change = this
+                child.id = proposal.id
+                child.room = proposal.room
+                child.label = proposal.label
+                child.version = proposal.version
+                child.checkIn = proposal.checkIn
+                child.checkOut = proposal.checkOut
+                child.proposedAt = proposal.proposedAt
+                child.status = proposal.status
+                child.reason = proposal.invalidationReason
+                proposals.add(child)
+            }
         }
 }

@@ -10,10 +10,14 @@ import org.springframework.mock.env.MockEnvironment
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.testcontainers.mysql.MySQLContainer
 import stayready.change.application.command.RoomChangeIntake
+import stayready.change.application.command.RoomRecommendations
+import stayready.change.application.query.CandidateLookup
 import stayready.change.domain.ChangeStage
 import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
+import stayready.change.infrastructure.HttpAvailabilitySource
 import stayready.change.infrastructure.JdbcChangeIntake
+import stayready.change.infrastructure.JdbcProposalQuery
 import stayready.change.infrastructure.persistence.RoomChangeRepositoryImpl
 import stayready.delivery.application.Envelope
 import stayready.delivery.infrastructure.JdbcEventStore
@@ -24,6 +28,7 @@ import stayready.dispatch.application.command.OperationResults
 import stayready.dispatch.infrastructure.HttpCommandGateway
 import stayready.dispatch.infrastructure.JdbcOperationLedger
 import stayready.platform.application.GrantPageSize
+import stayready.platform.application.HousekeepingSource
 import stayready.platform.application.Transactions
 import stayready.platform.application.VirtualClock
 import stayready.platform.infrastructure.HttpGrantSource
@@ -266,23 +271,7 @@ class CheckExecutorTests {
     @Test
     fun tc16And20StartOneReviewForEachConfirmedAssignmentProblem() =
         withSources { jdbc, tx, client ->
-            eventTables(jdbc)
-            historyTable(jdbc)
-            jdbc.execute("ALTER TABLE reservation_history MODIFY change_id VARCHAR(128)")
-            jdbc
-                .execute(
-                    "ALTER TABLE change_case ADD problem_id VARCHAR(128) UNIQUE," +
-                        " ADD original_room_id VARCHAR(128), ADD updated_at DATETIME(6), ADD row_version BIGINT DEFAULT 0," +
-                        " ADD confirmed_assignment_version BIGINT, ADD notice_id VARCHAR(128), ADD last_applied_generation BIGINT DEFAULT 0",
-                )
-            jdbc
-                .execute(
-                    "CREATE TABLE readiness_problem(problem_id VARCHAR(128) PRIMARY KEY," +
-                        "property_id VARCHAR(10),reservation_id VARCHAR(10)," +
-                        "target_key VARCHAR(128),reason_code VARCHAR(128),opened_at DATETIME(6),closed_at DATETIME(6)," +
-                        "active TINYINT AS (IF(closed_at IS NULL,1,NULL))," +
-                        " UNIQUE(property_id,reservation_id,target_key,reason_code,active))",
-                )
+            changeTables(jdbc)
             val mapper = JsonMapper()
             val events = JdbcEventStore(jdbc, tx)
             val store = JdbcCheckStore(jdbc, tx)
@@ -392,6 +381,133 @@ class CheckExecutorTests {
             consume()
             assertEquals(4, count("change_case"))
             assertEquals(0, count("subscriber_receipt WHERE producer='pms'"))
+            assertTrue(submissions.isEmpty())
+        }
+
+    private fun changeTables(jdbc: JdbcTemplate) {
+        eventTables(jdbc)
+        proposalTable(jdbc)
+        historyTable(jdbc)
+        jdbc.execute("ALTER TABLE reservation_history MODIFY change_id VARCHAR(128)")
+        jdbc
+            .execute(
+                "ALTER TABLE change_case ADD problem_id VARCHAR(128) UNIQUE," +
+                    " ADD original_room_id VARCHAR(128), ADD updated_at DATETIME(6), ADD row_version BIGINT DEFAULT 0," +
+                    " ADD confirmed_assignment_version BIGINT, ADD notice_id VARCHAR(128), ADD last_applied_generation BIGINT DEFAULT 0",
+            )
+        jdbc
+            .execute(
+                "CREATE TABLE readiness_problem(problem_id VARCHAR(128) PRIMARY KEY," +
+                    "property_id VARCHAR(10),reservation_id VARCHAR(10)," +
+                    "target_key VARCHAR(128),reason_code VARCHAR(128),opened_at DATETIME(6),closed_at DATETIME(6)," +
+                    "active TINYINT AS (IF(closed_at IS NULL,1,NULL))," +
+                    " UNIQUE(property_id,reservation_id,target_key,reason_code,active))",
+            )
+    }
+
+    @Test
+    fun tc27And48And50Recommendations() =
+        withSources { jdbc, tx, client ->
+            changeTables(jdbc)
+            val mapper = JsonMapper()
+            val events = JdbcEventStore(jdbc, tx)
+            val store = JdbcCheckStore(jdbc, tx)
+            val queries = JdbcChangeIntake(jdbc)
+            val intake = RoomChangeIntake(events, queries, changes, JdbcReservationHistory(jdbc, tx), mapper, tx, clock)
+            val executor =
+                CheckExecutor(
+                    JdbcCheckQueue(jdbc, mapper),
+                    store,
+                    tx,
+                    clock,
+                    HttpPmsSource(client, mapper),
+                    HttpHousekeepingSource(client, mapper),
+                    HttpGrantSource(client, mapper, GrantPageSize()),
+                    HttpNoticeSource(client, mapper),
+                    listOf(AssignmentProblems(JdbcAssignmentProblems(jdbc), events, mapper)),
+                )
+
+            sources()
+            replies[booking] = replies.getValue(booking).substringBefore("assignments") + "assignments\":[]}"
+            val ticket = (store.start(CheckRequest("p", "A", "event"), start) as CheckAcceptance.Started).ticket
+            assertTrue(executor.run(ticket.id))
+            assertTrue(events.relayNext(start))
+            assertTrue(intake.runNext())
+            val id = requireNotNull(jdbc.queryForObject("SELECT change_id FROM change_case", String::class.java))
+            val source = HttpHousekeepingSource(client, mapper)
+            var before: () -> Unit = {}
+            val housekeeping =
+                HousekeepingSource { property, roomId ->
+                    assertFalse(TransactionSynchronizationManager.isActualTransactionActive())
+                    before()
+                    source.condition(property, roomId)
+                }
+            val lookup = CandidateLookup(HttpAvailabilitySource(client, mapper), housekeeping, clock)
+            val proposals = RoomRecommendations(JdbcProposalQuery(jdbc), changes, lookup, tx, JdbcReservationHistory(jdbc, tx), clock)
+            val rooms = "available-rooms?grade=G&checkInDate=2026-12-16&checkOutDate=2026-12-18"
+            val candidate = "rooms/105/condition"
+            val meta = """{"observedAt":"$start","sourceVersion":4,"snapshotId":"s","nextCursor":null,"items":"""
+            replies[rooms] = meta + """[{"roomId":"105","grade":"G"},{"roomId":"106","grade":"H"}]}"""
+
+            fun pending() = jdbc.queryForList("SELECT proposal_id FROM room_proposal WHERE status='pending'", String::class.java)
+
+            fun reason() = jdbc.queryForObject("SELECT blocked_reason FROM change_case WHERE change_id=?", String::class.java, id)
+            assertTrue(proposals.runNext())
+            assertEquals("candidate-source-unknown", reason())
+            assertFalse(proposals.runNext())
+            assertTrue(pending().isEmpty())
+            replies[candidate] = replies.getValue(room).replace("true", "false")
+            assertEquals(1, proposals.refreshAll())
+            assertEquals("no-eligible-room", reason())
+            replies[candidate] = replies.getValue(room)
+            before = { jdbc.update("UPDATE change_case SET row_version=row_version+1 WHERE change_id=?", id) }
+            assertFalse(proposals.refresh(id))
+            assertTrue(pending().isEmpty())
+            before = {}
+            val races = List(2) { CompletableFuture.supplyAsync { proposals.refresh(id) } }
+            assertEquals(1, races.count { it.get(10, TimeUnit.SECONDS) })
+            val first = pending().single()
+            assertEquals(null, reason())
+            assertFalse(proposals.refresh(id))
+            replies.remove(candidate)
+            assertTrue(proposals.refresh(id))
+            assertEquals("candidate-source-unknown", reason())
+            assertEquals(first, pending().single())
+            replies[candidate] = replies.getValue(room)
+            assertTrue(proposals.refresh(id))
+            assertEquals(first, pending().single())
+            replies[rooms] = meta + "[]}"
+            assertTrue(proposals.refresh(id))
+            assertTrue(pending().isEmpty())
+            assertEquals("no-eligible-room", reason())
+            replies[rooms] = meta + """[{"roomId":"105","grade":"G"},{"roomId":"107","grade":"G"}]}"""
+            assertTrue(proposals.refresh(id))
+            assertTrue(first != pending().single())
+            assertEquals(
+                "invalidated",
+                jdbc.queryForObject("SELECT status FROM room_proposal WHERE proposal_id=?", String::class.java, first),
+            )
+            assertEquals(
+                1,
+                jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM room_proposal WHERE change_id=? AND status='pending' AND room_id='105' " +
+                        "AND expected_reservation_version=1 AND check_in_date='2026-12-16' AND check_out_date='2026-12-18'",
+                    Int::class.java,
+                    id,
+                ),
+            )
+            val current = pending().single()
+            val query = RoomChangeFindQuery("p", "A", changeId = id)
+            val revision = requireNotNull(changes.findRoomChanges(query).single().version)
+            replies[candidate] = replies.getValue(room).replace("true", "false")
+            replies["rooms/107/condition"] = replies.getValue(room)
+            assertTrue(proposals.refresh(id))
+            assertTrue(current != pending().single())
+            val refreshed = changes.findRoomChanges(query).single()
+            assertTrue(requireNotNull(refreshed.version) > revision)
+            assertEquals("107", refreshed.proposals.single { it.status == "pending" }.room)
+            jdbc.update("UPDATE room_proposal SET status='approved' WHERE status='pending'")
+            assertFalse(proposals.refresh(id))
             assertTrue(submissions.isEmpty())
         }
 
