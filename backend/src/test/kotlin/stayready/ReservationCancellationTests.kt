@@ -37,6 +37,20 @@ internal fun historyTable(jdbc: JdbcTemplate) {
     )
 }
 
+internal fun operationTables(jdbc: JdbcTemplate) {
+    jdbc.execute(
+        "CREATE TABLE operation(operation_key VARCHAR(128) PRIMARY KEY,property_id VARCHAR(10),reservation_id VARCHAR(10)," +
+            "change_id VARCHAR(10),kind VARCHAR(30),basis_version BIGINT,target_ref VARCHAR(128)," +
+            "request_json JSON,status VARCHAR(30),created_at DATETIME(6),updated_at DATETIME(6),result_json JSON," +
+            "UNIQUE(property_id,reservation_id,kind,basis_version,target_ref))",
+    )
+    jdbc.execute(
+        "CREATE TABLE operation_attempt(operation_key VARCHAR(128),attempt_no BIGINT,status VARCHAR(30)," +
+            "scheduled_at DATETIME(6),handed_off_at DATETIME(6),finished_at DATETIME(6),reason_code VARCHAR(128)," +
+            "PRIMARY KEY(operation_key,attempt_no))",
+    )
+}
+
 class ReservationCancellationTests {
     private val now = Instant.parse("2026-12-16T06:00:00Z")
 
@@ -46,17 +60,7 @@ class ReservationCancellationTests {
                 "reservation_version BIGINT,assignment_version BIGINT,reservation_status VARCHAR(20),room_id VARCHAR(20)," +
                 "PRIMARY KEY(property_id,reservation_id))",
         )
-        jdbc.execute(
-            "CREATE TABLE operation(operation_key VARCHAR(128) PRIMARY KEY,property_id VARCHAR(10),reservation_id VARCHAR(10)," +
-                "change_id VARCHAR(10),kind VARCHAR(30),basis_version BIGINT,target_ref VARCHAR(128)," +
-                "request_json JSON,status VARCHAR(30),created_at DATETIME(6),updated_at DATETIME(6),result_json JSON," +
-                "UNIQUE(property_id,reservation_id,kind,basis_version,target_ref))",
-        )
-        jdbc.execute(
-            "CREATE TABLE operation_attempt(operation_key VARCHAR(128),attempt_no BIGINT,status VARCHAR(30)," +
-                "scheduled_at DATETIME(6),handed_off_at DATETIME(6),finished_at DATETIME(6),reason_code VARCHAR(128)," +
-                "PRIMARY KEY(operation_key,attempt_no))",
-        )
+        operationTables(jdbc)
         jdbc.update("INSERT INTO arrival VALUES ('p','A',5,12,8,'confirmed','1205')")
         jdbc.update("INSERT INTO arrival VALUES ('other','A',5,12,8,'confirmed','1205')")
         jdbc.execute("ALTER TABLE arrival ADD row_version BIGINT DEFAULT 0,ADD readiness VARCHAR(30),ADD priority VARCHAR(30)")

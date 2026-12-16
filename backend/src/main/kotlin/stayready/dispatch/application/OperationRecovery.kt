@@ -13,7 +13,8 @@ interface OperationRecovery {
 
     fun claim(
         key: String,
-        now: Instant,
+        prepare: (Attempt) -> Boolean,
+        currentTime: () -> Instant,
         eligible: (Command) -> Boolean,
     ): DispatchWork?
 
@@ -25,6 +26,8 @@ interface OperationRecovery {
 }
 
 fun interface DispatchGuard {
+    fun prepare(attempt: Attempt): Boolean = true
+
     fun eligible(command: Command): Boolean
 }
 
