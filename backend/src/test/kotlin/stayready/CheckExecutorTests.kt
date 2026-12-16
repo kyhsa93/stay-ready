@@ -51,6 +51,7 @@ import stayready.readiness.application.command.CheckEffect
 import stayready.readiness.application.command.ExecuteBatchCommandHandler
 import stayready.readiness.application.command.ExecuteCheckCommand
 import stayready.readiness.application.command.ExecuteCheckCommandHandler
+import stayready.readiness.application.command.RegisterBatchArrivalCommandHandler
 import stayready.readiness.application.command.ScheduleBatchCommandHandler
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckCommandHandler
@@ -68,12 +69,13 @@ import stayready.readiness.application.worker.BatchWorker
 import stayready.readiness.infrastructure.JdbcArrivalDetails
 import stayready.readiness.infrastructure.JdbcAssignmentProblems
 import stayready.readiness.infrastructure.JdbcBatchQueue
-import stayready.readiness.infrastructure.JdbcBatchSchedule
 import stayready.readiness.infrastructure.JdbcCheckQueue
 import stayready.readiness.infrastructure.JdbcCheckStore
 import stayready.readiness.infrastructure.JdbcHousekeepingDelays
 import stayready.readiness.infrastructure.JdbcNoticeState
 import stayready.readiness.infrastructure.PmsAdapterImpl
+import stayready.readiness.infrastructure.persistence.BatchArrivalRepositoryImpl
+import stayready.readiness.infrastructure.persistence.BatchRepositoryImpl
 import stayready.reporting.application.event.CheckConcludedEventHandler
 import stayready.reporting.application.event.OperationTransitionedEventHandler
 import stayready.reporting.application.event.RoomChangeSavedEventHandler
@@ -818,8 +820,17 @@ class CheckExecutorTests {
                     HttpNoticeSource(client, mapper),
                 )
             val batches = JdbcBatchQueue(jdbc)
-            val handler = ExecuteBatchCommandHandler(batches, pms, StartCheckCommandHandler(store, clock), checks, tx, clock)
-            val worker = BatchWorker(batches, ScheduleBatchCommandHandler(tx, JdbcBatchSchedule(jdbc), clock), handler, clock)
+            val repository = BatchRepositoryImpl(jdbc)
+            val register =
+                RegisterBatchArrivalCommandHandler(
+                    repository,
+                    BatchArrivalRepositoryImpl(jdbc),
+                    StartCheckCommandHandler(store, clock),
+                    tx,
+                    clock,
+                )
+            val handler = ExecuteBatchCommandHandler(batches, pms, repository, register, checks, tx, clock)
+            val worker = BatchWorker(batches, ScheduleBatchCommandHandler(tx, repository, clock), handler, clock)
             val today = "reservations?arrivalDate=2026-12-16"
 
             fun read(sql: String) = jdbc.queryForObject(sql, String::class.java)
