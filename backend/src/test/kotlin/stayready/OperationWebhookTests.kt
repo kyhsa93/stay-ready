@@ -109,6 +109,7 @@ class OperationWebhookTests {
             SpringApplicationBuilder(StayReadyApplication::class.java)
                 .run(
                     "--server.port=0",
+                    "--stayready.workflow.enabled=false",
                     "--E2E_CLOCK=$now",
                     "--MYSQL_HOST=" + mysql.host,
                     "--MYSQL_PORT=" + mysql.firstMappedPort,

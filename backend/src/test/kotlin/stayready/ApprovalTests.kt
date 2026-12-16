@@ -131,6 +131,7 @@ class ApprovalTests {
             SpringApplicationBuilder(StayReadyApplication::class.java)
                 .run(
                     "--server.port=0",
+                    "--stayready.workflow.enabled=false",
                     "--E2E_CLOCK=$now",
                     """--E2E_URLS={"pms":"$url","housekeeping":"$url","access":"$url","messaging":"$url"}""",
                     """--E2E_TOKENS={"operator":"a","worker":"d"}""",

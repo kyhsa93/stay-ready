@@ -13,6 +13,20 @@ import kotlin.test.assertEquals
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class StayReadyApplicationTests {
     @Test
+    fun controlDisabledByDefault(
+        @LocalServerPort port: Int,
+    ) {
+        val request =
+            HttpRequest
+                .newBuilder(URI.create("http://127.0.0.1:$port/__control"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{}"))
+                .build()
+        val response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.discarding())
+        assertEquals(404, response.statusCode())
+    }
+
+    @Test
     fun healthReportsUp(
         @LocalServerPort port: Int,
     ) {

@@ -181,7 +181,7 @@ class JdbcCheckStore(
                                 String::class.java,
                                 property,
                                 reservation,
-                                state.generation,
+                                generation + 1,
                             )
                         }
                     jdbc.update(

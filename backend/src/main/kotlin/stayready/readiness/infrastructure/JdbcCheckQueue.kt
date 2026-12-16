@@ -17,10 +17,14 @@ class JdbcCheckQueue(
     private val jdbc: JdbcTemplate,
     private val mapper: JsonMapper,
 ) : CheckQueue {
+    override fun lockPropertyZone(property: String): ZoneId =
+        ZoneId.of(jdbc.queryForObject("SELECT time_zone FROM property WHERE property_id=? FOR SHARE", String::class.java, property))
+
     override fun pending() =
         jdbc
             .queryForList(
-                "SELECT check_id FROM readiness_check WHERE status='pending' ORDER BY requested_at,check_id",
+                "SELECT check_id FROM readiness_check WHERE status='pending' AND trigger_kind <> 'scheduled' " +
+                    "ORDER BY requested_at,check_id",
                 String::class.java,
             ).requireNoNulls()
 
