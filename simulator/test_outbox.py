@@ -5,7 +5,6 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from tests.e2e.conftest import env, mysql_server
 from simulator.runtime import Runtime
 from simulator.outbox import enqueue
 

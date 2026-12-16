@@ -12,6 +12,7 @@ import pymysql
 from .commands import command
 from .outbox import Delivery
 from .paging import Snapshots
+from .pms import arrivals
 
 SERVICES = ("pms", "housekeeping", "access", "messaging")
 
@@ -66,6 +67,12 @@ def error(status, code, message):
 
 
 def dispatch(runtime, service, request):
+    if (
+        service == "pms"
+        and request.command == "GET"
+        and request.resource == "reservations"
+    ):
+        return arrivals(runtime, request)
     return command(runtime, service, request) or error(
         404, "resource-not-found", "요청한 리소스가 없습니다"
     )
