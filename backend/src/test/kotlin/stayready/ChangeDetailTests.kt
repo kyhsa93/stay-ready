@@ -5,10 +5,11 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.testcontainers.mysql.MySQLContainer
+import stayready.change.infrastructure.JdbcChangeDetails
+import stayready.dispatch.infrastructure.JdbcChangeOperationQuery
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.Transactions
 import stayready.platform.infrastructure.MySqlConfiguration
-import stayready.reporting.infrastructure.JdbcChangeDetails
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -55,7 +56,7 @@ class ChangeDetailTests {
                         "('b','p1','A','c1','access-revocation','in-flight',NOW(),NOW())," +
                         "('c','p1','A','c2','guest-notice','scheduled',NOW(),NOW())",
                 )
-                val details = JdbcChangeDetails(jdbc, tx)
+                val details = JdbcChangeDetails(jdbc, tx, JdbcChangeOperationQuery(jdbc))
                 assertEquals(404, assertFailsWith<ApiFailure> { details.find("p2", "c1") }.status)
                 val change = details.find("p1", "c1")
                 assertEquals("A", change.reservationId)

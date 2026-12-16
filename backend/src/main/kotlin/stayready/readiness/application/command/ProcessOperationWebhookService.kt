@@ -2,11 +2,11 @@ package stayready.readiness.application.command
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
+import stayready.dispatch.application.command.MatchConfirmationService
 import stayready.dispatch.application.command.RecordOperationService
-import stayready.dispatch.application.query.MatchConfirmationService
 import stayready.platform.application.fieldText
 import stayready.platform.application.version
-import stayready.readiness.application.query.GetReservationResult
+import stayready.readiness.application.adapter.GetReservationResult
 import tools.jackson.databind.json.JsonMapper
 
 @Component

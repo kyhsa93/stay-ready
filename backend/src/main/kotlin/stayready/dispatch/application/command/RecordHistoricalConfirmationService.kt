@@ -5,7 +5,6 @@ import org.springframework.stereotype.Component
 import stayready.delivery.application.Envelope
 import stayready.delivery.application.HistoricalWebhook
 import stayready.dispatch.application.OperationLedger
-import stayready.dispatch.application.query.MatchConfirmationService
 import java.time.Clock
 
 @Component

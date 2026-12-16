@@ -2,9 +2,6 @@ package stayready.change.application.command
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import stayready.change.application.query.FindCandidatesService
-import stayready.change.application.query.ProposalBasis
-import stayready.change.application.query.ProposalQuery
 import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
 import stayready.delivery.application.HistoryEntry
@@ -15,7 +12,7 @@ import java.time.Clock
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class RecommendRoomsService(
-    private val store: ProposalQuery,
+    private val store: ProposalState,
     private val changes: RoomChangeRepository,
     private val lookup: FindCandidatesService,
     private val tx: Transactions,

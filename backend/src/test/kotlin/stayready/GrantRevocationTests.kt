@@ -8,11 +8,11 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.testcontainers.mysql.MySQLContainer
+import stayready.change.application.command.GetGrantReviewsService
 import stayready.change.application.command.RevokeGrantsResult
 import stayready.change.application.command.RevokeGrantsService
-import stayready.change.application.query.GetGrantReviewsService
 import stayready.change.infrastructure.JdbcChangeIntake
-import stayready.change.infrastructure.JdbcRevocationQuery
+import stayready.change.infrastructure.JdbcRevocationState
 import stayready.dispatch.application.command.ExecuteOperationService
 import stayready.dispatch.application.command.RecordOperationService
 import stayready.dispatch.infrastructure.HttpCommandGateway
@@ -102,7 +102,7 @@ class GrantRevocationTests {
         val reviews =
             GetGrantReviewsService(
                 JdbcChangeIntake(jdbc),
-                JdbcRevocationQuery(jdbc),
+                JdbcRevocationState(jdbc),
                 HttpGrantSource(client, mapper, GrantPageSize().apply { limit = 1 }),
                 clock,
             )

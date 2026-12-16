@@ -2,9 +2,6 @@ package stayready.change.application.command
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import stayready.change.application.query.AccessPreparation
-import stayready.change.application.query.AccessQuery
-import stayready.change.application.query.GetGrantReviewsService
 import stayready.change.domain.GrantReview
 import stayready.change.domain.RoomChange
 import stayready.change.domain.RoomChangeFindQuery
@@ -27,7 +24,7 @@ class PrepareAccessService(
     private val revocations: RevokeGrantsService,
     private val reviews: GetGrantReviewsService,
     private val changes: RoomChangeRepository,
-    private val access: AccessQuery,
+    private val access: AccessPreparationState,
     private val ledger: OperationLedger,
     private val history: ReservationHistory,
     private val mapper: JsonMapper,

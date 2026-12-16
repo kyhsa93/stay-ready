@@ -3,13 +3,13 @@ package stayready.reporting.infrastructure
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
-import stayready.reporting.application.query.CancelledOperationQuery
+import stayready.reporting.application.command.CancelledOperationLock
 
 @Repository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class JdbcCancelledOperations(
     private val jdbc: JdbcTemplate,
-) : CancelledOperationQuery {
+) : CancelledOperationLock {
     override fun changeId(
         key: String,
         property: String,

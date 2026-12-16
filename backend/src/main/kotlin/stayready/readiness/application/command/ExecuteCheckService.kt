@@ -6,11 +6,8 @@ import stayready.platform.application.GrantSource
 import stayready.platform.application.HousekeepingSource
 import stayready.platform.application.NoticeSource
 import stayready.platform.application.Transactions
+import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.adapter.PmsAdapter
-import stayready.readiness.application.query.GetReservationResult
-import stayready.readiness.application.query.toGrantObservation
-import stayready.readiness.application.query.toNoticeObservation
-import stayready.readiness.application.query.toObservation
 import stayready.readiness.domain.ReadinessEvidence
 import stayready.readiness.domain.ReadinessPolicy
 import stayready.readiness.domain.ResponsePolicy

@@ -8,12 +8,12 @@ import stayready.delivery.application.HistoryEntry
 import stayready.delivery.application.ReservationHistory
 import stayready.delivery.application.event.PendingOperationsCancelledEvent
 import stayready.delivery.application.event.ReservationCancelledEvent
-import stayready.reporting.application.query.CancelledOperationQuery
+import stayready.reporting.application.command.CancelledOperationLock
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class CancellationHistoryHandler(
-    private val cancelled: CancelledOperationQuery,
+    private val cancelled: CancelledOperationLock,
     private val history: ReservationHistory,
 ) {
     @Order(3)

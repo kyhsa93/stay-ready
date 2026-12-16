@@ -2,9 +2,6 @@ package stayready.change.application.command
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import stayready.change.application.query.ApprovalQuery
-import stayready.change.application.query.ApprovalTarget
-import stayready.change.application.query.FindCandidatesService
 import stayready.change.domain.Approval
 import stayready.change.domain.ApprovalEvidence
 import stayready.change.domain.Refusal
@@ -17,7 +14,7 @@ import stayready.dispatch.application.OperationLedger
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.BusinessDay
 import stayready.platform.application.Transactions
-import stayready.readiness.application.query.GetReservationFactsService
+import stayready.readiness.application.command.GetReservationFactsService
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.temporal.ChronoUnit
@@ -25,7 +22,7 @@ import java.time.temporal.ChronoUnit
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ApproveRoomService(
-    private val approvals: ApprovalQuery,
+    private val approvals: ApprovalState,
     private val reservations: GetReservationFactsService,
     private val candidates: FindCandidatesService,
     private val changes: RoomChangeRepository,

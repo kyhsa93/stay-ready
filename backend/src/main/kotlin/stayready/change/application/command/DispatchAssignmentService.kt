@@ -2,7 +2,6 @@ package stayready.change.application.command
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import stayready.change.application.query.AssignmentQuery
 import stayready.change.domain.AssignmentBasis
 import stayready.change.domain.AssignmentResult
 import stayready.change.domain.RoomChange
@@ -27,7 +26,7 @@ import java.time.Instant
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class DispatchAssignmentService(
     private val changes: RoomChangeRepository,
-    private val assignments: AssignmentQuery,
+    private val assignments: AssignmentState,
     private val history: ReservationHistory,
     private val mapper: JsonMapper,
 ) : DispatchGuard,

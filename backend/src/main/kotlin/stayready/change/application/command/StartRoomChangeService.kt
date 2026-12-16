@@ -2,8 +2,6 @@ package stayready.change.application.command
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import stayready.change.application.query.ChangeIntakeQuery
-import stayready.change.application.query.RoomChangeBasis
 import stayready.change.domain.RoomChange
 import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
@@ -20,7 +18,7 @@ import java.time.Clock
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class StartRoomChangeService(
     private val events: EventStore,
-    private val eligibility: ChangeIntakeQuery,
+    private val eligibility: ChangeIntakeState,
     private val changes: RoomChangeRepository,
     private val history: ReservationHistory,
     private val mapper: JsonMapper,
