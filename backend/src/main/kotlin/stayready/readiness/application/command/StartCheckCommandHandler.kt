@@ -13,6 +13,7 @@ class StartCheckCommandHandler(
     fun execute(command: StartCheckCommand): StartCheckResult {
         require(command.trigger in setOf("manual", "scheduled", "event", "final"))
         require((command.trigger == "manual") == (command.key != null))
+        require(command.batchId == null || command.trigger == "scheduled")
         return store.start(command, command.requestedAt ?: clock.instant())
     }
 }

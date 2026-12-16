@@ -13,6 +13,7 @@ import stayready.readiness.application.command.ExecuteCheckResult
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckResult
 import stayready.readiness.domain.CheckBasis
+import java.security.MessageDigest
 import java.sql.Timestamp
 import java.time.Instant
 import java.util.UUID
@@ -43,6 +44,27 @@ class JdbcCheckStore(
         tx.write {
             val (property, reservation, trigger, key) = request
             val state = current(property, reservation) ?: return@write StartCheckResult.Ineligible
+            val scheduledId =
+                request.batchId?.let { batch ->
+                    val source = "${property.length}:$property${reservation.length}:$reservation$batch"
+                    val digest = MessageDigest.getInstance("SHA-256").digest(source.toByteArray())
+                    "scheduled-" +
+                        java.util.HexFormat
+                            .of()
+                            .formatHex(digest)
+                }
+            if (scheduledId != null) {
+                val existing =
+                    jdbc
+                        .queryForList(
+                            "SELECT check_id FROM readiness_check WHERE property_id=? AND reservation_id=? AND check_id=? FOR UPDATE",
+                            String::class.java,
+                            property,
+                            reservation,
+                            scheduledId,
+                        ).singleOrNull()
+                if (existing != null) return@write StartCheckResult.Replay(existing)
+            }
             if (key != null) {
                 val existing =
                     jdbc
@@ -62,7 +84,7 @@ class JdbcCheckStore(
             ) {
                 return@write StartCheckResult.Ineligible
             }
-            StartCheckResult.Started(insert(request, state, at))
+            StartCheckResult.Started(insert(request, state, at, scheduledId))
         }
 
     private fun eligibleToday(
@@ -83,8 +105,9 @@ class JdbcCheckStore(
         request: StartCheckCommand,
         state: CheckBasis,
         at: Instant,
+        scheduledId: String? = null,
     ): CheckTicket {
-        val id = UUID.randomUUID().toString()
+        val id = scheduledId ?: UUID.randomUUID().toString()
         val next = state.generation + 1
         jdbc.update(
             "UPDATE arrival SET check_generation=?,row_version=row_version+1 WHERE property_id=? AND reservation_id=?",

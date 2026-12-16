@@ -48,8 +48,10 @@ import stayready.platform.infrastructure.MySqlConfiguration
 import stayready.readiness.application.command.CancellationEffect
 import stayready.readiness.application.command.CheckControl
 import stayready.readiness.application.command.CheckEffect
+import stayready.readiness.application.command.ExecuteBatchCommandHandler
 import stayready.readiness.application.command.ExecuteCheckCommand
 import stayready.readiness.application.command.ExecuteCheckCommandHandler
+import stayready.readiness.application.command.ScheduleBatchCommandHandler
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckCommandHandler
 import stayready.readiness.application.command.StartCheckResult
@@ -59,7 +61,10 @@ import stayready.readiness.application.event.RecoverMissingNoticeEventHandler
 import stayready.readiness.application.event.ScheduleRecheckEventHandler
 import stayready.readiness.application.guard.StandaloneNoticeGuard
 import stayready.readiness.application.support.GuestNoticeVerifier
+import stayready.readiness.application.worker.BatchWorker
 import stayready.readiness.infrastructure.JdbcAssignmentProblems
+import stayready.readiness.infrastructure.JdbcBatchQueue
+import stayready.readiness.infrastructure.JdbcBatchSchedule
 import stayready.readiness.infrastructure.JdbcCheckQueue
 import stayready.readiness.infrastructure.JdbcCheckStore
 import stayready.readiness.infrastructure.JdbcNoticeState
@@ -670,6 +675,77 @@ class CheckExecutorTests {
             assertEquals("completed", state())
             assertEquals("1", read("SELECT COUNT(*) FROM reservation_history WHERE result='completed'"))
             assertTrue(submissions.isEmpty())
+        }
+
+    @Test
+    fun tc10Tc13X04PeriodicChecksRefreshMissingEventsAndRespectLocalDay() =
+        withSources { jdbc, tx, client ->
+            jdbc.execute(
+                "CREATE TABLE scheduled_property_check(property_id VARCHAR(10),check_id VARCHAR(100),local_date DATE,status VARCHAR(20)," +
+                    "updated_at DATETIME(6),PRIMARY KEY(property_id,check_id))",
+            )
+            val mapper = JsonMapper()
+            val store = JdbcCheckStore(jdbc, tx)
+            val pms = PmsAdapterImpl(client, mapper)
+            val checks =
+                ExecuteCheckCommandHandler(
+                    JdbcCheckQueue(jdbc, mapper),
+                    store,
+                    tx,
+                    clock,
+                    pms,
+                    HttpHousekeepingSource(client, mapper),
+                    HttpGrantSource(client, mapper, GrantPageSize()),
+                    HttpNoticeSource(client, mapper),
+                )
+            val batches = JdbcBatchQueue(jdbc)
+            val handler = ExecuteBatchCommandHandler(batches, pms, StartCheckCommandHandler(store, clock), checks, tx, clock)
+            val worker = BatchWorker(batches, ScheduleBatchCommandHandler(tx, JdbcBatchSchedule(jdbc), clock), handler, clock)
+            val today = "reservations?arrivalDate=2026-12-16"
+
+            fun read(sql: String) = jdbc.queryForObject(sql, String::class.java)
+
+            fun tick(
+                time: Instant,
+                inspected: Boolean,
+            ) {
+                clock.set(time)
+                sources()
+                if (!inspected) replies[room] = replies.getValue(room).replace("true", "false")
+                val row = replies.getValue(booking)
+                val cancelled = row.replace("\"A\"", "\"B\"").replace("confirmed", "cancelled")
+                replies[today] =
+                    """{"snapshotId":"s","sourceVersion":4,"nextCursor":null,"observedAt":"$time","items":[$row,$cancelled,$row]}"""
+                worker.scheduleCurrentMinute()
+                worker.runPending()
+                assertEquals("succeeded", read("SELECT status FROM scheduled_property_check ORDER BY updated_at DESC LIMIT 1"))
+            }
+            tick(start.minusSeconds(120), true)
+            assertEquals("ready", read("SELECT readiness FROM arrival"))
+            tick(start.minusSeconds(60), false)
+            assertEquals("not-ready", read("SELECT readiness FROM arrival"))
+            assertEquals("watch", read("SELECT priority FROM arrival"))
+            tick(start, false)
+            assertEquals("urgent", read("SELECT priority FROM arrival"))
+            tick(start.plusSeconds(60), true)
+            assertEquals("ready", read("SELECT readiness FROM arrival"))
+            assertEquals("4", read("SELECT COUNT(*) FROM readiness_check WHERE status='completed' AND trigger_kind='scheduled'"))
+            jdbc.update("UPDATE scheduled_property_check SET status='pending'")
+            worker.runPending()
+            assertEquals("4", read("SELECT check_generation FROM arrival"))
+            assertEquals("4", read("SELECT COUNT(*) FROM scheduled_property_check WHERE status='succeeded'"))
+            clock.set(Instant.parse("2026-12-16T15:00:00Z"))
+            replies["reservations?arrivalDate=2026-12-17"] =
+                """{"snapshotId":"s","sourceVersion":4,"nextCursor":null,"observedAt":"${clock.instant()}","items":[]}"""
+            worker.scheduleCurrentMinute()
+            worker.runPending()
+            assertEquals("succeeded", read("SELECT status FROM scheduled_property_check WHERE local_date='2026-12-17'"))
+            replies.clear()
+            clock.set(clock.instant().plusSeconds(60))
+            worker.scheduleCurrentMinute()
+            worker.runPending()
+            assertEquals("1", read("SELECT COUNT(*) FROM scheduled_property_check WHERE status='failed'"))
+            assertEquals("4", read("SELECT check_generation FROM arrival"))
         }
 
     private fun exercise(
