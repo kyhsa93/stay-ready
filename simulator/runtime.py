@@ -38,6 +38,7 @@ class Runtime:
             json.loads(env.get("SIM_PROPERTIES", '["p1","p2"]'))
         )
         self.seed = env.get("SIM_SEED", "stayready")
+        self.command_failures = {}
         self.effects = {
             "assignment-changes": assign,
             "access-revocations": revoke,
