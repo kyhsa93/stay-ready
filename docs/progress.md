@@ -4,6 +4,8 @@
 
 워크플로 구성 변경은 [#1](https://github.com/kyhsa93/stay-ready/issues/1)에서 추적한다.
 
+CI 실행 범위 조정은 [#36](https://github.com/kyhsa93/stay-ready/issues/36)에서 진행 중이다.
+
 | 단계 | 상태 | 관련 이슈 | 다음 작업 |
 |---|---|---|---|
 | 1 | 대기 | — | 사용자 시나리오와 인수 조건 정의 |

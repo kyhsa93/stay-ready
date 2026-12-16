@@ -1,0 +1,36 @@
+name: CodeQL (python)
+on:
+  pull_request:
+    paths: &inputs
+      - '**/*.py'
+      - '**/*.pyi'
+      - '**/requirements*.txt'
+      - '**/pyproject.toml'
+      - '.github/workflows/codeql-python.yml'
+  push:
+    branches: [main]
+    paths: *inputs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  analyze:
+    name: CodeQL (python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: python
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:python

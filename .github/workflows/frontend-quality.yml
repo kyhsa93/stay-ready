@@ -1,8 +1,15 @@
 name: Frontend quality
 on:
   pull_request:
+    paths: &inputs
+      - 'frontend/**'
+      - '!frontend/**/*.md'
+      - 'tools/frontend-smoke/**'
+      - '!tools/frontend-smoke/openapi.json'
+      - '.github/workflows/frontend-quality.yml'
   push:
     branches: [main]
+    paths: *inputs
   workflow_dispatch:
 
 permissions:
@@ -28,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [lint, typecheck, architecture, unused, test, api-contract, build, e2e, accessibility, lighthouse, ui, 'storybook:build']
+        check: [lint, typecheck, architecture, unused, test, build, e2e, accessibility, lighthouse, ui, 'storybook:build']
     steps:
       - uses: actions/checkout@v6
         with:
@@ -43,9 +50,6 @@ jobs:
       - name: Validate formatting
         if: matrix.check == 'lint'
         run: npm run format
-      - name: Verify generated API types
-        if: matrix.check == 'api-contract'
-        run: bash scripts/check-contracts.sh
       - name: Install Chromium
         if: matrix.check == 'e2e' || matrix.check == 'accessibility' || matrix.check == 'ui'
         run: npx --no-install playwright install --with-deps chromium
@@ -53,7 +57,6 @@ jobs:
         if: contains(fromJSON('["e2e","accessibility","lighthouse","ui"]'), matrix.check)
         run: npm run build
       - name: Run check
-        if: matrix.check != 'api-contract'
         run: npm run ${{ matrix.check }}
       - uses: actions/upload-artifact@v4
         if: always() && contains(fromJSON('["e2e","accessibility","lighthouse","ui"]'), matrix.check)

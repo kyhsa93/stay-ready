@@ -27,9 +27,18 @@ StayReady 디렉토리를 Codex 작업 루트로 열고 아래 요청 중 하나
 
 2단계 설계부터 2T·3B와 독립 리뷰까지 [Next.js 품질 검사](frontend-checks.md)를 적용한다. 메인은 PR의 실제 검사 대상과 실패한 작업을 이슈에 기록한다.
 
+## CI 실행 범위
+
+PR과 main 푸시에서 각 워크플로의 `paths`에 해당하는 변경이 있으면 실행한다. 워크플로 자체를 수정해도 해당 검사를 실행한다.
+
+- 백엔드 본 코드와 Gradle 입력은 빌드·아키텍처·JVM 분석을 실행한다. 테스트만 바뀌면 빌드와 테스트를 실행한다. Kotlin 파일과 EditorConfig 변경은 ktlint 대상이다.
+- CodeQL은 Python, JavaScript·TypeScript, JVM으로 분리한다. 프론트엔드 품질 검사와 API 타입 검사도 독립적으로 선택한다. MySQL 기반 검사는 tests/e2e의 문서 외 변경을 대상으로 한다.
+- 문서에도 비밀값이 포함될 수 있어 Gitleaks는 경로로 제한하지 않는다. 이슈와 커밋 검사는 PR 내용에 의존하므로 기존 PR 이벤트를 유지한다.
+- 경로로 생략되는 워크플로를 필수 상태 검사로 지정하면 병합이 대기 상태에 머물 수 있다. 대규모 변경에서는 GitHub의 경로 필터가 처음 300개 파일만 평가하므로 실행 목록을 확인한다.
+
 ## REST API 계약 검사
 
-2단계에서 sr_architect는 API별로 `contracts/<서비스>/openapi.yaml`을 작성한다. PR과 main 푸시에서 **REST API contracts**가 실행된다. 이 검사는 실행 중인 서버와 계약의 일치 여부까지 확인하지 않는다. 5단계에서 실제 API의 응답을 대조한다.
+2단계에서 sr_architect는 API별로 `contracts/<서비스>/openapi.yaml`을 작성한다. contracts/ 또는 .github/rest/ 변경이 있는 PR과 main 푸시에서 **REST API contracts**가 실행된다. 이 검사는 실행 중인 서버와 계약의 일치 여부까지 확인하지 않는다. 5단계에서 실제 API의 응답을 대조한다.
 
 - contracts/ 아래 JSON·YAML 파일 중 이름이 openapi 또는 swagger로 시작하는 계약 파일과 최상위에 openapi, swagger 또는 paths가 있는 문서를 탐색한다. 이벤트 스키마와 예시는 별도 이름으로 관리한다.
 - OpenAPI 3.x 구조, 경로 파라미터와 참조를 Spectral로 검사한다. 프로젝트 경로는 소문자 kebab-case와 중괄호 변수로 작성한다. 예를 들어 `GET /room-types/{roomId}`를 사용하고 `/get/roomTypes/`는 피한다.

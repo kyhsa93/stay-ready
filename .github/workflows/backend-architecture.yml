@@ -1,9 +1,19 @@
 name: Backend architecture
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    paths: &inputs
+      - 'backend/src/main/**'
+      - 'backend/*.gradle*'
+      - 'backend/gradle/**'
+      - 'backend/gradlew'
+      - 'backend/gradle.properties'
+      - 'backend/buildSrc/**'
+      - 'backend/gradle.lockfile'
+      - 'tools/architecture/**'
+      - '.github/workflows/backend-architecture.yml'
   push:
     branches: [main]
+    paths: *inputs
   workflow_dispatch:
 
 permissions:

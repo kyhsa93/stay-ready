@@ -1,10 +1,13 @@
 name: E2E test foundation
 on:
   pull_request:
-    paths: ['tests/e2e/**', '.github/workflows/e2e-foundation.yml']
+    paths: &inputs
+      - 'tests/e2e/**'
+      - '!tests/e2e/**/*.md'
+      - '.github/workflows/e2e-foundation.yml'
   push:
     branches: [main]
-    paths: ['tests/e2e/**', '.github/workflows/e2e-foundation.yml']
+    paths: *inputs
 permissions:
   contents: read
 jobs:
