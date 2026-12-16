@@ -91,17 +91,33 @@ def succeed(db, identity, result):
 
 def command(runtime, service, request):
     match = re.fullmatch(
-        r"(?:reservations/([^/]+)/)?([^/]+)/([^/]{1,128})", request.resource
+        r"(?:reservations/([^/]+)/)?([^/]+)/([^/]{1,128})(?:/retry-attempts/([^/]+))?",
+        request.resource,
     )
     if not match:
         return None
-    reservation, kind, key = match.groups()
+    reservation, kind, key, retry = match.groups()
     fields = ROUTES.get((service, kind))
     if not fields or bool(reservation) != (service == "pms"):
         return None
     identity = (service, request.property_id, key)
     body = None
-    if request.command == "PUT":
+    if retry is not None:
+        if request.command != "PUT":
+            return None
+        if (
+            not re.fullmatch(r"[1-9][0-9]{0,18}", retry)
+            or request.headers.get("Content-Length", "0") != "0"
+            or "Transfer-Encoding" in request.headers
+        ):
+            return (
+                400,
+                dict(
+                    code="invalid-parameter", message="시도 번호와 빈 본문을 확인하세요"
+                ),
+                {},
+            )
+    elif request.command == "PUT":
         try:
             body = read_body(request, fields)
         except ValueError:
@@ -112,6 +128,10 @@ def command(runtime, service, request):
             )
     for attempt in range(3):
         try:
+            if retry is not None:
+                return retry_command(
+                    runtime, request, identity, reservation, kind, int(retry)
+                )
             return accept(runtime, request, identity, reservation, kind, body)
         except OperationConflict as conflict:
             return 409, dict(code="operation-conflict", message=str(conflict)), {}
@@ -146,9 +166,63 @@ def accept(runtime, request, identity, reservation, kind, body):
                 dict(code="operation-conflict", message="같은 키의 요청이 다릅니다"),
                 {},
             )
-        if created and kind in runtime.effects:
-            runtime.effects[kind](db, identity, reservation, body)
+        if created:
+            execute(runtime, db, identity, reservation, kind, body, 0)
             db.execute("SELECT * FROM mock_command_receipt" + WHERE, identity)
             row = db.fetchone()
         headers = {"Location": urlsplit(request.path).path} if created else {}
         return 201 if created else 200, status_body(row), headers
+
+
+def execute(runtime, db, identity, reservation, kind, body, attempt):
+    service, _, key = identity
+    failure = runtime.command_failures.get((service, key, attempt))
+    if failure is not None:
+        reason = "temporary-failure" if failure else "permanent-failure"
+        db.execute(
+            """UPDATE mock_command_receipt SET status='failed',retryable=%s,
+            result_json=%s,updated_at=UTC_TIMESTAMP(6)""" + WHERE,
+            (failure, json.dumps(dict(reasonCode=reason)), *identity),
+        )
+    elif kind in runtime.effects:
+        runtime.effects[kind](db, identity, reservation, body)
+
+
+def retry_command(runtime, request, identity, reservation, kind, attempt):
+    with runtime.transaction() as db:
+        db.execute(
+            "SELECT * FROM mock_command_receipt" + WHERE + " FOR UPDATE", identity
+        )
+        row = db.fetchone()
+        if not row:
+            return None
+        original = json.loads(row["request_json"])
+        path = request.resource.rsplit("/", 2)[0]
+        if original.pop("_resource", path) != path or set(original) != set(
+            ROUTES[identity[0], kind].split()
+        ):
+            return None
+        if attempt <= row["last_attempt_no"]:
+            return 200, status_body(row), {}
+        if (
+            attempt != row["last_attempt_no"] + 1
+            or row["status"] != "failed"
+            or not row["retryable"]
+        ):
+            raise OperationConflict("일시 실패의 다음 시도만 허용합니다")
+        db.execute(
+            "SELECT status FROM mock_reservation WHERE property_id=%s AND reservation_id=%s FOR UPDATE",
+            (identity[1], reservation or original["reservationId"]),
+        )
+        target = db.fetchone()
+        if not target or target["status"] != "confirmed":
+            raise OperationConflict("예약이 유효하지 않습니다")
+        db.execute(
+            """UPDATE mock_command_receipt SET status='pending',retryable=NULL,result_json=NULL,
+            last_attempt_no=%s,updated_at=UTC_TIMESTAMP(6)"""
+            + WHERE,
+            (attempt, *identity),
+        )
+        execute(runtime, db, identity, reservation, kind, original, attempt)
+        db.execute("SELECT * FROM mock_command_receipt" + WHERE, identity)
+        return 201, status_body(db.fetchone()), {}
