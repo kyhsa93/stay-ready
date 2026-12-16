@@ -29,6 +29,7 @@ class RoomChangeRepositoryImpl(
     override fun saveRoomChange(change: RoomChange): RoomChange {
         val entity = RoomChangeMapper.toEntity(change)
         val managed = if (entity.version == null) entity.also { em.persist(it) } else em.merge(entity)
+        change.newApproval?.let { em.persist(RoomChangeMapper.toEntity(it)) }
         em.flush()
         if (change.version != null && managed.version == change.version) {
             em.lock(managed, LockModeType.PESSIMISTIC_FORCE_INCREMENT)

@@ -49,6 +49,49 @@ class RoomChange private constructor(
         require(confirmedAssignmentVersion == null || confirmedAssignmentVersion >= 0)
     }
 
+    var newApproval: Approval? = null
+        private set
+
+    fun approve(
+        approval: Approval,
+        local: StayRequest,
+        version: Long,
+        cancelled: Boolean,
+        evidence: ApprovalEvidence?,
+    ): Refusal? {
+        val proposal = children.single { it.id == approval.proposalId }
+        if (children.any { it.status == "approved" }) return Refusal.CONFLICT
+        if (proposal.status != "pending") {
+            return Refusal.entries.find { it.code == proposal.invalidationReason } ?: Refusal.UNAVAILABLE
+        }
+        val reviewable = stage == ChangeStage.REVIEW || (stage == ChangeStage.BLOCKED && blockedReason == "candidate-source-unknown")
+        val refusal =
+            when {
+                cancelled || stage == ChangeStage.CANCELLED -> Refusal.CANCELLED
+                !reviewable -> return Refusal.CONFLICT
+                version != proposal.version || local.checkIn != proposal.checkIn || local.checkOut != proposal.checkOut -> Refusal.CHANGED
+                evidence == null -> Refusal.UNKNOWN
+                else -> evidence.refusal(proposal, local, approval.at)
+            }
+        if (refusal == Refusal.UNKNOWN) return refusal
+        updatedAt = approval.at
+        if (refusal != null) {
+            children.replaceAll { if (it.id == proposal.id) it.invalidate(refusal.code) else it }
+            return refusal
+        }
+        children.replaceAll {
+            when {
+                it.id == proposal.id -> it.copy(status = "approved")
+                it.status == "pending" -> it.invalidate(Refusal.CONFLICT.code)
+                else -> it
+            }
+        }
+        stage = ChangeStage.AWAITING_CONFIRMATIONS
+        blockedReason = null
+        newApproval = approval
+        return null
+    }
+
     fun cancel(at: Instant): Boolean {
         if (stage == ChangeStage.COMPLETED || stage == ChangeStage.CANCELLED) return false
         children.replaceAll { if (it.status == "pending") it.invalidate("reservation-cancelled") else it }

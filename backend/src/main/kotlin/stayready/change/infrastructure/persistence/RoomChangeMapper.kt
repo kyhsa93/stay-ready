@@ -1,10 +1,18 @@
 package stayready.change.infrastructure.persistence
 
+import stayready.change.domain.Approval
 import stayready.change.domain.ChangeStage
 import stayready.change.domain.RoomChange
 import stayready.change.domain.RoomProposal
 
 internal object RoomChangeMapper {
+    fun toEntity(approval: Approval) =
+        ApprovalEntity().apply {
+            proposalId = approval.proposalId
+            actor = approval.actor
+            at = approval.at
+        }
+
     fun toDomain(entity: RoomChangeEntity): RoomChange =
         with(entity) {
             RoomChange.restore(
