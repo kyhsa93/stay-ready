@@ -3,3 +3,6 @@
 !*.gradle.kts
 !gradle/wrapper/**
 !src/main/**
+build/
+.gradle/
+.git/
