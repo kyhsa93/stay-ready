@@ -3,7 +3,6 @@ package stayready.change.application.command
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.change.domain.GrantReview
-import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
 import stayready.delivery.application.ReservationHistory
 import stayready.platform.application.Transactions
@@ -52,6 +51,6 @@ class FinishChangeNoticeCommandHandler(
 
     private fun change(review: GrantReview) =
         with(review) {
-            changes.findRoomChanges(RoomChangeFindQuery(property, reservation, changeId = changeId)).singleOrNull()
+            changes.findRoomChangeById(property, reservation, changeId)
         }
 }

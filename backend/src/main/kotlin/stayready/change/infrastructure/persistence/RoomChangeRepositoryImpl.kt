@@ -6,7 +6,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
 import stayready.change.domain.RoomChange
-import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
 
 @Repository
@@ -15,15 +14,54 @@ class RoomChangeRepositoryImpl(
     private val em: EntityManager,
 ) : RoomChangeRepository {
     @Transactional
-    override fun findRoomChanges(query: RoomChangeFindQuery): List<RoomChange> {
-        val filters = mutableMapOf("property" to query.property, "reservation" to query.reservation)
-        query.problemId?.let { filters["problemId"] = it }
-        query.changeId?.let { filters["id"] = it }
-        val where = filters.keys.joinToString(" and ") { "c.$it = :$it" }
-        val selection = em.createQuery("select c from RoomChangeEntity c where $where order by c.id", RoomChangeEntity::class.java)
-        filters.forEach { (key, value) -> selection.setParameter(key, value) }
-        return selection.setLockMode(LockModeType.PESSIMISTIC_WRITE).resultList.map(RoomChangeMapper::toDomain)
-    }
+    override fun findRoomChanges(
+        property: String,
+        reservation: String,
+    ): List<RoomChange> =
+        em
+            .createQuery(
+                "select c from RoomChangeEntity c where c.property = :property and c.reservation = :reservation order by c.id",
+                RoomChangeEntity::class.java,
+            ).setParameter("property", property)
+            .setParameter("reservation", reservation)
+            .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+            .resultList
+            .map(RoomChangeMapper::toDomain)
+
+    @Transactional
+    override fun findRoomChangeById(
+        property: String,
+        reservation: String,
+        changeId: String,
+    ): RoomChange? =
+        em
+            .createQuery(
+                "select c from RoomChangeEntity c where c.property = :property and c.reservation = :reservation and c.id = :changeId",
+                RoomChangeEntity::class.java,
+            ).setParameter("property", property)
+            .setParameter("reservation", reservation)
+            .setParameter("changeId", changeId)
+            .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+            .resultList
+            .singleOrNull()
+            ?.let(RoomChangeMapper::toDomain)
+
+    @Transactional
+    override fun existsRoomChangeByProblemId(
+        property: String,
+        reservation: String,
+        problemId: String,
+    ): Boolean =
+        em
+            .createQuery(
+                "select c from RoomChangeEntity c where c.property = :property and c.reservation = :reservation and c.problemId = :problemId",
+                RoomChangeEntity::class.java,
+            ).setParameter("property", property)
+            .setParameter("reservation", reservation)
+            .setParameter("problemId", problemId)
+            .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+            .resultList
+            .isNotEmpty()
 
     @Transactional
     override fun saveRoomChange(change: RoomChange): RoomChange {

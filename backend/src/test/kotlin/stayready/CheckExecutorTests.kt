@@ -21,7 +21,6 @@ import stayready.change.application.worker.AssignmentProblemWorker
 import stayready.change.application.worker.FinalCheckWorker
 import stayready.change.application.worker.ProposalRefreshWorker
 import stayready.change.domain.ChangeStage
-import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
 import stayready.change.infrastructure.AvailabilityAdapterImpl
 import stayready.change.infrastructure.JdbcChangeIntake
@@ -345,7 +344,6 @@ class CheckExecutorTests {
             check()
             check()
             assertEquals(1, count("readiness_problem"))
-            val query = RoomChangeFindQuery("p", "A")
             assertFailsWith<IllegalStateException> {
                 tx.write<Unit> {
                     consume()
@@ -358,9 +356,18 @@ class CheckExecutorTests {
             assertEquals(0, count("change_case"))
             assertEquals(0, count("reservation_history"))
             assertEquals(0, count("subscriber_receipt"))
-            assertTrue(changes.findRoomChanges(query).isEmpty())
+            assertTrue(changes.findRoomChanges("p", "A").isEmpty())
             consume()
-            val saved = changes.findRoomChanges(query).single()
+            val saved = changes.findRoomChanges("p", "A").single()
+            assertEquals(saved.version, changes.findRoomChangeById("p", "A", saved.id)?.version)
+            assertTrue(changes.existsRoomChangeByProblemId("p", "A", saved.problemId))
+            assertFalse(changes.existsRoomChangeByProblemId("p", "A", "missing"))
+            assertEquals(null, changes.findRoomChangeById("p", "A", "missing"))
+            for ((property, reservation) in listOf("p" to "B", "q" to "A")) {
+                assertTrue(changes.findRoomChanges(property, reservation).isEmpty())
+                assertEquals(null, changes.findRoomChangeById(property, reservation, saved.id))
+                assertFalse(changes.existsRoomChangeByProblemId(property, reservation, saved.problemId))
+            }
             assertEquals(ChangeStage.REVIEW, saved.stage)
             assertTrue(saved.id.matches(Regex("[0-9a-f]{32}")))
             assertEquals("101", saved.originalRoom)
@@ -369,7 +376,7 @@ class CheckExecutorTests {
             assertTrue(saved.cancel(start))
             val stale = assertFailsWith<RuntimeException> { changes.saveRoomChange(saved) }
             assertTrue(generateSequence<Throwable>(stale) { it.cause }.any { it is OptimisticLockException })
-            assertEquals(ChangeStage.REVIEW, changes.findRoomChanges(query).single().stage)
+            assertEquals(ChangeStage.REVIEW, changes.findRoomChanges("p", "A").single().stage)
             assertEquals(saved.id, jdbc.queryForObject("SELECT change_id FROM reservation_history", String::class.java))
             check()
             assertEquals(1, count("change_case"))
@@ -392,6 +399,9 @@ class CheckExecutorTests {
             check()
             consume()
             assertEquals(3, count("change_case"))
+            val ordered = changes.findRoomChanges("p", "A").map { it.id }
+            assertEquals(3, ordered.size)
+            assertEquals(ordered.sorted(), ordered)
             assertTrue(queries.preApprovalRevocations(clock.instant()).isEmpty())
             sources()
             check()
@@ -534,13 +544,12 @@ class CheckExecutorTests {
                 ),
             )
             val current = pending().single()
-            val query = RoomChangeFindQuery("p", "A", changeId = id)
-            val revision = requireNotNull(changes.findRoomChanges(query).single().version)
+            val revision = requireNotNull(requireNotNull(changes.findRoomChangeById("p", "A", id)).version)
             replies[candidate] = replies.getValue(room).replace("true", "false")
             replies["rooms/107/condition"] = replies.getValue(room)
             assertTrue(proposals.refresh(id))
             assertTrue(current != pending().single())
-            val refreshed = changes.findRoomChanges(query).single()
+            val refreshed = requireNotNull(changes.findRoomChangeById("p", "A", id))
             assertTrue(requireNotNull(refreshed.version) > revision)
             assertEquals("107", refreshed.proposals.single { it.status == "pending" }.room)
             jdbc.update("UPDATE room_proposal SET status='approved' WHERE status='pending'")

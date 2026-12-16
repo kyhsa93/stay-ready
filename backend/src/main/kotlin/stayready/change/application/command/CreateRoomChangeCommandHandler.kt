@@ -3,7 +3,6 @@ package stayready.change.application.command
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.change.domain.RoomChange
-import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
 import stayready.delivery.application.HistoryEntry
 import stayready.delivery.application.ReservationHistory
@@ -22,8 +21,11 @@ class CreateRoomChangeCommandHandler(
     fun execute(command: CreateRoomChangeCommand) {
         tx.withArrivalLock(command.property, command.reservation) {
             val now = clock.instant()
-            val query = RoomChangeFindQuery(command.property, command.reservation, command.problemId)
-            if (changes.findRoomChanges(query).isNotEmpty() || !eligibility.current(command, now)) return@withArrivalLock
+            if (changes.existsRoomChangeByProblemId(command.property, command.reservation, command.problemId) ||
+                !eligibility.current(command, now)
+            ) {
+                return@withArrivalLock
+            }
             val change = RoomChange.create(command.property, command.reservation, command.problemId, command.room, now)
             changes.saveRoomChange(change)
             history

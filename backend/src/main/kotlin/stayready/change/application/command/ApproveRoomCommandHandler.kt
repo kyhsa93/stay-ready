@@ -6,7 +6,6 @@ import stayready.change.application.support.CandidateEvidenceCollector
 import stayready.change.domain.Approval
 import stayready.change.domain.ApprovalEvidence
 import stayready.change.domain.Refusal
-import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
 import stayready.delivery.application.HistoryEntry
 import stayready.delivery.application.ReservationHistory
@@ -80,8 +79,7 @@ class ApproveRoomCommandHandler(
         target: ApprovalTarget,
         evidence: ApprovalEvidence?,
     ): ApproveRoomResult {
-        val query = RoomChangeFindQuery(request.property, target.reservation, changeId = request.changeId)
-        val change = changes.findRoomChanges(query).singleOrNull() ?: throw ApiFailure.missing()
+        val change = changes.findRoomChangeById(request.property, target.reservation, request.changeId) ?: throw ApiFailure.missing()
         val at = clock.instant().truncatedTo(ChronoUnit.MICROS)
         val approval = Approval(request.proposalId, request.actor, at)
         val before = change.proposals
