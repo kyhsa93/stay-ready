@@ -34,6 +34,10 @@ class MySqlTransactionsTests {
                     0,
                     jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()", Int::class.java),
                 )
+                for (invalid in listOf("", "   ")) {
+                    assertFailsWith<IllegalArgumentException> { tx.withArrivalLock(invalid, "A") { Unit } }
+                    assertFailsWith<IllegalArgumentException> { tx.withArrivalLock("p1", invalid) { Unit } }
+                }
                 jdbc.execute(
                     "CREATE TABLE arrival (property_id VARCHAR(10), reservation_id VARCHAR(10), " +
                         "revision INT, PRIMARY KEY(property_id, reservation_id)) ENGINE=InnoDB",

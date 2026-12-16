@@ -5,7 +5,6 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import stayready.platform.application.Transactions
-import stayready.platform.domain.ReservationRef
 
 internal class JdbcTransactions(
     private val jdbc: JdbcTemplate,
@@ -27,14 +26,14 @@ internal class JdbcTransactions(
         reservationId: String,
         block: () -> T,
     ): T? {
-        val ref = ReservationRef(propertyId, reservationId)
+        require(propertyId.isNotBlank() && reservationId.isNotBlank())
         return writes.execute {
             val rows =
                 jdbc.queryForList(
                     "SELECT 1 FROM arrival WHERE property_id = ? AND reservation_id = ? FOR UPDATE",
                     Int::class.java,
-                    ref.propertyId,
-                    ref.reservationId,
+                    propertyId,
+                    reservationId,
                 )
             if (rows.isEmpty()) null else block()
         }
