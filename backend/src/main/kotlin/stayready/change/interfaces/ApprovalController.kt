@@ -2,6 +2,7 @@ package stayready.change.interfaces
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestAttribute
@@ -11,6 +12,7 @@ import org.springframework.web.util.UriComponentsBuilder
 import stayready.change.application.command.ApproveRoomCommand
 import stayready.change.application.command.ApproveRoomResult
 import stayready.change.application.command.ApproveRoomService
+import stayready.change.application.query.ApprovalQuery
 import stayready.change.domain.Refusal
 import stayready.platform.application.AccessScope
 import stayready.platform.application.ApiFailure
@@ -29,8 +31,22 @@ data class ApprovalResponse(
 @RestController
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ApprovalController(
+    private val records: ApprovalQuery,
     private val approvals: ApproveRoomService,
 ) {
+    @GetMapping("/api/v1/properties/{propertyId}/room-changes/{changeId}/proposals/{proposalId}/approval")
+    fun approval(
+        @RequestAttribute("accessScope") scope: AccessScope,
+        @PathVariable propertyId: String,
+        @PathVariable changeId: String,
+        @PathVariable proposalId: String,
+    ): ApprovalResponse {
+        scope.requireProperty(propertyId)
+        val record = records.find(propertyId, changeId, proposalId) ?: throw ApiFailure.missing()
+        val href = changePath(propertyId, changeId).build().encode().toUriString()
+        return ApprovalResponse(changeId, proposalId, record.room, record.expectedVersion, record.approvedAt, href)
+    }
+
     @PutMapping("/api/v1/properties/{propertyId}/room-changes/{changeId}/proposals/{proposalId}/approval")
     fun approve(
         @RequestAttribute("accessScope") scope: AccessScope,
@@ -51,7 +67,7 @@ class ApprovalController(
             throw ApiFailure(status, result.reason.code, "승인할 수 없습니다. 최신 예약과 후보 상태를 확인하세요.")
         }
         check(result is ApproveRoomResult.Accepted)
-        val path = UriComponentsBuilder.fromPath("/api/v1/properties").pathSegment(propertyId, "room-changes", changeId)
+        val path = changePath(propertyId, changeId)
         val href = path.build().encode().toUriString()
         val location =
             path
@@ -62,4 +78,9 @@ class ApprovalController(
         val response = ApprovalResponse(changeId, proposalId, result.room, request.expectedVersion, result.at, href)
         return ResponseEntity.status(if (result.created) 201 else 200).location(location).body(response)
     }
+
+    private fun changePath(
+        propertyId: String,
+        changeId: String,
+    ) = UriComponentsBuilder.fromPath("/api/v1/properties").pathSegment(propertyId, "room-changes", changeId)
 }

@@ -148,7 +148,7 @@ class ApprovalTests {
     }
 
     @Test
-    fun b02Tc32() =
+    fun u10B02Tc32() =
         fixture { app, jdbc, client, base ->
             assignmentSchema(jdbc)
             val worker = app.getBean(ExecuteOperationService::class.java)
@@ -168,6 +168,22 @@ class ApprovalTests {
                 return client.send(request, HttpResponse.BodyHandlers.ofString())
             }
 
+            fun get(
+                change: String,
+                id: String,
+                root: String = base,
+            ): HttpResponse<String> {
+                val request =
+                    HttpRequest
+                        .newBuilder(URI.create("$root/$change/proposals/$id/approval"))
+                        .header("Authorization", "Bearer a")
+                        .GET()
+                        .build()
+                return client.send(request, HttpResponse.BodyHandlers.ofString())
+            }
+
+            assertEquals(404, get("c1", "q1").statusCode())
+
             fun result(sql: String) = jdbc.queryForObject(sql, String::class.java)
             mode = "ready"
             assertEquals(201, approve("q5", "c2").statusCode())
@@ -185,12 +201,20 @@ class ApprovalTests {
             val replay = approve("q1")
             assertEquals(200, replay.statusCode())
             assertEquals(original.body(), replay.body())
+            val callsBefore = calls.get()
+            val approved = get("c1", "q1")
+            assertEquals(200, approved.statusCode())
+            assertEquals(original.body(), approved.body())
+            assertEquals(404, get("c2", "q1").statusCode())
+            assertEquals(403, get("c1", "q1", base.replace("/p1/", "/p2/")).statusCode())
+            assertEquals(callsBefore, calls.get())
             assertTrue(candidates.runNext())
             assertEquals("no-eligible-room", result("SELECT blocked_reason FROM change_case WHERE change_id='c1'"))
             mode = "replacement"
             assertTrue(candidates.refresh("c1"))
             val newId = requireNotNull(result("SELECT proposal_id FROM room_proposal WHERE room_id='1207' AND status='pending'"))
             assertEquals(201, approve(newId).statusCode())
+            assertEquals(original.body(), get("c1", "q1").body())
             assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM proposal_approval", Int::class.java))
             mode = "assigned"
             assertTrue(worker.runNext())
