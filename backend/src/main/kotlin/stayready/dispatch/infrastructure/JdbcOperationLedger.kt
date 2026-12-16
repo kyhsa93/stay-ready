@@ -188,21 +188,22 @@ class JdbcOperationLedger(
     )
 
     private fun lock(key: String): Locked? {
-        val (p, r, assignmentChange) =
+        val (p, r, changeId) =
             jdbc
                 .query(
-                    "SELECT property_id,reservation_id,IF(kind='assignment-change',change_id,NULL) FROM operation WHERE operation_key=?",
+                    "SELECT property_id,reservation_id,IF(kind IN ('assignment-change','access-grant'),change_id,NULL) " +
+                        "FROM operation WHERE operation_key=?",
                     { rs, _ -> Triple(rs.getString(1), rs.getString(2), rs.getString(3)) },
                     key,
                 ).singleOrNull() ?: return null
         val state = basis(p, r) ?: return null
-        if (assignmentChange != null) {
+        if (changeId != null) {
             jdbc.queryForList(
                 "SELECT change_id FROM change_case WHERE property_id=? AND reservation_id=? AND change_id=? FOR UPDATE",
                 String::class.java,
                 p,
                 r,
-                assignmentChange,
+                changeId,
             )
         }
         val command =

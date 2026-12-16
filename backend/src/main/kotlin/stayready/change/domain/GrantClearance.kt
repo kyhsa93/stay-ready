@@ -22,6 +22,7 @@ data class GrantReview(
     val version: Long,
     val confirmed: Boolean,
     val generation: Long,
+    val alreadyIssued: Boolean = false,
 ) {
     fun targets(
         evidence: GrantEvidence?,

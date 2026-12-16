@@ -48,7 +48,12 @@ class RevokeGrantsService(
             val at = clock.instant()
             val targets = review.targets(evidence, at) ?: return@withArrivalLock RevokeGrantsResult.UNKNOWN
             if (targets.isEmpty()) {
-                return@withArrivalLock if (review.confirmed && onCleared(review)) RevokeGrantsResult.ADVANCED else RevokeGrantsResult.CLEAR
+                val issued = requireNotNull(evidence).grants.any { it.version == review.version }
+                return@withArrivalLock if (review.confirmed && onCleared(review.copy(alreadyIssued = issued))) {
+                    RevokeGrantsResult.ADVANCED
+                } else {
+                    RevokeGrantsResult.CLEAR
+                }
             }
             val existing = reviews.existing(review)
             var scheduled = false

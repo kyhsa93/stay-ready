@@ -15,7 +15,8 @@ class JdbcRevocationQuery(
         jdbc.query(
             "SELECT a.property_id,a.reservation_id,c.change_id,a.room_id,a.assignment_version,a.check_generation FROM change_case c " +
                 "JOIN arrival a USING(property_id,reservation_id) JOIN room_proposal p USING(change_id) " +
-                "WHERE c.stage='awaiting-confirmations' AND c.confirmed_assignment_version=a.assignment_version " +
+                "WHERE c.stage IN ('awaiting-confirmations','preparing-access') " +
+                "AND c.confirmed_assignment_version=a.assignment_version " +
                 "AND p.room_id=a.room_id AND p.status='approved' AND a.reservation_status='confirmed' ORDER BY c.created_at,c.change_id",
             {
                 rs,

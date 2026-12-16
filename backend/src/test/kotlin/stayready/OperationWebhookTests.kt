@@ -66,6 +66,31 @@ class OperationWebhookTests {
         for (id in listOf("B", "C", "D")) {
             jdbc.update("INSERT INTO arrival VALUES ('p1',?,5,12,8,'confirmed','1205',0)", id)
         }
+        proposalTable(jdbc)
+        jdbc.execute("ALTER TABLE arrival ADD check_in_date DATE DEFAULT '2026-12-16', ADD check_out_date DATE DEFAULT '2026-12-18'")
+        jdbc.execute("CREATE TABLE proposal_approval(proposal_id VARCHAR(128) PRIMARY KEY,approved_by VARCHAR(128),approved_at DATETIME)")
+        jdbc.execute(
+            "CREATE TABLE change_case(property_id VARCHAR(10),reservation_id VARCHAR(10),change_id VARCHAR(10) PRIMARY KEY," +
+                "confirmed_assignment_version BIGINT,stage VARCHAR(30),created_at DATETIME)",
+        )
+        jdbc.update("INSERT INTO change_case SELECT property_id,reservation_id,reservation_id,8,'preparing-access',NOW() FROM arrival")
+        jdbc.update(
+            "INSERT INTO room_proposal SELECT change_id,change_id,'1205','1205',11,'2026-12-16','2026-12-18'," +
+                "NOW(),'approved',NULL FROM change_case",
+        )
+        jdbc.update("INSERT INTO proposal_approval SELECT change_id,'operator',NOW() FROM change_case")
+        jdbc.update(
+            "INSERT INTO operation SELECT CONCAT('pms-',change_id),property_id,reservation_id,change_id,'assignment-change'," +
+                "11,change_id,'{}','succeeded',NOW(),NOW(),JSON_OBJECT('reservationVersion',12,'assignmentVersion',8,'roomId','1205') " +
+                "FROM change_case",
+        )
+        server.createContext("/api/v1/properties/p1/grants") { exchange ->
+            exchange.use {
+                val bytes = """{"snapshotId":"s","sourceVersion":2,"observedAt":"$now","nextCursor":null,"items":[]}""".toByteArray()
+                it.sendResponseHeaders(200, bytes.size.toLong())
+                it.responseBody.write(bytes)
+            }
+        }
         jdbc.execute(
             "CREATE TABLE event_inbox(producer VARCHAR(30),event_id VARCHAR(128),property_id VARCHAR(10),event_type VARCHAR(60)," +
                 "envelope_json JSON,received_at DATETIME(6),PRIMARY KEY(producer,event_id))",
@@ -116,7 +141,7 @@ class OperationWebhookTests {
         val payload =
             """{"reservationId":"$id","assignmentVersion":8,"roomId":"1205",""" +
                 """"checkInDate":"2026-12-16","checkOutDate":"2026-12-18"}"""
-        val key = requireNotNull(ledger.schedule(Command("p1", id, "access-grant", 8, "1205", payload), now))
+        val key = requireNotNull(ledger.schedule(Command("p1", id, "access-grant", 8, "1205", payload, id, 5), now))
         val held = CountDownLatch(1)
         val release = CountDownLatch(1)
         server.createContext("/api/v1/properties/p1/access-grants/$key") { exchange ->
