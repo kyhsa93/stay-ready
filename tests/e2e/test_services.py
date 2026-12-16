@@ -115,6 +115,16 @@ def seed(env, version=7):
     )
 
 
+def seed_initial_notice(env):
+    env.sql(
+        """INSERT INTO mock_guest_notice(
+            property_id,operation_key,reservation_id,assignment_version,room_id,
+            notice_kind,status,notice_id,dispatched_at,source_version)
+        VALUES ('p1','seed-notice','A',7,'1203','initial','succeeded',
+                'n-old',UTC_TIMESTAMP(),1)"""
+    )
+
+
 @pytest.mark.parametrize("service,path,params,table", READS)
 def test_source_read(env, service, path, params, table):
     seed(env)
@@ -258,6 +268,8 @@ def command_body(response, path):
 @pytest.mark.parametrize("service,path,body,table", COMMANDS)
 def test_command_concurrent_replay(env, service, path, body, table):
     seed(env, body.get("assignmentVersion", 7))
+    if service == "app":
+        seed_initial_notice(env)
     url = P + path
 
     def put(_):
@@ -551,6 +563,8 @@ def test_response_lost_after_acceptance(env, service, path, body, table):
     import requests
 
     seed(env, body.get("assignmentVersion", 7))
+    if service == "app":
+        seed_initial_notice(env)
     env.control(service, "drop-response-after-commit", method="PUT", path=P + path)
     with pytest.raises((requests.ConnectionError, requests.Timeout)):
         env.request(service, "PUT", P + path, actor="worker", json=body)
@@ -803,6 +817,7 @@ def test_source_unauthenticated(env, service, path, params, table, actor):
 
 def test_batch_only_current_local_date(env):
     seed(env)
+    seed_initial_notice(env)
     for key, date, status in [
         ("old", "2026-12-15", "confirmed"),
         ("next", "2026-12-17", "confirmed"),
