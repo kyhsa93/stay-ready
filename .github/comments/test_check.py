@@ -41,3 +41,12 @@ class CommentTests(unittest.TestCase):
     def test_workflow(self):
         source = b"steps:\n  - run: |\n      echo '# ok'\n      echo x # bad\n"
         self.assertEqual(list(comments("yaml", source, True)), [4])
+
+    def test_quoted_commands(self):
+        for command in [b'"echo ok # bad"', b"'echo ok # bad'"]:
+            source = b"steps:\n  - run: " + command
+            self.assertEqual(list(comments("yaml", source, True)), [2])
+        source = b"""steps:
+  - run: "echo '# ok'"
+"""
+        self.assertEqual(list(comments("yaml", source, True)), [])

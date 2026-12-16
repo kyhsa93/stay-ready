@@ -4,6 +4,7 @@ import subprocess
 from functools import cache
 from pathlib import Path
 
+import yaml
 from tree_sitter_language_pack import get_parser
 
 LANGUAGES = {
@@ -52,9 +53,11 @@ def comments(language, source, workflow=False):
         if workflow and node.type == "block_mapping_pair":
             key = node.child_by_field_name("key")
             value = node.child_by_field_name("value")
-            if key and key.text == b"run" and value:
+            if key and value and key.text.strip(b"\"'") == b"run":
                 body = value.text
-                if body.startswith((b"|", b">")):
+                if body.startswith((b'"', b"'")):
+                    body = yaml.safe_load(body).encode()
+                elif body.startswith((b"|", b">")):
                     body = body[body.find(b"\n"):]
                 for inner in comments("bash", body):
                     yield inner + value.start_point.row
