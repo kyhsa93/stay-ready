@@ -40,3 +40,14 @@ def test_snapshot_consistent_across_concurrent_commit(env, monkeypatch):
         patch.setattr(DictCursor, "fetchall", commit_after_first_read)
         assert env.snapshot("property", "mock_room")["mock_room"] == []
     assert len(env.sql("SELECT * FROM mock_room")) == 1
+
+
+def test_fixture_observation_clock_matches_launcher(env):
+    from datetime import datetime, timezone
+
+    expected = datetime.fromisoformat(env.variables["E2E_CLOCK"]).astimezone(
+        timezone.utc
+    )
+    assert env.sql("SELECT UTC_TIMESTAMP() AS observed")[0][
+        "observed"
+    ] == expected.replace(tzinfo=None)

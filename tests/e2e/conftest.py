@@ -11,6 +11,7 @@ import socket
 import subprocess
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 import pymysql
@@ -18,6 +19,7 @@ import pytest
 import requests
 from testcontainers.mysql import MySqlContainer
 
+SCENARIO_CLOCK = datetime.fromisoformat("2026-12-16T15:30:00+09:00")
 WIKI = "https://github.com/kyhsa93/stay-ready.wiki.git"
 REVISION = "877cdf6409748f4ac9146c06ba8760ca8d188f9e"
 DOCUMENT_SHA = "4976fdc9cf0f68fb03ec1ad887ec8d46b885483aca40817f36991e8a862d5696"
@@ -62,6 +64,7 @@ def mysql_server(tmp_path_factory):
 def db_sql(config, statement, params=()):
     with pymysql.connect(
         **config,
+        init_command=f"SET SESSION timestamp={int(SCENARIO_CLOCK.timestamp())}",
         autocommit=True,
         charset="utf8mb4",
         cursorclass=pymysql.cursors.DictCursor,
@@ -107,7 +110,7 @@ class Environment:
             MYSQL_DATABASE=config["database"],
             MYSQL_USER=config["user"],
             MYSQL_PWD=config["password"],
-            E2E_CLOCK="2026-12-16T15:30:00+09:00",
+            E2E_CLOCK=SCENARIO_CLOCK.isoformat(),
             E2E_URLS=json.dumps(self.urls),
             E2E_TOKENS=json.dumps(self.tokens),
         )
