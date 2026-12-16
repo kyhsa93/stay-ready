@@ -34,8 +34,21 @@ class AggregateCommands {
     }
 
     fun verify(classes: Collection<JavaClass>, errors: MutableSet<String>) {
-        for (repository in classes.filter { it.isInterface && ".domain." in it.name && it.simpleName.endsWith("Repository") }) {
+        reportDomainUsage(classes)
+        val repositories = classes.filter { it.isInterface && ".domain." in it.name && it.simpleName.endsWith("Repository") }
+        val roots = actions.map { it.substringBeforeLast('.').substringBefore('$') }.toSet()
+        for (root in roots) {
+            if (repositories.none { it.name == root + "Repository" }) errors.add("repository-missing: $root")
+        }
+        for (repository in repositories) {
             val aggregate = repository.name.removeSuffix("Repository")
+            val saves = repository.allMethods.filter { it.name.startsWith("save") }
+            if (saves.isEmpty()) errors.add("repository-save-missing: ${repository.name}")
+            for (method in saves) {
+                if (method.rawParameterTypes.singleOrNull()?.name != aggregate) {
+                    errors.add("repository-root: ${repository.name} -> ${method.fullName}")
+                }
+            }
             if (aggregate !in aggregates || actions.none { it.startsWith("$aggregate.") || it.startsWith("$aggregate\$") }) {
                 errors.add("aggregate-missing: $aggregate")
             }
@@ -69,5 +82,25 @@ class AggregateCommands {
             if (previous != null) errors.add("shared-command: $command -> $previous, $action")
         }
         println("Aggregate 공개 동작 ${actions.size}개, 전용 명령 ${bindings.size}개")
+    }
+}
+
+private fun reportDomainUsage(classes: Collection<JavaClass>) {
+    val users = mutableMapOf<String, MutableSet<String>>()
+    for (origin in classes) {
+        val owner = origin.name.substringBefore('$')
+        for (dependency in origin.directDependenciesFromSelf) {
+            val target = dependency.targetClass.name.substringBefore('$')
+            if (owner != target && ".domain." in target) users.getOrPut(target) { sortedSetOf() }.add(owner)
+        }
+    }
+    for (type in classes.sortedBy { it.name }) {
+        if (".domain." !in type.name || '$' in type.name || type.name.endsWith("Kt")) continue
+        val references = users[type.name].orEmpty()
+        when {
+            references.isEmpty() -> println("경고 domain-unused: ${type.name}")
+            references.all { ".infrastructure." in it } ->
+                println("경고 domain-infrastructure-only: ${type.name} <- ${references.joinToString()}")
+        }
     }
 }

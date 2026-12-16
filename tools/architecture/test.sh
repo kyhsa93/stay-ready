@@ -86,7 +86,13 @@ class ExecuteRoomCommandHandler(private val bus: CommandBus) : CommandHandler<Ex
     }
 }
 KT
-cp good/sample/rooms/domain/RoomRepository.kt bad/sample/rooms/domain/
+sed '/fun saveRoom/a\
+    fun savePart(part: Part)
+' good/sample/rooms/domain/RoomRepository.kt > bad/sample/rooms/domain/RoomRepository.kt
+printf 'package sample.rooms.domain\nclass Part\n' > bad/sample/rooms/domain/Part.kt
+printf 'package sample.rooms.domain\nclass Orphan private constructor() { fun close() {} }\n' > bad/sample/rooms/domain/Orphan.kt
+printf 'package sample.rooms.domain\nclass Idle\nclass LockKey\nclass Owned\nclass Holder(val item: Owned)\n' > good/sample/rooms/domain/Owned.kt
+printf 'package sample.rooms.infrastructure\nclass Lock(val key: sample.rooms.domain.LockKey, val item: sample.rooms.domain.Owned)\n' > good/sample/rooms/infrastructure/Lock.kt
 cp good/sample/rooms/domain/Room.kt bad/sample/rooms/domain/
 cp good/sample/rooms/application/command/CloseRoomCommand.kt bad/sample/rooms/application/command/
 cat > bad/sample/rooms/application/command/CloseRoomCommandHandler.kt <<'KT'
@@ -196,7 +202,10 @@ for sample in good bad; do
   kotlinc "$sample" -d "$sample-classes"
 done
 unlink good-classes/org/springframework/stereotype/Repository.class
-java -cp "$CHECK_CP" VerifyKt good good-classes
+java -cp "$CHECK_CP" VerifyKt good good-classes | tee usage.log
+grep -Fq '경고 domain-unused: sample.rooms.domain.Idle' usage.log
+grep -Fq '경고 domain-infrastructure-only: sample.rooms.domain.LockKey' usage.log
+if grep -Eq '경고 domain-.*: sample.rooms.domain.Owned( |$)' usage.log; then exit 1; fi
 mv docs/e2e/openapi.yaml docs/e2e/disabled.yaml
 if java -cp "$CHECK_CP" VerifyKt bad bad-classes > result 2>&1; then
   echo "위반 예시가 통과했습니다." >&2
@@ -204,7 +213,9 @@ if java -cp "$CHECK_CP" VerifyKt bad bad-classes > result 2>&1; then
 fi
 grep -Fq 'command-save: sample.rooms.application.command.CloseRoomCommandHandler -> sample.rooms.domain.Room.close' result || { cat result; exit 1; }
 grep -Fq 'unhandled-message: sample.rooms.application.query.FindSiteQuery' result || { cat result; exit 1; }
-for expected in message-location message-contract handler-contract handler-result duplicate-handler command-cycle handler-reference handler-call handler-injection domain-bus command-query-bus query-command-bus direct-write direct-sql command-write-order repository-write command-load command-save command-domain openapi-operation-documented read-port-bypass event-listener handler-entry handler-input unhandled-message mutable-message aggregate-missing command-bypass aggregate-command shared-command command-to-query-qualified domain-to-query-import query-to-domain-import domain-to-query query-to-domain command-to-query-import query-to-command-import command-to-query query-to-command adapter-name service-name command-name query-name handler-name event-name result-name role-file domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
+grep -Fq 'repository-missing: sample.rooms.domain.Orphan' result || { cat result; exit 1; }
+grep -Fq 'repository-root: sample.rooms.domain.RoomRepository -> sample.rooms.domain.RoomRepository.savePart' result || { cat result; exit 1; }
+for expected in repository-save-missing message-location message-contract handler-contract handler-result duplicate-handler command-cycle handler-reference handler-call handler-injection domain-bus command-query-bus query-command-bus direct-write direct-sql command-write-order repository-write command-load command-save command-domain openapi-operation-documented read-port-bypass event-listener handler-entry handler-input unhandled-message mutable-message aggregate-missing command-bypass aggregate-command shared-command command-to-query-qualified domain-to-query-import query-to-domain-import domain-to-query query-to-domain command-to-query-import query-to-command-import command-to-query query-to-command adapter-name service-name command-name query-name handler-name event-name result-name role-file domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
   grep -q "^$expected:" result || { cat result; echo "누락된 규칙 $expected"; exit 1; }
 done
 grep -Fq 'query-to-command: sample.reservations.application.query.GetBookingService -> sample.rooms.application.command.write.CreateRoomCommandHandler' result
