@@ -1,0 +1,92 @@
+package stayready
+
+import org.junit.jupiter.api.Test
+import org.springframework.context.annotation.AnnotationConfigApplicationContext
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.mock.env.MockEnvironment
+import org.testcontainers.mysql.MySQLContainer
+import stayready.dispatch.application.Command
+import stayready.dispatch.application.Outcome
+import stayready.dispatch.infrastructure.JdbcOperationLedger
+import stayready.platform.application.Transactions
+import stayready.platform.infrastructure.MySqlConfiguration
+import java.time.Instant
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+
+class OperationLedgerTests {
+    @Test
+    fun serializesDuplicateHandoffsAndCancellation() {
+        MySQLContainer("mysql:26.10.0.1").use { mysql ->
+            mysql.start()
+            AnnotationConfigApplicationContext().use { context ->
+                context.environment =
+                    MockEnvironment()
+                        .withProperty("MYSQL_HOST", mysql.host)
+                        .withProperty("MYSQL_PORT", mysql.firstMappedPort.toString())
+                        .withProperty("MYSQL_DATABASE", mysql.databaseName)
+                        .withProperty("MYSQL_USER", mysql.username)
+                        .withProperty("MYSQL_PWD", mysql.password)
+                context.register(MySqlConfiguration::class.java)
+                context.refresh()
+                val jdbc = context.getBean(JdbcTemplate::class.java)
+                val tx = context.getBean(Transactions::class.java)
+                jdbc.execute(
+                    "CREATE TABLE arrival(property_id VARCHAR(10),reservation_id VARCHAR(10),check_generation BIGINT," +
+                        "reservation_version BIGINT,assignment_version BIGINT,reservation_status VARCHAR(20),room_id VARCHAR(20)," +
+                        "PRIMARY KEY(property_id,reservation_id))",
+                )
+                jdbc.execute(
+                    "CREATE TABLE operation(operation_key VARCHAR(128) PRIMARY KEY,property_id VARCHAR(10),reservation_id VARCHAR(10)," +
+                        "change_id VARCHAR(10),kind VARCHAR(30),basis_version BIGINT,target_ref VARCHAR(128)," +
+                        "request_json JSON,status VARCHAR(30),created_at DATETIME(6),updated_at DATETIME(6),result_json JSON," +
+                        "UNIQUE(property_id,reservation_id,kind,basis_version,target_ref))",
+                )
+                jdbc.execute(
+                    "CREATE TABLE operation_attempt(operation_key VARCHAR(128),attempt_no BIGINT,status VARCHAR(30)," +
+                        "scheduled_at DATETIME(6),handed_off_at DATETIME(6),finished_at DATETIME(6),reason_code VARCHAR(128)," +
+                        "PRIMARY KEY(operation_key,attempt_no))",
+                )
+                jdbc.update("INSERT INTO arrival VALUES ('p','A',5,12,8,'confirmed','1205')")
+                val store = JdbcOperationLedger(jdbc, tx)
+                val now = Instant.parse("2026-12-16T06:00:00Z")
+                val command = Command("p", "A", "access-grant", 8, "1205", "{}", generation = 5)
+
+                fun status(key: String) = jdbc.queryForObject("SELECT status FROM operation WHERE operation_key=?", String::class.java, key)
+
+                fun <T> race(action: () -> T) = List(2) { CompletableFuture.supplyAsync { action() } }.map { it.get(10, TimeUnit.SECONDS) }
+                val key = requireNotNull(race { store.schedule(command, now) }.distinct().single())
+                assertEquals("scheduled", status(key))
+                val attempt = race { store.handoff(key, now) { true } }.filterNotNull().single()
+                assertEquals("{}", attempt.command.json)
+                assertEquals("in-flight", status(key))
+                store.record(key, 0, Outcome("unknown"), now)
+                assertEquals(false, store.retry(key, now))
+                store.record(key, 0, Outcome("transient-failure"), now)
+                assertEquals(listOf(false, true), race { store.retry(key, now.plusSeconds(10)) }.sorted())
+                assertNull(store.handoff(key, now) { true })
+                assertEquals(1L, store.handoff(key, now.plusSeconds(10)) { true }?.number)
+                val old = requireNotNull(store.schedule(command.copy(kind = "guest-notice"), now))
+                jdbc.update("UPDATE arrival SET check_generation=6")
+                assertNull(store.handoff(old, now) { true })
+                val revoke = command.copy(kind = "access-revocation", basis = 7, target = "grant", generation = null)
+                val before = requireNotNull(store.schedule(revoke, now))
+                val after = requireNotNull(store.schedule(revoke.copy(target = "other"), now))
+                assertEquals(after, store.handoff(after, now) { true }?.key)
+                tx.write {
+                    jdbc.update("UPDATE arrival SET reservation_status='cancelled'")
+                    assertEquals(1, store.cancelScheduled("p", "A", now))
+                }
+                assertNull(store.handoff(before, now) { true })
+                assertEquals("cancelled", status(before))
+                assertEquals(false, store.record(after, 0, Outcome("succeeded", "{}"), now))
+                assertEquals(false, store.record(after, 0, Outcome("unknown"), now))
+                assertEquals("succeeded", status(after))
+                assertNull(store.schedule(revoke.copy(target = "new"), now))
+            }
+        }
+    }
+}
