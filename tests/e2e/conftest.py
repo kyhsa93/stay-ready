@@ -117,11 +117,19 @@ class Environment:
 
     def snapshot(self, *tables):
         result = {}
-        for table in tables:
-            if not re.fullmatch(r"[a-z_]+", table):
-                raise ValueError(table)
-            rows = self.sql(f"SELECT * FROM `{table}`")
-            result[table] = sorted(rows, key=lambda row: repr(tuple(row.values())))
+        with pymysql.connect(
+            **self.config, cursorclass=pymysql.cursors.DictCursor
+        ) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+                cursor.execute("START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
+                for table in tables:
+                    if not re.fullmatch(r"[a-z_]+", table):
+                        raise ValueError(table)
+                    cursor.execute(f"SELECT * FROM `{table}`")
+                    result[table] = sorted(
+                        cursor.fetchall(), key=lambda row: repr(tuple(row.values()))
+                    )
         return result
 
     until = staticmethod(until)
