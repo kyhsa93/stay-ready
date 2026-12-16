@@ -1,0 +1,775 @@
+openapi: 3.1.0
+info:
+  title: StayReady 모의 pms API
+  version: 1.0.0
+  contact:
+    name: StayReady
+    url: https://github.com/kyhsa93/stay-ready/issues
+  description: Wiki 9a5eafb. 허용된 서비스 계정과 지점만 접근한다. 원본 GET은 상태를 변경하지 않는다. 시각은 오프셋을 포함한다.
+servers:
+  - url: /
+tags:
+  - name: 원본
+  - name: 명령
+security:
+  - bearer: []
+paths:
+  /api/v1/properties/{propertyId}/reservations:
+    get:
+      operationId: S01
+      tags:
+        - 원본
+      summary: 입실 예약 목록
+      description: 지점 현지 입실일로 조회한다. 커서는 snapshotId에 귀속된다. 마지막 nextCursor는 null이다. 스냅샷 변경 또는 만료 시 수집분을 버리고 처음부터 재조회한다.
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: arrivalDate
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: 조회 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/S01Response"
+              example:
+                sourceVersion: 1
+                observedAt: 2026-12-16T15:30:00+09:00
+                snapshotId: snap1
+                items:
+                  - id: A
+                    status: confirmed
+                    reservationVersion: 12
+                    checkInAt: 2026-12-16T16:00:00+09:00
+                    checkOutDate: 2026-12-18
+                    requiredRoomGrade: standard
+                nextCursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Missing"
+        "409":
+          $ref: "#/components/responses/Expired"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/properties/{propertyId}/reservations/{reservationId}:
+    get:
+      operationId: S02
+      tags:
+        - 원본
+      summary: 예약 상세
+      description: 취소 상태를 보존한다. 미배정은 빈 assignments, 부분 배정은 실제 구간만 반환한다.
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: 조회 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/S02Response"
+              example:
+                sourceVersion: 1
+                observedAt: 2026-12-16T15:30:00+09:00
+                id: A
+                status: confirmed
+                reservationVersion: 12
+                checkInAt: 2026-12-16T16:00:00+09:00
+                checkOutDate: 2026-12-18
+                requiredRoomGrade: standard
+                assignmentVersion: 7
+                assignments:
+                  - roomId: "1203"
+                    startsOn: 2026-12-16
+                    endsOn: 2026-12-18
+                overlaps: []
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Missing"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/properties/{propertyId}/available-rooms:
+    get:
+      operationId: S03
+      tags:
+        - 원본
+      summary: 가용 객실 목록
+      description: 입실일 포함 퇴실일 제외 전 기간 가용한 동일 등급만 반환한다. 퇴실일이 입실일 이하이면 400이다. 정비 상태는 별도로 확인한다. 커서는 snapshotId에 귀속된다.
+        마지막 nextCursor는 null이다. 스냅샷 변경 또는 만료 시 수집분을 버리고 처음부터 재조회한다.
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: grade
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: checkInDate
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: checkOutDate
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: 조회 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/S03Response"
+              example:
+                sourceVersion: 1
+                observedAt: 2026-12-16T15:30:00+09:00
+                snapshotId: snap1
+                items:
+                  - roomId: "1205"
+                    grade: standard
+                nextCursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Missing"
+        "409":
+          $ref: "#/components/responses/Expired"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/properties/{propertyId}/reservations/{reservationId}/assignment-changes/{operationKey}:
+    put:
+      operationId: B02Put
+      tags:
+        - 명령
+      summary: 객실 배정 변경 접수
+      description: C01·C02. 지점과 작업 키마다 최초 한 번 저장한다. 동시 동일 요청도 기존 결과를 재사용하고 내용 충돌은 409다. 승인한 제안만 요청한다. 기대 버전이나 숙박 기간
+        선점 충돌은 409다. 수락 후 늦은 충돌은 failed로 기록한다.
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: operationKey
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: 동일 요청의 기존 결과
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B02Status"
+              example:
+                id: k1
+                lastAttemptNo: 0
+                updatedAt: 2026-12-16T15:30:00+09:00
+                status: failed
+                reasonCode: temporary-failure
+                retryable: true
+        "201":
+          description: 최초 저장
+          headers:
+            Location:
+              required: true
+              description: 같은 작업을 GET할 URI
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B02Status"
+              example:
+                id: k1
+                lastAttemptNo: 0
+                updatedAt: 2026-12-16T15:30:00+09:00
+                status: pending
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Missing"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/B02Request"
+            example:
+              expectedReservationVersion: 12
+              proposalId: q1
+              roomId: "1205"
+              checkInDate: 2026-12-16
+              checkOutDate: 2026-12-18
+    get:
+      operationId: B02Get
+      tags:
+        - 명령
+      summary: 객실 배정 변경 상태
+      description: C03·C04. 응답 유실 시 먼저 조회한다. 성공은 재사용하고 미접수 404에만 원래 키로 요청한다. 503은 결과 불명으로 보류한다.
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: operationKey
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: 저장한 최신 결과
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B02Status"
+              example:
+                id: k1
+                lastAttemptNo: 0
+                updatedAt: 2026-12-16T15:30:00+09:00
+                status: succeeded
+                roomId: "1205"
+                reservationVersion: 13
+                assignmentVersion: 8
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Missing"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/properties/{propertyId}/reservations/{reservationId}/assignment-changes/{operationKey}/retry-attempts/{attemptNo}:
+    put:
+      operationId: B02Retry
+      tags:
+        - 명령
+      summary: 객실 배정 변경 재시도
+      description: C05·C06. 본문 없이 호출한다. 기존 시도는 작업 종료 뒤에도 먼저 200으로 재생한다. 확정 일시 실패의 다음 번호만 한 번 허용한다. 진행 중·성공·취소·영구 실패
+        또는 번호 건너뜀은 409다. 동일 작업의 실제 성공은 최대 한 번이다.
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: operationKey
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: attemptNo
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: 동일 요청의 기존 결과
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B02Status"
+              example:
+                id: k1
+                lastAttemptNo: 1
+                updatedAt: 2026-12-16T15:30:00+09:00
+                status: failed
+                reasonCode: temporary-failure
+                retryable: true
+        "201":
+          description: 최초 저장
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B02Status"
+              example:
+                id: k1
+                lastAttemptNo: 1
+                updatedAt: 2026-12-16T15:30:00+09:00
+                status: pending
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Missing"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  responses:
+    BadRequest:
+      description: 입력 형식이나 값이 올바르지 않습니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: invalid-parameter
+            message: 입력 형식이나 값이 올바르지 않습니다.
+    Unauthorized:
+      description: 서비스 인증이 필요합니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: authentication-required
+            message: 서비스 인증이 필요합니다.
+    Forbidden:
+      description: 호출자 또는 지점 권한이 없습니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: access-denied
+            message: 호출자 또는 지점 권한이 없습니다.
+    Missing:
+      description: 해당 지점의 리소스를 찾을 수 없습니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: resource-not-found
+            message: 해당 지점의 리소스를 찾을 수 없습니다.
+    Unavailable:
+      description: 원본 또는 접수 결과를 확인할 수 없습니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: source-unavailable
+            message: 원본 또는 접수 결과를 확인할 수 없습니다.
+    Conflict:
+      description: 기존 요청이나 처리 상태와 충돌합니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: operation-conflict
+            message: 기존 요청이나 처리 상태와 충돌합니다.
+    Expired:
+      description: 만료된 목록입니다. 첫 페이지부터 다시 조회하세요.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: snapshot-expired
+            message: 만료된 목록입니다. 첫 페이지부터 다시 조회하세요.
+  schemas:
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          minLength: 1
+        message:
+          type: string
+          minLength: 1
+    S01Response:
+      type: object
+      required:
+        - sourceVersion
+        - observedAt
+        - snapshotId
+        - items
+        - nextCursor
+      properties:
+        sourceVersion:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: "null"
+        observedAt:
+          type: string
+          format: date-time
+        snapshotId:
+          type: string
+          minLength: 1
+        items:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - status
+              - reservationVersion
+              - checkInAt
+              - checkOutDate
+              - requiredRoomGrade
+            properties:
+              id:
+                type: string
+                minLength: 1
+              status:
+                type: string
+                enum:
+                  - confirmed
+                  - cancelled
+              reservationVersion:
+                type: integer
+                minimum: 0
+              checkInAt:
+                type: string
+                format: date-time
+              checkOutDate:
+                type: string
+                format: date
+              requiredRoomGrade:
+                type: string
+                minLength: 1
+        nextCursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    S02Response:
+      type: object
+      required:
+        - sourceVersion
+        - observedAt
+        - id
+        - status
+        - reservationVersion
+        - checkInAt
+        - checkOutDate
+        - requiredRoomGrade
+        - assignmentVersion
+        - assignments
+        - overlaps
+      properties:
+        sourceVersion:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: "null"
+        observedAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          minLength: 1
+        status:
+          type: string
+          enum:
+            - confirmed
+            - cancelled
+        reservationVersion:
+          type: integer
+          minimum: 0
+        checkInAt:
+          type: string
+          format: date-time
+        checkOutDate:
+          type: string
+          format: date
+        requiredRoomGrade:
+          type: string
+          minLength: 1
+        assignmentVersion:
+          type: integer
+          minimum: 0
+        assignments:
+          type: array
+          items:
+            type: object
+            required:
+              - roomId
+              - startsOn
+              - endsOn
+            properties:
+              roomId:
+                type: string
+                minLength: 1
+              startsOn:
+                type: string
+                format: date
+              endsOn:
+                type: string
+                format: date
+        overlaps:
+          type: array
+          items:
+            type: object
+            required:
+              - roomId
+              - startsOn
+              - endsOn
+            properties:
+              roomId:
+                type: string
+                minLength: 1
+              startsOn:
+                type: string
+                format: date
+              endsOn:
+                type: string
+                format: date
+    S03Response:
+      type: object
+      required:
+        - sourceVersion
+        - observedAt
+        - snapshotId
+        - items
+        - nextCursor
+      properties:
+        sourceVersion:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: "null"
+        observedAt:
+          type: string
+          format: date-time
+        snapshotId:
+          type: string
+          minLength: 1
+        items:
+          type: array
+          items:
+            type: object
+            required:
+              - roomId
+              - grade
+            properties:
+              roomId:
+                type: string
+                minLength: 1
+              grade:
+                type: string
+                minLength: 1
+        nextCursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    B02Request:
+      type: object
+      required:
+        - expectedReservationVersion
+        - proposalId
+        - roomId
+        - checkInDate
+        - checkOutDate
+      properties:
+        expectedReservationVersion:
+          type: integer
+          minimum: 0
+        proposalId:
+          type: string
+          minLength: 1
+        roomId:
+          type: string
+          minLength: 1
+        checkInDate:
+          type: string
+          format: date
+        checkOutDate:
+          type: string
+          format: date
+    B02Status:
+      oneOf:
+        - type: object
+          required:
+            - id
+            - lastAttemptNo
+            - updatedAt
+            - status
+          properties:
+            id:
+              type: string
+              minLength: 1
+            lastAttemptNo:
+              type: integer
+              minimum: 0
+            updatedAt:
+              type: string
+              format: date-time
+            status:
+              type: string
+              enum:
+                - pending
+        - type: object
+          required:
+            - id
+            - lastAttemptNo
+            - updatedAt
+            - status
+            - roomId
+            - reservationVersion
+            - assignmentVersion
+          properties:
+            id:
+              type: string
+              minLength: 1
+            lastAttemptNo:
+              type: integer
+              minimum: 0
+            updatedAt:
+              type: string
+              format: date-time
+            status:
+              type: string
+              enum:
+                - succeeded
+            roomId:
+              type: string
+              minLength: 1
+            reservationVersion:
+              type: integer
+              minimum: 0
+            assignmentVersion:
+              type: integer
+              minimum: 0
+        - type: object
+          required:
+            - id
+            - lastAttemptNo
+            - updatedAt
+            - status
+            - reasonCode
+            - retryable
+          properties:
+            id:
+              type: string
+              minLength: 1
+            lastAttemptNo:
+              type: integer
+              minimum: 0
+            updatedAt:
+              type: string
+              format: date-time
+            status:
+              type: string
+              enum:
+                - failed
+            reasonCode:
+              type: string
+              minLength: 1
+            retryable:
+              type: boolean

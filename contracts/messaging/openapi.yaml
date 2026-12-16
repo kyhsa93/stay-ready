@@ -1,0 +1,532 @@
+openapi: 3.1.0
+info:
+  title: StayReady 모의 messaging API
+  version: 1.0.0
+  contact:
+    name: StayReady
+    url: https://github.com/kyhsa93/stay-ready/issues
+  description: Wiki 9a5eafb. 허용된 서비스 계정과 지점만 접근한다. 원본 GET은 상태를 변경하지 않는다. 시각은 오프셋을 포함한다.
+servers:
+  - url: /
+tags:
+  - name: 원본
+  - name: 명령
+security:
+  - bearer: []
+paths:
+  /api/v1/properties/{propertyId}/notices:
+    get:
+      operationId: S06
+      tags:
+        - 원본
+      summary: 안내 발송 내역
+      description: 해당 배정 버전만 조회한다. 완전한 목록과 작업 상태 모두 미접수일 때만 원래 키로 다시 요청한다. 커서는 snapshotId에 귀속된다. 마지막 nextCursor는
+        null이다. 스냅샷 변경 또는 만료 시 수집분을 버리고 처음부터 재조회한다.
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: reservationId
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: assignmentVersion
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: 조회 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/S06Response"
+              example:
+                sourceVersion: 1
+                observedAt: 2026-12-16T15:30:00+09:00
+                snapshotId: snap1
+                items:
+                  - operationKey: k4
+                    roomId: "1205"
+                    status: succeeded
+                    noticeId: n1
+                    dispatchedAt: 2026-12-16T15:30:00+09:00
+                nextCursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Missing"
+        "409":
+          $ref: "#/components/responses/Expired"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/properties/{propertyId}/guest-notices/{operationKey}:
+    put:
+      operationId: B05Put
+      tags:
+        - 명령
+      summary: 고객 안내 발송 접수
+      description: C01·C02. 지점과 작업 키마다 최초 한 번 저장한다. 동시 동일 요청도 기존 결과를 재사용하고 내용 충돌은 409다. 최신 권한 준비 뒤에 호출한다. 단독 복구와 변경
+        안내는 같은 배정 안내 키를 공유한다.
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: operationKey
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: 동일 요청의 기존 결과
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B05Status"
+              example:
+                id: k4
+                lastAttemptNo: 0
+                updatedAt: 2026-12-16T15:30:00+09:00
+                status: failed
+                reasonCode: temporary-failure
+                retryable: true
+        "201":
+          description: 최초 저장
+          headers:
+            Location:
+              required: true
+              description: 같은 작업을 GET할 URI
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B05Status"
+              example:
+                id: k4
+                lastAttemptNo: 0
+                updatedAt: 2026-12-16T15:30:00+09:00
+                status: pending
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Missing"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/B05Request"
+            example:
+              reservationId: A
+              roomId: "1205"
+              assignmentVersion: 8
+              noticeKind: room-change
+    get:
+      operationId: B05Get
+      tags:
+        - 명령
+      summary: 고객 안내 발송 상태
+      description: C03·C04. 응답 유실 시 먼저 조회한다. 성공은 재사용하고 미접수 404에만 원래 키로 요청한다. 503은 결과 불명으로 보류한다.
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: operationKey
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: 저장한 최신 결과
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B05Status"
+              example:
+                id: k4
+                lastAttemptNo: 0
+                updatedAt: 2026-12-16T15:30:00+09:00
+                status: succeeded
+                noticeId: n1
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Missing"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/properties/{propertyId}/guest-notices/{operationKey}/retry-attempts/{attemptNo}:
+    put:
+      operationId: B05Retry
+      tags:
+        - 명령
+      summary: 고객 안내 발송 재시도
+      description: C05·C06. 본문 없이 호출한다. 기존 시도는 작업 종료 뒤에도 먼저 200으로 재생한다. 확정 일시 실패의 다음 번호만 한 번 허용한다. 진행 중·성공·취소·영구 실패
+        또는 번호 건너뜀은 409다. 동일 작업의 실제 성공은 최대 한 번이다.
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: operationKey
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: attemptNo
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: 동일 요청의 기존 결과
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B05Status"
+              example:
+                id: k4
+                lastAttemptNo: 1
+                updatedAt: 2026-12-16T15:30:00+09:00
+                status: failed
+                reasonCode: temporary-failure
+                retryable: true
+        "201":
+          description: 최초 저장
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B05Status"
+              example:
+                id: k4
+                lastAttemptNo: 1
+                updatedAt: 2026-12-16T15:30:00+09:00
+                status: pending
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Missing"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  responses:
+    BadRequest:
+      description: 입력 형식이나 값이 올바르지 않습니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: invalid-parameter
+            message: 입력 형식이나 값이 올바르지 않습니다.
+    Unauthorized:
+      description: 서비스 인증이 필요합니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: authentication-required
+            message: 서비스 인증이 필요합니다.
+    Forbidden:
+      description: 호출자 또는 지점 권한이 없습니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: access-denied
+            message: 호출자 또는 지점 권한이 없습니다.
+    Missing:
+      description: 해당 지점의 리소스를 찾을 수 없습니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: resource-not-found
+            message: 해당 지점의 리소스를 찾을 수 없습니다.
+    Unavailable:
+      description: 원본 또는 접수 결과를 확인할 수 없습니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: source-unavailable
+            message: 원본 또는 접수 결과를 확인할 수 없습니다.
+    Conflict:
+      description: 기존 요청이나 처리 상태와 충돌합니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: operation-conflict
+            message: 기존 요청이나 처리 상태와 충돌합니다.
+    Expired:
+      description: 만료된 목록입니다. 첫 페이지부터 다시 조회하세요.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: snapshot-expired
+            message: 만료된 목록입니다. 첫 페이지부터 다시 조회하세요.
+  schemas:
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          minLength: 1
+        message:
+          type: string
+          minLength: 1
+    S06Response:
+      type: object
+      required:
+        - sourceVersion
+        - observedAt
+        - snapshotId
+        - items
+        - nextCursor
+      properties:
+        sourceVersion:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: "null"
+        observedAt:
+          type: string
+          format: date-time
+        snapshotId:
+          type: string
+          minLength: 1
+        items:
+          type: array
+          items:
+            oneOf:
+              - type: object
+                required:
+                  - operationKey
+                  - roomId
+                  - status
+                properties:
+                  operationKey:
+                    type: string
+                    minLength: 1
+                  roomId:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: string
+                    enum:
+                      - pending
+              - type: object
+                required:
+                  - operationKey
+                  - roomId
+                  - status
+                  - noticeId
+                  - dispatchedAt
+                properties:
+                  operationKey:
+                    type: string
+                    minLength: 1
+                  roomId:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: string
+                    enum:
+                      - succeeded
+                  noticeId:
+                    type: string
+                    minLength: 1
+                  dispatchedAt:
+                    type: string
+                    format: date-time
+              - type: object
+                required:
+                  - operationKey
+                  - roomId
+                  - status
+                  - retryable
+                properties:
+                  operationKey:
+                    type: string
+                    minLength: 1
+                  roomId:
+                    type: string
+                    minLength: 1
+                  status:
+                    type: string
+                    enum:
+                      - failed
+                  retryable:
+                    type: boolean
+        nextCursor:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    B05Request:
+      type: object
+      required:
+        - reservationId
+        - assignmentVersion
+        - roomId
+        - noticeKind
+      properties:
+        reservationId:
+          type: string
+          minLength: 1
+        assignmentVersion:
+          type: integer
+          minimum: 0
+        roomId:
+          type: string
+          minLength: 1
+        noticeKind:
+          type: string
+          minLength: 1
+    B05Status:
+      oneOf:
+        - type: object
+          required:
+            - id
+            - lastAttemptNo
+            - updatedAt
+            - status
+          properties:
+            id:
+              type: string
+              minLength: 1
+            lastAttemptNo:
+              type: integer
+              minimum: 0
+            updatedAt:
+              type: string
+              format: date-time
+            status:
+              type: string
+              enum:
+                - pending
+        - type: object
+          required:
+            - id
+            - lastAttemptNo
+            - updatedAt
+            - status
+            - noticeId
+          properties:
+            id:
+              type: string
+              minLength: 1
+            lastAttemptNo:
+              type: integer
+              minimum: 0
+            updatedAt:
+              type: string
+              format: date-time
+            status:
+              type: string
+              enum:
+                - succeeded
+            noticeId:
+              type: string
+              minLength: 1
+        - type: object
+          required:
+            - id
+            - lastAttemptNo
+            - updatedAt
+            - status
+            - reasonCode
+            - retryable
+          properties:
+            id:
+              type: string
+              minLength: 1
+            lastAttemptNo:
+              type: integer
+              minimum: 0
+            updatedAt:
+              type: string
+              format: date-time
+            status:
+              type: string
+              enum:
+                - failed
+            reasonCode:
+              type: string
+              minLength: 1
+            retryable:
+              type: boolean
