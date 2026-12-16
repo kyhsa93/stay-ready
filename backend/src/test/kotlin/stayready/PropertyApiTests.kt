@@ -5,12 +5,14 @@ import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.mysql.MySQLContainer
+import stayready.platform.application.VirtualClock
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -23,6 +25,7 @@ class PropertyApiTests {
             SpringApplicationBuilder(StayReadyApplication::class.java)
                 .run(
                     "--server.port=0",
+                    "--E2E_CLOCK=2026-12-16T06:30:00Z",
                     "--E2E_TOKENS=$tokens",
                     "--MYSQL_HOST=" + mysql.host,
                     "--MYSQL_PORT=" + mysql.firstMappedPort,
@@ -69,7 +72,87 @@ class PropertyApiTests {
                     val last = get("b", query = "?cursor=" + page["nextCursor"].asString())
                     assertEquals(mapper.readTree("[$p2]"), last["items"])
                     assertTrue(last["nextCursor"].isNull)
+                    assertEquals("access-denied", get("a", 403, "/p2/readiness-summary")["code"].asString())
+                    u02X04(jdbc, app.getBean(VirtualClock::class.java)) { get("a", query = "/p1/readiness-summary") }
+                    client.close()
                 }
         }
+    }
+
+    private fun u02X04(
+        jdbc: JdbcTemplate,
+        clock: VirtualClock,
+        get: () -> JsonNode,
+    ) {
+        jdbc.execute(
+            "CREATE TABLE arrival(property_id VARCHAR(10),reservation_id VARCHAR(10),check_in_date DATE,check_in_at DATETIME(6)," +
+                "room_id VARCHAR(10),reservation_status VARCHAR(20),readiness VARCHAR(20),priority VARCHAR(20),last_checked_at DATETIME(6))",
+        )
+        jdbc.execute(
+            "CREATE TABLE readiness_check(property_id VARCHAR(10),reservation_id VARCHAR(10),check_id VARCHAR(10) PRIMARY KEY," +
+                "generation BIGINT,status VARCHAR(20))",
+        )
+        jdbc.execute(
+            "CREATE TABLE condition_observation(check_id VARCHAR(10),condition_kind VARCHAR(30),status VARCHAR(20)," +
+                "reason_code VARCHAR(40),observed_at DATETIME(6),last_confirmed_at DATETIME(6))",
+        )
+        jdbc.execute(
+            "CREATE TABLE change_case(property_id VARCHAR(10),reservation_id VARCHAR(10),change_id VARCHAR(10)," +
+                "stage VARCHAR(20),blocked_reason VARCHAR(40),created_at DATETIME(6))",
+        )
+
+        fun assertSummary(
+            date: String,
+            ready: Int,
+            notReady: Int,
+            urgent: Int,
+        ) {
+            val result = get()
+            assertEquals(date, result["localDate"].asString())
+            assertEquals(clock.instant(), Instant.parse(result["asOf"].asString()))
+            assertEquals(ready + notReady, result["total"].asInt())
+            assertEquals(ready, result["ready"].asInt())
+            assertEquals(notReady, result["notReady"].asInt())
+            assertEquals(urgent, result["urgent"].asInt())
+        }
+        val today = "2026-12-16"
+        assertSummary(today, 0, 0, 0)
+        val insert = "INSERT INTO arrival VALUES(?,?,?,?,'1205',?,?,?,NULL)"
+        for (id in listOf("A", "B", "C", "D", "E", "F", "G")) {
+            val date = if (id == "F") "2026-12-17" else today
+            jdbc.update(
+                insert,
+                if (id == "G") "p2" else "p1",
+                id,
+                date,
+                "$date 07:00:00",
+                if (id == "E") "cancelled" else "confirmed",
+                when (id) {
+                    "B", "D" -> "not-ready"
+                    "E" -> "excluded"
+                    else -> "ready"
+                },
+                if (id in listOf("B", "C")) "urgent" else "normal",
+            )
+        }
+        val original = jdbc.queryForList("SELECT * FROM arrival ORDER BY reservation_id")
+        assertSummary(today, 2, 2, 2)
+        jdbc.update(
+            "INSERT INTO readiness_check VALUES " +
+                "('p1','A','old',1,'completed'),('p1','A','fresh',2,'completed'),('p1','A','x',3,'failed')",
+        )
+        val start = clock.instant()
+        for (kind in listOf("reservation", "assignment", "housekeeping", "access", "notice")) {
+            jdbc.update("INSERT INTO condition_observation VALUES ('fresh',?,'met',NULL,?,?)", kind, start, start)
+        }
+        clock.set(start.plusSeconds(119))
+        assertSummary(today, 2, 2, 2)
+        clock.set(start.plusSeconds(120))
+        assertSummary(today, 1, 3, 3)
+        clock.set(Instant.parse("2026-12-16T14:59:59Z"))
+        assertSummary(today, 1, 3, 3)
+        clock.set(Instant.parse("2026-12-16T15:00:00Z"))
+        assertSummary("2026-12-17", 1, 0, 0)
+        assertEquals(original, jdbc.queryForList("SELECT * FROM arrival ORDER BY reservation_id"))
     }
 }
