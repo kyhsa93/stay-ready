@@ -12,7 +12,7 @@ import pymysql
 from .access import grants, prepare, revoke
 from .commands import command
 from .messaging import notices, send_notice
-from .housekeeping import condition
+from .housekeeping import alert, condition
 from .outbox import Delivery
 from .paging import Snapshots
 from .pms import arrivals, assign, available_rooms, reservation
@@ -44,6 +44,7 @@ class Runtime:
             "access-revocations": revoke,
             "access-grants": prepare,
             "guest-notices": send_notice,
+            "housekeeping-alerts": alert,
         }
         self.delivery = Delivery(self)
         self.snapshots = {name: Snapshots() for name in SERVICES}

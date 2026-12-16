@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+from tests.e2e.test_services import COMMANDS, P
 from datetime import datetime
 
 import requests
@@ -46,3 +48,43 @@ def test_condition(env):
             assert datetime.fromisoformat(data["observedAt"]) == runtime.clock
             assert get("p2").json()["assigneeId"] == "other"
             assert env.snapshot("mock_room_condition") == before
+
+
+def test_alert(env):
+    seed(env)
+    _, path, body, _ = COMMANDS[-1]
+    url = env.urls["housekeeping"] + P + path
+
+    def send(key, **changes):
+        return requests.put(
+            url + key,
+            headers={"Authorization": "Bearer " + env.tokens["worker"]},
+            json=dict(body, **changes),
+            timeout=3,
+        )
+
+    with running(Runtime(env.variables)):
+        assert send("wrong", roomId="1205").status_code == 409
+        assert send("watch", priority="watch").status_code == 201
+        assert send("watch", priority="watch").status_code == 200
+        with ThreadPoolExecutor(2) as pool:
+            assert sorted(r.status_code for r in pool.map(send, ["a", "b"])) == [
+                201,
+                409,
+            ]
+        assert send("again", problemId="delay-2").status_code == 201
+        env.sql(
+            "UPDATE mock_room_condition SET assignee_id=NULL WHERE property_id='p1'"
+        )
+        assert send("missing", problemId="delay-3").status_code == 409
+        assert env.sql(
+            "SELECT problem_id,priority FROM mock_housekeeping_alert WHERE assignee_id='staff' AND sent_at IS NOT NULL ORDER BY problem_id,priority"
+        ) == [
+            dict(problem_id="delay-1", priority="urgent"),
+            dict(problem_id="delay-1", priority="watch"),
+            dict(problem_id="delay-2", priority="urgent"),
+        ]
+        assert (
+            len(env.sql("SELECT * FROM mock_command_receipt WHERE status='succeeded'"))
+            == 3
+        )
