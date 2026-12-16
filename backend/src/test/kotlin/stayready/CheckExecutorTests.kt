@@ -1,6 +1,7 @@
 package stayready
 
 import com.sun.net.httpserver.HttpServer
+import jakarta.persistence.OptimisticLockException
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.context.annotation.AnnotationConfigApplicationContext
@@ -9,7 +10,11 @@ import org.springframework.mock.env.MockEnvironment
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.testcontainers.mysql.MySQLContainer
 import stayready.change.application.RoomChangeIntake
+import stayready.change.domain.ChangeStage
+import stayready.change.domain.RoomChangeFindQuery
+import stayready.change.domain.RoomChangeRepository
 import stayready.change.infrastructure.JdbcChangeIntake
+import stayready.change.infrastructure.persistence.RoomChangeRepositoryImpl
 import stayready.delivery.application.Envelope
 import stayready.delivery.infrastructure.JdbcEventStore
 import stayready.dispatch.application.GuestNoticeCommands
@@ -50,10 +55,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CheckExecutorTests {
+    private lateinit var changes: RoomChangeRepository
     private val start = Instant.parse("2026-12-16T06:30:00Z")
     private val clock = VirtualClock(start)
     private val base = "/api/v1/properties/p/"
@@ -139,8 +146,9 @@ class CheckExecutorTests {
                         .withProperty("MYSQL_DATABASE", mysql.databaseName)
                         .withProperty("MYSQL_USER", mysql.username)
                         .withProperty("MYSQL_PWD", mysql.password)
-                context.register(MySqlConfiguration::class.java)
+                context.register(MySqlConfiguration::class.java, RoomChangeRepositoryImpl::class.java)
                 context.refresh()
+                changes = context.getBean(RoomChangeRepository::class.java)
                 val jdbc = context.getBean(JdbcTemplate::class.java)
                 val tx = context.getBean(Transactions::class.java)
                 schema(jdbc)
@@ -264,7 +272,8 @@ class CheckExecutorTests {
             jdbc
                 .execute(
                     "ALTER TABLE change_case ADD problem_id VARCHAR(128) UNIQUE," +
-                        " ADD original_room_id VARCHAR(128), ADD updated_at DATETIME(6)",
+                        " ADD original_room_id VARCHAR(128), ADD updated_at DATETIME(6), ADD row_version BIGINT DEFAULT 0," +
+                        " ADD confirmed_assignment_version BIGINT, ADD notice_id VARCHAR(128), ADD last_applied_generation BIGINT DEFAULT 0",
                 )
             jdbc
                 .execute(
@@ -277,7 +286,7 @@ class CheckExecutorTests {
             val mapper = JsonMapper()
             val events = JdbcEventStore(jdbc, tx)
             val store = JdbcCheckStore(jdbc, tx)
-            val intake = RoomChangeIntake(events, JdbcChangeIntake(jdbc), JdbcReservationHistory(jdbc, tx), mapper, tx, clock)
+            val intake = RoomChangeIntake(events, JdbcChangeIntake(jdbc), changes, JdbcReservationHistory(jdbc, tx), mapper, tx, clock)
             val executor =
                 CheckExecutor(
                     JdbcCheckQueue(jdbc, mapper),
@@ -312,7 +321,32 @@ class CheckExecutorTests {
             check()
             check()
             assertEquals(1, count("readiness_problem"))
+            val query = RoomChangeFindQuery("p", "A")
+            assertFailsWith<IllegalStateException> {
+                tx.write<Unit> {
+                    consume()
+                    assertEquals(1, count("change_case"))
+                    assertEquals(1, count("reservation_history"))
+                    assertEquals(1, count("subscriber_receipt"))
+                    error("rollback")
+                }
+            }
+            assertEquals(0, count("change_case"))
+            assertEquals(0, count("reservation_history"))
+            assertEquals(0, count("subscriber_receipt"))
+            assertTrue(changes.findRoomChanges(query).isEmpty())
             consume()
+            val saved = changes.findRoomChanges(query).single()
+            assertEquals(ChangeStage.REVIEW, saved.stage)
+            assertTrue(saved.id.matches(Regex("[0-9a-f]{32}")))
+            assertEquals("101", saved.originalRoom)
+            assertEquals(0L, saved.version)
+            jdbc.update("UPDATE change_case SET row_version=row_version+1 WHERE change_id=?", saved.id)
+            assertTrue(saved.cancel(start))
+            val stale = assertFailsWith<RuntimeException> { changes.saveRoomChange(saved) }
+            assertTrue(generateSequence<Throwable>(stale) { it.cause }.any { it is OptimisticLockException })
+            assertEquals(ChangeStage.REVIEW, changes.findRoomChanges(query).single().stage)
+            assertEquals(saved.id, jdbc.queryForObject("SELECT change_id FROM reservation_history", String::class.java))
             check()
             assertEquals(1, count("change_case"))
             assertEquals(1, count("event_outbox"))

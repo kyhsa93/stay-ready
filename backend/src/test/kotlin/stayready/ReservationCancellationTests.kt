@@ -80,6 +80,12 @@ class ReservationCancellationTests {
                 "blocked_reason VARCHAR(30),row_version BIGINT,updated_at DATETIME(6))",
         )
         jdbc.update("INSERT INTO change_case VALUES ('c','p','A','blocked','hold',1,NULL),('old','p','A','completed',NULL,1,NULL)")
+        jdbc.execute(
+            "ALTER TABLE change_case ADD problem_id VARCHAR(128), ADD original_room_id VARCHAR(128)," +
+                "ADD confirmed_assignment_version BIGINT, ADD notice_id VARCHAR(128), ADD last_applied_generation BIGINT DEFAULT 0," +
+                "ADD created_at DATETIME(6)",
+        )
+        jdbc.update("UPDATE change_case SET problem_id=change_id,created_at=UTC_TIMESTAMP(),updated_at=UTC_TIMESTAMP()")
         jdbc.execute("CREATE TABLE room_proposal(change_id VARCHAR(10),status VARCHAR(30),invalidation_reason VARCHAR(64))")
         jdbc.update("INSERT INTO room_proposal VALUES ('c','pending',NULL),('c','approved',NULL)")
         historyTable(jdbc)
