@@ -151,7 +151,8 @@ class CheckExecutor(
                 } ?: work.checkInAt
             val advice = ResponsePolicy.recommend(assessment, checkIn, now, blocked)
             val completed = CompletedCheck(work, now, evidence, assessment, advice)
-            store.finish(ticket, now, CheckResult.Verdict(assessment.readiness, advice.priority)) {
+            val reason = advice.reasonCodes.joinToString(",").ifBlank { assessment.conditions.getValue("reservation").reasonCode }
+            store.finish(ticket, now, CheckResult.Verdict(assessment.readiness, advice.priority, reason)) {
                 queue.save(completed)
                 when {
                     assessment.conditions.getValue("reservation").reasonCode == "cancelled" -> {

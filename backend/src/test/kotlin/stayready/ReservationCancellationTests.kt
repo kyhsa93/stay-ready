@@ -7,10 +7,16 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.mysql.MySQLContainer
 import stayready.delivery.application.Envelope
 import stayready.delivery.application.EventStore
+import stayready.delivery.application.HistoryEntry
+import stayready.delivery.application.ReservationHistory
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.Outcome
 import stayready.platform.application.Transactions
+import stayready.readiness.application.CheckAcceptance
+import stayready.readiness.application.CheckRequest
+import stayready.readiness.application.CheckResult
+import stayready.readiness.application.CheckStore
 import stayready.readiness.application.ReservationCancellation
 import stayready.readiness.application.WebhookDispatch
 import java.time.Instant
@@ -22,6 +28,14 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+
+internal fun historyTable(jdbc: JdbcTemplate) {
+    jdbc.execute(
+        "CREATE TABLE reservation_history(history_id BIGINT AUTO_INCREMENT PRIMARY KEY," +
+            "property_id VARCHAR(10),reservation_id VARCHAR(10),operation_key VARCHAR(128)," +
+            "change_id VARCHAR(10),occurred_at DATETIME(6),kind VARCHAR(30),result VARCHAR(30),reason VARCHAR(64))",
+    )
+}
 
 class ReservationCancellationTests {
     private val now = Instant.parse("2026-12-16T06:00:00Z")
@@ -46,6 +60,13 @@ class ReservationCancellationTests {
         jdbc.update("INSERT INTO arrival VALUES ('p','A',5,12,8,'confirmed','1205')")
         jdbc.update("INSERT INTO arrival VALUES ('other','A',5,12,8,'confirmed','1205')")
         jdbc.execute("ALTER TABLE arrival ADD row_version BIGINT DEFAULT 0,ADD readiness VARCHAR(30),ADD priority VARCHAR(30)")
+        jdbc.execute("ALTER TABLE arrival ADD last_checked_at DATETIME(6)")
+        jdbc.execute(
+            "CREATE TABLE readiness_check(check_id VARCHAR(128) PRIMARY KEY,property_id VARCHAR(10),reservation_id VARCHAR(10)," +
+                "generation BIGINT,trigger_kind VARCHAR(20),request_key VARCHAR(128),assignment_version BIGINT," +
+                "notice_id VARCHAR(128),requested_at DATETIME(6),finished_at DATETIME(6),status VARCHAR(20),verdict VARCHAR(20)," +
+                "error_code VARCHAR(128),superseded_by VARCHAR(128),UNIQUE(property_id,reservation_id,generation))",
+        )
         jdbc.execute("CREATE TABLE property(property_id VARCHAR(10) PRIMARY KEY,time_zone VARCHAR(30))")
         jdbc.update("INSERT INTO property VALUES('p','Asia/Seoul')")
         jdbc.execute("CREATE TABLE readiness_problem(property_id VARCHAR(10),reservation_id VARCHAR(10),closed_at DATETIME(6))")
@@ -57,10 +78,7 @@ class ReservationCancellationTests {
         jdbc.update("INSERT INTO change_case VALUES ('c','p','A','blocked','hold',1,NULL),('old','p','A','completed',NULL,1,NULL)")
         jdbc.execute("CREATE TABLE room_proposal(change_id VARCHAR(10),status VARCHAR(30),invalidation_reason VARCHAR(64))")
         jdbc.update("INSERT INTO room_proposal VALUES ('c','pending',NULL),('c','approved',NULL)")
-        jdbc.execute(
-            "CREATE TABLE reservation_history(property_id VARCHAR(10),reservation_id VARCHAR(10),operation_key VARCHAR(128)," +
-                "change_id VARCHAR(10),occurred_at DATETIME(6),kind VARCHAR(30),result VARCHAR(30),reason VARCHAR(64))",
-        )
+        historyTable(jdbc)
         jdbc.execute(
             "CREATE TABLE event_inbox(producer VARCHAR(30),event_id VARCHAR(128),property_id VARCHAR(10),event_type VARCHAR(60)," +
                 "envelope_json JSON,received_at DATETIME(6),PRIMARY KEY(producer,event_id))",
@@ -87,9 +105,38 @@ class ReservationCancellationTests {
                 ).use { app ->
                     val jdbc = app.getBean(JdbcTemplate::class.java)
                     tables(jdbc)
+                    history(app, jdbc)
                     exercise(app, jdbc)
                 }
         }
+    }
+
+    private fun history(
+        app: ApplicationContext,
+        jdbc: JdbcTemplate,
+    ) {
+        val history = app.getBean(ReservationHistory::class.java)
+        val approval = HistoryEntry("p", "A", now, "approval", "approved", changeId = "c")
+        val writes = List(2) { CompletableFuture.supplyAsync { history.record(approval) } }
+        assertEquals(1, writes.count { it.get(5, TimeUnit.SECONDS) })
+        val store = app.getBean(CheckStore::class.java)
+        val ticket = (store.start(CheckRequest("p", "A", "event"), now) as CheckAcceptance.Started).ticket
+        val verdict = CheckResult.Verdict("not-ready", "urgent", "inspection-incomplete")
+        assertFailsWith<IllegalStateException> { store.finish(ticket, now, verdict) { error("rollback") } }
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM reservation_history", Int::class.java))
+        assertTrue(store.finish(ticket, now, verdict) {})
+        assertFalse(store.finish(ticket, now, verdict) {})
+        assertEquals(
+            "inspection-incomplete",
+            jdbc.queryForObject(
+                "SELECT reason FROM reservation_history WHERE kind='recheck' AND result='not-ready' AND occurred_at=?",
+                String::class.java,
+                java.sql.Timestamp.from(now),
+            ),
+        )
+        val second = (store.start(CheckRequest("p", "A", "event"), now) as CheckAcceptance.Started).ticket
+        assertTrue(store.finish(second, now, verdict) {})
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM reservation_history WHERE kind='recheck'", Int::class.java))
     }
 
     private fun exercise(
@@ -112,6 +159,9 @@ class ReservationCancellationTests {
         requireNotNull(ledger.handoff(sent, now) { true })
         val scheduled = requireNotNull(ledger.schedule(command.copy(kind = "guest-notice"), now))
         val other = requireNotNull(ledger.schedule(command.copy(property = "other", changeId = null), now))
+
+        fun rows() = jdbc.queryForList("SELECT * FROM reservation_history ORDER BY history_id")
+        val before = rows()
         assertFalse(cancel.cancel("p", "A", 11))
         assertFailsWith<IllegalStateException> {
             tx.write<Unit> {
@@ -122,7 +172,7 @@ class ReservationCancellationTests {
         }
         assertEquals("scheduled", status(scheduled))
         assertEquals("scheduled", status(retry))
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM reservation_history", Int::class.java))
+        assertEquals(before, rows())
         val envelope =
             Envelope(
                 "pms",
@@ -163,7 +213,14 @@ class ReservationCancellationTests {
                 ).requireNoNulls()
                 .toSet(),
         )
-        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM reservation_history", Int::class.java))
+        assertEquals(2, rows().count { it["reason"] == "reservation-cancelled" })
+        assertEquals(1, rows().count { it["operation_key"] == sent && it["result"] == "succeeded" })
+        assertEquals(1, rows().count { it["kind"] == "reservation" && it["result"] == "cancelled" })
+        assertEquals(
+            listOf("scheduled", "in-flight", "transient-failure", "blocked", "scheduled", "cancelled"),
+            rows().filter { it["operation_key"] == retry }.map { it["result"] },
+        )
+        assertEquals("guest-notice", rows().single { it["result"] == "blocked" }["kind"])
         assertEquals(
             1,
             jdbc.queryForObject(

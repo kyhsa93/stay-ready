@@ -95,6 +95,7 @@ class OperationWebhookTests {
                     val app = context as ServletWebServerApplicationContext
                     val jdbc = app.getBean(JdbcTemplate::class.java)
                     tables(jdbc)
+                    historyTable(jdbc)
                     for (id in listOf("A", "B", "C", "D")) race(app, jdbc, id)
                     assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM readiness_check", Int::class.java))
                     assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM operation_attempt WHERE status='succeeded'", Int::class.java))
@@ -179,6 +180,14 @@ class OperationWebhookTests {
         }
         assertTrue(response.get(8, TimeUnit.SECONDS))
         assertFalse(worker.run(key))
+        assertEquals(
+            listOf("scheduled", "in-flight", "succeeded"),
+            jdbc.queryForList(
+                "SELECT result FROM reservation_history WHERE operation_key=? ORDER BY history_id",
+                String::class.java,
+                key,
+            ),
+        )
         assertEquals("succeeded", status())
         assertEquals(
             "grant-$id",
