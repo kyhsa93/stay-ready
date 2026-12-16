@@ -1,0 +1,177 @@
+package stayready.readiness.infrastructure
+
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.stereotype.Component
+import stayready.platform.application.Transactions
+import stayready.readiness.application.CheckAcceptance
+import stayready.readiness.application.CheckRequest
+import stayready.readiness.application.CheckResult
+import stayready.readiness.application.CheckStore
+import stayready.readiness.application.CheckTicket
+import stayready.readiness.domain.CheckBasis
+import java.sql.Timestamp
+import java.time.Instant
+import java.util.UUID
+
+@Component
+@ConditionalOnProperty(name = ["MYSQL_HOST"])
+class JdbcCheckStore(
+    private val jdbc: JdbcTemplate,
+    private val tx: Transactions,
+) : CheckStore {
+    private fun current(
+        property: String,
+        reservation: String,
+    ) = jdbc
+        .query(
+            "SELECT check_generation,reservation_version,assignment_version,reservation_status FROM arrival " +
+                "WHERE property_id=? AND reservation_id=? FOR UPDATE",
+            { rs, _ -> CheckBasis(rs.getLong(1), rs.getLong(2), rs.getObject(3) as Long?, rs.getString(4) == "cancelled") },
+            property,
+            reservation,
+        ).singleOrNull()
+
+    override fun start(
+        request: CheckRequest,
+        at: Instant,
+    ): CheckAcceptance =
+        tx.write {
+            val (property, reservation, trigger, key) = request
+            require(trigger in setOf("manual", "scheduled", "event", "final"))
+            require((trigger == "manual") == (key != null))
+            val state = current(property, reservation) ?: return@write CheckAcceptance.Ineligible
+            if (key != null) {
+                val existing =
+                    jdbc
+                        .queryForList(
+                            "SELECT check_id FROM readiness_check WHERE property_id=? AND reservation_id=? AND request_key=? FOR UPDATE",
+                            String::class.java,
+                            property,
+                            reservation,
+                            key,
+                        ).singleOrNull()
+                if (existing != null) return@write CheckAcceptance.Replay(existing)
+            }
+            if (state.cancelled) return@write CheckAcceptance.Ineligible
+            if (trigger == "final" &&
+                !state.acceptsFinal(request.noticeId, request.assignmentVersion)
+            ) {
+                return@write CheckAcceptance.Ineligible
+            }
+            CheckAcceptance.Started(insert(request, state, at))
+        }
+
+    private fun insert(
+        request: CheckRequest,
+        state: CheckBasis,
+        at: Instant,
+    ): CheckTicket {
+        val id = UUID.randomUUID().toString()
+        val next = state.generation + 1
+        jdbc.update(
+            "UPDATE arrival SET check_generation=?,row_version=row_version+1 WHERE property_id=? AND reservation_id=?",
+            next,
+            request.property,
+            request.reservation,
+        )
+        jdbc.update(
+            "INSERT INTO readiness_check(check_id,property_id,reservation_id,generation,trigger_kind,request_key," +
+                "assignment_version,notice_id,requested_at,status) VALUES (?,?,?,?,?,?,?,?,?,'pending')",
+            id,
+            request.property,
+            request.reservation,
+            next,
+            request.trigger,
+            request.key,
+            state.assignment,
+            request.noticeId,
+            Timestamp.from(at),
+        )
+        return CheckTicket(id, request.property, request.reservation, next, state.version, state.assignment)
+    }
+
+    override fun finish(
+        ticket: CheckTicket,
+        at: Instant,
+        result: CheckResult,
+        saveObservationsAndEffects: () -> Unit,
+    ): Boolean =
+        tx.write {
+            val (id, property, reservation, generation) = ticket
+            val state = current(property, reservation) ?: return@write false
+            val pending =
+                jdbc
+                    .queryForList(
+                        "SELECT status FROM readiness_check WHERE check_id=? AND property_id=? " +
+                            "AND reservation_id=? AND generation=? FOR UPDATE",
+                        String::class.java,
+                        id,
+                        property,
+                        reservation,
+                        generation,
+                    ).singleOrNull()
+            if (pending != "pending") return@write false
+            val now = Timestamp.from(at)
+            when {
+                state.cancelled -> {
+                    jdbc.update(
+                        "UPDATE readiness_check SET status='completed',verdict='excluded',finished_at=? WHERE check_id=?",
+                        now,
+                        id,
+                    )
+                }
+
+                !state.matches(generation, ticket.reservationVersion, ticket.assignmentVersion) -> {
+                    val replacement =
+                        if (generation == state.generation) {
+                            insert(CheckRequest(property, reservation, "event"), state, at).id
+                        } else {
+                            jdbc.queryForObject(
+                                "SELECT check_id FROM readiness_check WHERE property_id=? AND reservation_id=? AND generation=? FOR UPDATE",
+                                String::class.java,
+                                property,
+                                reservation,
+                                state.generation,
+                            )
+                        }
+                    jdbc.update(
+                        "UPDATE readiness_check SET status='superseded',superseded_by=?,finished_at=? WHERE check_id=?",
+                        replacement,
+                        now,
+                        id,
+                    )
+                }
+
+                result is CheckResult.Failed -> {
+                    jdbc.update(
+                        "UPDATE readiness_check SET status='failed',error_code=?,finished_at=? WHERE check_id=?",
+                        result.code,
+                        now,
+                        id,
+                    )
+                }
+
+                result is CheckResult.Verdict -> {
+                    jdbc.update(
+                        "UPDATE arrival SET readiness=?,priority=?,last_checked_at=?," +
+                            "row_version=row_version+1 WHERE property_id=? AND reservation_id=?",
+                        result.readiness,
+                        result.priority,
+                        now,
+                        property,
+                        reservation,
+                    )
+                    jdbc.update(
+                        "UPDATE readiness_check SET status='completed',verdict=?,finished_at=? WHERE check_id=?",
+                        result.readiness,
+                        now,
+                        id,
+                    )
+                    saveObservationsAndEffects()
+                    return@write true
+                }
+            }
+            false
+        }
+}
