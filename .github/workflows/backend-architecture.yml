@@ -4,6 +4,7 @@ on:
     paths: &inputs
       - 'backend/**'
       - 'contracts/stayready/**'
+      - 'docs/e2e/openapi.yaml'
       - 'tests/e2e/**'
       - 'tools/architecture/**'
       - '.github/workflows/backend-architecture.yml'

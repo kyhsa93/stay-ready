@@ -3,6 +3,8 @@ set -euo pipefail
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp"/{good,bad}/sample/{rooms,reservations}/{domain,application,interfaces,infrastructure}
+mkdir -p "$tmp/docs/e2e"
+cp docs/e2e/openapi.yaml "$tmp/docs/e2e/"
 cd "$tmp"
 echo 'package sample.rooms.domain
 class Room private constructor(val ids: List<String> = emptyList()) {
@@ -78,15 +80,25 @@ printf 'package sample.rooms.interfaces\nclass ReadController(val port: sample.r
 printf 'package sample.rooms.application.event\nannotation class EventListener\nclass LegacyEventHandler { @EventListener fun execute(event: RoomClosedEvent) = event.id }\n' > bad/sample/rooms/application/event/LegacyEventHandler.kt
 mkdir -p bad/sample/rooms/domain/nested
 printf 'package sample.rooms.domain.nested\ndata class FindRoomQuery(val id: String)\ninterface BookingQuery\nobject Sample { object InnerQuery }\ntypealias AliasQuery = String\n' > bad/sample/rooms/domain/nested/Lookups.kt
+cat > good/sample/rooms/interfaces/LocalController.kt <<'KT'
+package sample.rooms.interfaces
+annotation class PostMapping(val path: String)
+class LocalController {
+    @PostMapping("/__control")
+    fun control() = true
+}
+KT
+cp good/sample/rooms/interfaces/LocalController.kt bad/sample/rooms/interfaces/
 for sample in good bad; do
   kotlinc "$sample" -d "$sample-classes"
 done
 java -cp "$CHECK_CP" VerifyKt good good-classes
+mv docs/e2e/openapi.yaml docs/e2e/disabled.yaml
 if java -cp "$CHECK_CP" VerifyKt bad bad-classes > result 2>&1; then
   echo "위반 예시가 통과했습니다." >&2
   exit 1
 fi
-for expected in read-port-bypass event-listener handler-entry handler-input unhandled-message mutable-message aggregate-missing command-bypass aggregate-command shared-command command-to-query-qualified domain-to-query-import query-to-domain-import domain-to-query query-to-domain command-to-query-import query-to-command-import command-to-query query-to-command adapter-name service-name command-name query-name handler-name event-name result-name role-file domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
+for expected in openapi-operation-documented read-port-bypass event-listener handler-entry handler-input unhandled-message mutable-message aggregate-missing command-bypass aggregate-command shared-command command-to-query-qualified domain-to-query-import query-to-domain-import domain-to-query query-to-domain command-to-query-import query-to-command-import command-to-query query-to-command adapter-name service-name command-name query-name handler-name event-name result-name role-file domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
   grep -q "^$expected:" result || { cat result; echo "누락된 규칙 $expected"; exit 1; }
 done
 grep -Fq 'query-to-command: sample.reservations.application.query.GetBookingService -> sample.rooms.application.command.write.CreateRoomCommandHandler' result
