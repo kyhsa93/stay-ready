@@ -11,6 +11,8 @@ cp package.json "$work/frontend/"
 ln -s "$PWD/node_modules" "$work/frontend/node_modules"
 cd "$work/frontend"
 npm run api:generate
+if grep -Fq "@description Ready" src/shared/api/generated/openapi.ts; then exit 1; fi
+grep -Fq "200:" src/shared/api/generated/openapi.ts
 npm run api:check
 echo '// drift' >> src/shared/api/generated/openapi.ts
 if npm run api:check > "$work/drift.log" 2>&1; then exit 1; fi
