@@ -30,6 +30,32 @@ def test_restart_incomplete_grant_scan(env, failure):
     env.control("access", "fail-grant-continuation", status=failure, holdRetry=True)
     assert send(env, envelope(CASES[3])).status_code == 202
     env.control("access", "await-grant-continuation-failure")
+    (proposal,) = env.until(
+        lambda: env.sql(
+            "SELECT change_id,proposal_id,expected_reservation_version FROM room_proposal WHERE status='pending' AND room_id='1205'"
+        )
+    )
+    change = "/api/v1/properties/p1/room-changes/" + proposal["change_id"]
+    approval = change + "/proposals/" + proposal["proposal_id"] + "/approval"
+    assert (
+        env.request(
+            "app",
+            "PUT",
+            approval,
+            json={
+                "expectedReservationVersion": proposal["expected_reservation_version"]
+            },
+        ).status_code
+        == 201
+    )
+    env.until(
+        lambda: env.sql(
+            "SELECT confirmed_assignment_version FROM change_case WHERE change_id=%s AND confirmed_assignment_version > 7",
+            (proposal["change_id"],),
+        )
+    )
+    # 승인과 배정은 완료됐다. 실패한 목록 스캔의 재시도만 정지한 상태다.
+    env.control("app", "drain-runnable-work")
     assert not env.sql(
         "SELECT operation_key FROM operation WHERE kind IN "
         "('access-grant','guest-notice')"
@@ -70,6 +96,15 @@ def test_restart_incomplete_grant_scan(env, failure):
     )
     assert pages[-1]["nextCursor"] is None and "z-active" in pages[-1]["grantIds"]
     assert all("z-active" not in page["grantIds"] for page in pages[:-1])
-    assert not env.sql(
-        "SELECT operation_key FROM operation WHERE kind IN ('access-grant','guest-notice')"
+    env.until(
+        lambda: env.sql(
+            "SELECT change_id FROM change_case WHERE change_id=%s AND stage='completed'",
+            (proposal["change_id"],),
+        )
     )
+    assert env.sql(
+        "SELECT room_id FROM mock_access_grant WHERE property_id='p1' AND reservation_id='A' AND revoked_at IS NULL"
+    ) == [{"room_id": "1205"}]
+    assert env.sql(
+        "SELECT room_id FROM mock_guest_notice WHERE property_id='p1' AND reservation_id='A' AND notice_kind='room-change' AND status='succeeded'"
+    ) == [{"room_id": "1205"}]

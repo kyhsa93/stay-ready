@@ -435,6 +435,12 @@ def test_second_retry_after_two_transient_failures(env, service, path, body, tab
         assert response.status_code == 200
         return command_body(response, path)
 
+    def effects_without_receipt():
+        state = command_snapshot(env, table)
+        state.pop("mock_command_receipt")
+        return state
+
+    original = effects_without_receipt()
     for attempt in (0, 1):
         env.control(
             service,
@@ -463,6 +469,7 @@ def test_second_retry_after_two_transient_failures(env, service, path, body, tab
             "SELECT last_attempt_no FROM mock_command_receipt WHERE property_id='p1' AND service=%s AND operation_key=%s AND status='failed' AND retryable=1",
             (service, key),
         ) == [{"last_attempt_no": attempt}]
+        assert effects_without_receipt() == original
     retry = url + "/retry-attempts/2"
     assert env.request(service, "PUT", retry, actor="worker").status_code == 201
     env.until(lambda: lookup()["status"] == "succeeded")
