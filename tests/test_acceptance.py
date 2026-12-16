@@ -10,7 +10,7 @@ CASES = {
         dict(commands=["q1", "q2"]),
         lambda r: sorted(r.competing) == [201, 409]
         and sorted(r.same) == [200, 201]
-        and len(r.commands) == 1,
+        and r.commands == [["q1", "q2"][r.competing.index(201)]],
     ),
     "X02": (
         dict(proposals=["q1"], cross=[404, 404], writes=[]),
@@ -402,7 +402,8 @@ CASES = {
         ),
         dict(resumed=[0, 0, 1]),
         lambda r: len(set(r.facts)) == 2
-        and sorted(r.first) == sorted(r.resumed) == [0, 1]
+        and sorted(r.first) == [0, 1]
+        and r.resumed == r.first[::-1]
         and r.types == 7,
     ),
     "TC-41": (
@@ -510,4 +511,8 @@ def test_observation(case):
     observed = SimpleNamespace(
         **(record | violation if profile == "invalid" else record)
     )
+    if case == "X01":
+        assert not accepts(SimpleNamespace(**(record | dict(commands=["q1"]))))
+    if case == "TC-40":
+        assert not accepts(SimpleNamespace(**(record | dict(resumed=[0, 1]))))
     assert accepts(observed), (case, observed)
