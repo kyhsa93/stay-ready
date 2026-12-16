@@ -5,6 +5,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 import stayready.delivery.application.HistoryEntry
 import stayready.delivery.application.ReservationHistory
+import stayready.platform.application.BusinessDay
 import stayready.platform.application.Transactions
 import stayready.readiness.application.command.CheckStore
 import stayready.readiness.application.command.CheckTicket
@@ -55,6 +56,7 @@ class JdbcCheckStore(
                 if (existing != null) return@write StartCheckResult.Replay(existing)
             }
             if (state.cancelled) return@write StartCheckResult.Ineligible
+            if (trigger == "manual" && !eligibleToday(property, reservation, at)) return@write StartCheckResult.Ineligible
             if (trigger == "final" &&
                 !state.acceptsFinal(request.noticeId, request.assignmentVersion)
             ) {
@@ -62,6 +64,20 @@ class JdbcCheckStore(
             }
             StartCheckResult.Started(insert(request, state, at))
         }
+
+    private fun eligibleToday(
+        property: String,
+        reservation: String,
+        at: Instant,
+    ): Boolean =
+        jdbc
+            .query(
+                "SELECT a.check_in_date,p.time_zone FROM arrival a JOIN property p ON p.property_id=a.property_id " +
+                    "WHERE a.property_id=? AND a.reservation_id=? AND a.readiness<>'excluded'",
+                { rs, _ -> rs.getDate(1).toLocalDate() == BusinessDay.at(at, rs.getString(2)).date },
+                property,
+                reservation,
+            ).singleOrNull() == true
 
     private fun insert(
         request: StartCheckCommand,

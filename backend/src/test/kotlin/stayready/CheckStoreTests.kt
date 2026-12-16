@@ -45,6 +45,9 @@ class CheckStoreTests {
                         "error_code VARCHAR(128),superseded_by VARCHAR(128),UNIQUE(property_id,reservation_id,generation))",
                 )
                 jdbc.update("INSERT INTO arrival VALUES ('p','A',0,1,2,'confirmed','ready','normal',NULL,0)")
+                jdbc.execute("ALTER TABLE arrival ADD check_in_date DATE DEFAULT '2026-12-16'")
+                jdbc.execute("CREATE TABLE property(property_id VARCHAR(10),time_zone VARCHAR(40))")
+                jdbc.update("INSERT INTO property VALUES ('p','Asia/Seoul')")
                 val store = JdbcCheckStore(jdbc, tx)
                 val now = Instant.parse("2026-12-16T06:00:00Z")
 
