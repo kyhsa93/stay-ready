@@ -542,6 +542,8 @@ def test_sender_retries_original_outbox_event(env, failure):
     )
     env.until(lambda: bool(env.sql(outbox + " AND delivery_attempts>=1")))
     (event,) = env.sql(outbox)
+    assert event["delivery_attempts"] == 1
+    assert event["delivered_at"] is None
     if failure == "rate-limit":
         env.control("access", "advance-clock", seconds=9)
         assert env.sql(outbox)[0]["delivery_attempts"] == 1
@@ -559,6 +561,7 @@ def test_sender_retries_original_outbox_event(env, failure):
         )
     )
     (final,) = env.sql(outbox)
+    assert final["delivery_attempts"] == 2
     assert (event["event_id"], event["envelope_json"]) == (
         final["event_id"],
         final["envelope_json"],

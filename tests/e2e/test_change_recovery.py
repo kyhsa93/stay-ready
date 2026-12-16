@@ -63,7 +63,8 @@ def test_tc50_recheck_candidate_after_source_recovers(env, available):
     ) == int(available)
 
 
-def test_tc32_pms_conflict_after_approval(env):
+@pytest.mark.parametrize("replacement", [False, True])
+def test_tc32_pms_conflict_after_approval(env, replacement):
     change, approval = proposed_change(env)
     env.control("app", "pause-dispatch", kind="assignment-change")
     assert approve(env, approval).status_code == 201
@@ -75,9 +76,31 @@ def test_tc32_pms_conflict_after_approval(env):
         "INSERT INTO mock_assignment(property_id,reservation_id,room_id,starts_on,ends_on,origin) "
         "VALUES ('p1','B','1205','2026-12-16','2026-12-18','approved')"
     )
+    if replacement:
+        env.sql("INSERT INTO mock_room VALUES ('p1','1207','1207','A')")
+        env.sql(
+            "INSERT INTO mock_room_condition VALUES ('p1','1207',1,1,0,'staff',1,UTC_TIMESTAMP())"
+        )
     env.control("app", "resume-dispatch", kind="assignment-change")
-    body = env.until(lambda: change_state(env, change, "blocked"))
-    assert body["blockedReason"] == "no-eligible-room"
+    if replacement:
+        (alternate,) = env.until(
+            lambda: env.sql(
+                "SELECT proposal_id FROM room_proposal WHERE room_id='1207' AND status='pending'"
+            )
+        )
+        new_path = change + "/proposals/" + alternate["proposal_id"] + "/approval"
+        assert approve(env, new_path).status_code == 201
+        env.until(lambda: change_state(env, change, "completed"))
+        assert env.sql(
+            "SELECT room_id FROM mock_assignment WHERE property_id='p1' AND reservation_id='A'"
+        ) == [{"room_id": "1207"}]
+        assert env.sql(
+            "SELECT room_id FROM mock_guest_notice WHERE property_id='p1' AND reservation_id='A' "
+            "AND notice_kind='room-change' AND status='succeeded'"
+        ) == [{"room_id": "1207"}]
+    else:
+        body = env.until(lambda: change_state(env, change, "blocked"))
+        assert body["blockedReason"] == "no-eligible-room"
     assert env.sql("SELECT status FROM room_proposal WHERE room_id='1205'") == [
         {"status": "superseded"}
     ]

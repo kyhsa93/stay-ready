@@ -2,7 +2,17 @@
 
 import pytest
 
-from test_operator import C, Q, R, approval_fixture, arrival, call, check, proposal
+from test_operator import (
+    C,
+    Q,
+    R,
+    assert_invalidated,
+    approval_fixture,
+    arrival,
+    call,
+    check,
+    proposal,
+)
 
 
 @pytest.mark.parametrize("variant", ["unassigned", "expired", "cancelled", "other-day"])
@@ -92,6 +102,7 @@ def test_u09_rejected(env, variant, code):
     )
     res = call(env, "PUT", Q, json={"expectedReservationVersion": 12})
     assert res.status_code == 409 and res.json()["code"] == code
+    assert_invalidated(env)
     assert (
         env.snapshot(
             "proposal_approval", "operation", "mock_assignment", "mock_guest_notice"

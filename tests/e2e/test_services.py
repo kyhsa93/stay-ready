@@ -145,6 +145,73 @@ def test_source_read(env, service, path, params, table):
     assert env.snapshot(table) == before
 
 
+def assert_effect(env, service, path, attempt):
+    import json
+
+    effects = {
+        "/readiness-checks/b1": "SELECT status FROM scheduled_property_check WHERE property_id='p1' AND check_id='b1' AND status='succeeded'",
+        "/reservations/A/assignment-changes/k1": "SELECT room_id FROM mock_assignment WHERE property_id='p1' AND reservation_id='A' AND room_id='1205' AND starts_on='2026-12-16' AND ends_on='2026-12-18'",
+        "/access-revocations/k2": "SELECT grant_id FROM mock_access_grant WHERE property_id='p1' AND grant_id='g-old' AND revoke_key='k2' AND revoked_at IS NOT NULL",
+        "/access-grants/k3": "SELECT grant_id FROM mock_access_grant WHERE property_id='p1' AND room_id='1205' AND assignment_version=8 AND prepare_key='k3'",
+        "/guest-notices/k4": "SELECT notice_id FROM mock_guest_notice WHERE property_id='p1' AND room_id='1205' AND assignment_version=8 AND operation_key='k4' AND status='succeeded' AND dispatched_at IS NOT NULL",
+        "/housekeeping-alerts/k5": "SELECT operation_key FROM mock_housekeeping_alert WHERE property_id='p1' AND problem_id='delay-1' AND assignee_id='staff' AND priority='urgent' AND operation_key='k5'",
+    }
+    records = env.sql(effects[path])
+    assert len(records) == 1
+
+    if service == "app":
+        assert_one_batch_generation(env)
+        return
+    key = path.split("/")[-1]
+    (receipt,) = env.sql(
+        "SELECT last_attempt_no, result_json FROM mock_command_receipt WHERE property_id='p1' AND service=%s AND operation_key=%s AND status='succeeded'",
+        (service, key),
+    )
+    assert receipt["last_attempt_no"] == attempt
+    result = json.loads(receipt["result_json"])
+    if service == "pms":
+        (state,) = env.sql(
+            "SELECT reservation_version, assignment_version FROM mock_reservation WHERE property_id='p1' AND reservation_id='A'"
+        )
+        assert result["roomId"] == "1205"
+        assert result["reservationVersion"] == state["reservation_version"] > 12
+        assert result["assignmentVersion"] == state["assignment_version"] > 7
+    elif service == "access":
+        assert result["grantId"] == records[0]["grant_id"]
+    elif service == "messaging":
+        assert result["noticeId"] == records[0]["notice_id"]
+    events = {
+        "k1": "AssignmentChanged",
+        "k2": "AccessGrantRevoked",
+        "k3": "AccessGrantPrepared",
+        "k4": "GuestNoticeDispatched",
+    }
+    if key in events:
+        assert env.sql(
+            "SELECT event_type FROM event_outbox WHERE producer=%s AND property_id='p1' AND JSON_UNQUOTE(JSON_EXTRACT(envelope_json,'$.data.operationKey'))=%s",
+            (service, key),
+        ) == [{"event_type": events[key]}]
+
+
+def assert_one_batch_generation(env):
+    assert env.sql(
+        "SELECT reservation_id,generation,status FROM readiness_check WHERE property_id='p1' AND trigger_kind='scheduled'"
+    ) == [{"reservation_id": "A", "generation": 1, "status": "completed"}]
+    assert env.sql(
+        "SELECT check_generation FROM arrival WHERE property_id='p1' AND reservation_id='A'"
+    ) == [{"check_generation": 1}]
+    rows = env.sql(
+        "SELECT o.condition_kind FROM condition_observation o JOIN readiness_check c USING(check_id) WHERE c.property_id='p1' AND c.reservation_id='A' AND c.generation=1"
+    )
+    assert sorted(r["condition_kind"] for r in rows) == [
+        "access",
+        "assignment",
+        "housekeeping",
+        "notice",
+        "reservation",
+    ]
+
+
 @pytest.mark.parametrize("service,path,body,table", COMMANDS)
 def test_command_concurrent_replay(env, service, path, body, table):
     seed(env, body.get("assignmentVersion", 7))
@@ -165,15 +232,7 @@ def test_command_concurrent_replay(env, service, path, body, table):
         return response.json()["status"] == "succeeded"
 
     env.until(success)
-    effects = {
-        "/readiness-checks/b1": "SELECT status FROM scheduled_property_check WHERE property_id='p1' AND check_id='b1' AND status='succeeded'",
-        "/reservations/A/assignment-changes/k1": "SELECT room_id FROM mock_assignment WHERE property_id='p1' AND reservation_id='A' AND room_id='1205' AND starts_on='2026-12-16' AND ends_on='2026-12-18'",
-        "/access-revocations/k2": "SELECT grant_id FROM mock_access_grant WHERE property_id='p1' AND grant_id='g-old' AND revoke_key='k2' AND revoked_at IS NOT NULL",
-        "/access-grants/k3": "SELECT grant_id FROM mock_access_grant WHERE property_id='p1' AND room_id='1205' AND assignment_version=8 AND prepare_key='k3'",
-        "/guest-notices/k4": "SELECT notice_id FROM mock_guest_notice WHERE property_id='p1' AND room_id='1205' AND assignment_version=8 AND operation_key='k4' AND status='succeeded' AND dispatched_at IS NOT NULL",
-        "/housekeeping-alerts/k5": "SELECT operation_key FROM mock_housekeeping_alert WHERE property_id='p1' AND problem_id='delay-1' AND assignee_id='staff' AND priority='urgent' AND operation_key='k5'",
-    }
-    assert len(env.sql(effects[path])) == 1
+    assert_effect(env, service, path, 0)
     before = env.snapshot(table)
     assert put(None).status_code == 200
     changed = dict(body)
@@ -294,9 +353,11 @@ def test_retry_only_next_number_and_one_execution(env, service, path, body, tabl
         )
         == [{"status": "succeeded", "last_attempt_no": 1}]
     )
+    assert_effect(env, service, path, 1)
     before = env.snapshot(table, "mock_command_receipt")
     assert submit(1).status_code == 200 and submit(2).status_code == 409
     assert env.snapshot(table, "mock_command_receipt") == before
+    assert_effect(env, service, path, 1)
 
 
 @pytest.mark.parametrize("service,path,params,table", READS)
@@ -376,12 +437,14 @@ def test_response_lost_after_acceptance(env, service, path, body, table):
         return response.json()["status"] == "succeeded"
 
     env.until(committed)
+    assert_effect(env, service, path, 0)
     before = env.snapshot(table)
     assert (
         env.request(service, "PUT", P + path, actor="worker", json=body).status_code
         == 200
     )
     assert env.snapshot(table) == before
+    assert_effect(env, service, path, 0)
 
 
 @pytest.mark.parametrize(
@@ -617,9 +680,7 @@ def test_batch_only_current_local_date(env):
         lambda: env.request("app", "GET", url, actor="worker").json()["status"]
         == "succeeded"
     )
-    assert env.sql(
-        "SELECT DISTINCT reservation_id FROM readiness_check WHERE property_id='p1' AND trigger_kind='scheduled'"
-    ) == [{"reservation_id": "A"}]
+    assert_one_batch_generation(env)
 
 
 def test_empty_batch(env):

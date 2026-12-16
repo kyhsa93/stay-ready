@@ -1,6 +1,8 @@
 """운영자 REST 계약 U01~U11. HTTP 호출 전후의 DB를 별도 연결에서 확인한다."""
 
 import concurrent.futures
+import json
+from datetime import datetime, timezone
 
 import pytest
 
@@ -150,21 +152,52 @@ def test_u03_invalid_limit(env, limit):
 
 def test_u05_history(env):
     arrival(env)
-    for h in ("approved", "dispatched"):
+    path = P + "/reservations/A/history"
+    empty = call(env, "GET", path)
+    assert empty.status_code == 200 and empty.json()["items"] == []
+    rows = [
+        ("approved", "succeeded", None, 0),
+        ("dispatched", "failed", "unavailable", 2),
+        ("held", "blocked", "awaiting-confirmation", 2),
+        ("cancelled", "cancelled", "reservation-cancelled", 3),
+    ]
+    for kind, result, reason, minute in rows:
         env.sql(
             """INSERT INTO reservation_history
-            (property_id,reservation_id,occurred_at,kind,result)
-            VALUES ('p1','A','2026-12-16 06:00:00',%s,'succeeded')""",
-            (h,),
+            (property_id,reservation_id,occurred_at,kind,result,reason)
+            VALUES ('p1','A',%s,%s,%s,%s)""",
+            (f"2026-12-16 06:{minute:02}:00", kind, result, reason),
         )
-    before = env.snapshot("reservation_history")
-    response = call(env, "GET", P + "/reservations/A/history")
-    assert response.status_code == 200
-    assert sorted(x["kind"] for x in response.json()["items"]) == [
-        "approved",
-        "dispatched",
-    ]
-    assert env.snapshot("reservation_history") == before
+    env.sql(
+        "UPDATE arrival SET reservation_status='cancelled' WHERE reservation_id='A'"
+    )
+    before = env.snapshot("arrival", "reservation_history")
+    params = {"limit": 1}
+    cursors = set()
+    seen = []
+    expected = {kind: (result, reason, minute) for kind, result, reason, minute in rows}
+    for index in range(len(rows)):
+        response = call(env, "GET", path, params=params)
+        assert response.status_code == 200
+        page = response.json()
+        (item,) = page["items"]
+        kind = item["kind"]
+        result, reason, minute = expected[kind]
+        instant = datetime.fromisoformat(item["occurredAt"].replace("Z", "+00:00"))
+        assert instant == datetime(2026, 12, 16, 6, minute, tzinfo=timezone.utc)
+        assert (item["result"], item["reason"]) == (result, reason)
+        assert item["operationKey"] is None and item["roomChangeId"] is None
+        seen.append(kind)
+        cursor = page["nextCursor"]
+        if index < len(rows) - 1:
+            assert isinstance(cursor, str) and cursor and cursor not in cursors
+            cursors.add(cursor)
+            params["cursor"] = cursor
+        else:
+            assert cursor is None
+    assert seen[0] == "cancelled" and seen[-1] == "approved"
+    assert set(seen[1:3]) == {"dispatched", "held"}
+    assert env.snapshot("arrival", "reservation_history") == before
 
 
 def check(env, status="completed", verdict="ready"):
@@ -267,6 +300,13 @@ def approval_fixture(env):
     )
 
 
+def assert_invalidated(env):
+    (row,) = env.sql(
+        "SELECT status,invalidation_reason FROM room_proposal WHERE proposal_id='q1'"
+    )
+    assert row["status"] == "invalidated" and row["invalidation_reason"]
+
+
 def test_u09_x01_competing_candidates(env):
     approval_fixture(env)
 
@@ -283,18 +323,33 @@ def test_u09_x01_competing_candidates(env):
         next(r for r in results if r.status_code == 409).json()["code"]
         == "approval-conflict"
     )
-    winner = success.json()["proposalId"]
-    assert env.sql("SELECT proposal_id FROM proposal_approval") == [
-        {"proposal_id": winner}
-    ]
+    winner = ("q1", "q2")[results.index(success)]
+    room = {"q1": "1205", "q2": "1206"}[winner]
+    response = success.json()
     assert (
-        len(
-            env.sql(
-                "SELECT operation_key FROM operation WHERE change_id='c1' AND kind='assignment-change'"
-            )
-        )
-        == 1
+        response["changeId"],
+        response["proposalId"],
+        response["roomId"],
+        response["expectedReservationVersion"],
+    ) == ("c1", winner, room, 12)
+    assert env.sql("SELECT proposal_id,approved_by FROM proposal_approval") == [
+        {"proposal_id": winner, "approved_by": "operator"}
+    ]
+    (operation,) = env.sql(
+        "SELECT property_id,reservation_id,change_id,target_ref,request_json FROM operation WHERE kind='assignment-change'"
     )
+    assert [
+        operation[key]
+        for key in ("property_id", "reservation_id", "change_id", "target_ref")
+    ] == ["p1", "A", "c1", winner]
+    command = operation["request_json"]
+    if isinstance(command, str):
+        command = json.loads(command)
+    assert (
+        command["proposalId"],
+        command["roomId"],
+        command["expectedReservationVersion"],
+    ) == (winner, room, 12)
     replay = approve(winner)
     assert (
         replay.status_code == 200
@@ -427,18 +482,21 @@ def test_u03_filter_rejection(env, params):
 def test_u03_page_boundaries(env):
     for name in ("C", "A", "B"):
         arrival(env, name)
-    ids = []
     params = {"limit": 1}
     before = env.snapshot("arrival")
-    for _ in range(3):
+    cursors = set()
+    for expected in ("A", "B", "C"):
         res = call(env, "GET", P + "/arrivals", params=params)
         assert res.status_code == 200
         data = res.json()
-        ids.extend(x["reservationId"] for x in data["items"])
-        if data["nextCursor"] is None:
-            break
-        params["cursor"] = data["nextCursor"]
-    assert ids == ["A", "B", "C"] and data["nextCursor"] is None
+        assert [x["reservationId"] for x in data["items"]] == [expected]
+        cursor = data["nextCursor"]
+        if expected == "C":
+            assert cursor is None
+        else:
+            assert isinstance(cursor, str) and cursor and cursor not in cursors
+            cursors.add(cursor)
+            params["cursor"] = cursor
     assert env.snapshot("arrival") == before
 
 
@@ -596,7 +654,13 @@ def test_u09_503_recovery(env, second):
         env.sql(
             "UPDATE mock_room_condition SET cleaned=0,source_version=2 WHERE room_id='1205'"
         )
-        assert approve().status_code == 409
+        rejected = approve()
+        assert (
+            rejected.status_code == 409
+            and rejected.json()["code"] == "proposal-unavailable"
+        )
+        assert_invalidated(env)
+        assert env.sql("SELECT proposal_id FROM proposal_approval") == []
         assert (
             env.sql(
                 "SELECT operation_key FROM operation WHERE kind='assignment-change'"
