@@ -825,3 +825,43 @@ def test_u11_zero_and_permissions(env):
         metrics = {r["metric"]: r for r in metrics}
     assert metrics["miss-rate"]["value"] is None
     assert env.snapshot("evaluation_metric") == before
+
+
+@pytest.mark.parametrize(
+    "age,reason,action",
+    [
+        (119, None, None),
+        (120, "expired", "정비 상태 재조회"),
+        (119, "source-unavailable", "정비 상태 재조회"),
+        (119, "unassigned", "대체 객실 검토"),
+    ],
+)
+def test_u03_u04_current_assessment(env, age, reason, action):
+    arrival(env)
+    check(env, housekeeping_age=age)
+    if reason == "unassigned":
+        env.sql("UPDATE arrival SET room_id=NULL")
+    elif reason == "source-unavailable":
+        env.sql(
+            "UPDATE condition_observation SET status='unknown', reason_code='source-unavailable' "
+            "WHERE condition_kind='housekeeping'"
+        )
+    tables = ("arrival", "condition_observation", "readiness_check", "operation")
+    before = env.snapshot(*tables)
+    listing = call(env, "GET", P + "/arrivals")
+    detail = call(env, "GET", R)
+    assert listing.status_code == detail.status_code == 200
+    (item,) = listing.json()["items"]
+    body = detail.json()
+    for row in (item, body):
+        assert row["reservationId"] == "A"
+        assert row["readiness"] == ("not-ready" if reason else "ready")
+        assert row["priority"] == ("urgent" if reason else "normal")
+        assert row["reasonCodes"] == ([reason] if reason else [])
+    assert body["recommendedAction"] == action
+    kind = "assignment" if reason == "unassigned" else "housekeeping"
+    condition = body["conditions"][kind]
+    status = "unmet" if kind == "assignment" else "unknown"
+    assert condition["status"] == (status if reason else "met")
+    assert condition["reasonCode"] == reason
+    assert env.snapshot(*tables) == before

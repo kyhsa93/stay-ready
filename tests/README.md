@@ -88,3 +88,7 @@ SR_SAMPLE=invalid python -m pytest 'tests/test_acceptance.py::test_observation[T
 | X06 | `tests/test_acceptance.py::test_observation[X06]` | `tests/e2e/test_webhooks.py::test_fault_revokes_old_grant_while_operator_withholds_approval` |
 | X07 | `tests/test_acceptance.py::test_observation[X07]` | `tests/e2e/test_services.py::test_housekeeping_recurrence` |
 | X08 | `tests/test_acceptance.py::test_observation[X08]` | `tests/e2e/test_services.py::test_unknown_lookup_failure_never_dispatches_retry` |
+
+## U03·U04 조회 시점 판정
+
+SC-01·TC-01과 SC-10·TC-10의 목록·상세 비교는 `bash tools/e2e/run.sh -k test_u03_u04_current_assessment`로 재현한다. 입실 30분 전 정비 관측 후 119초와 120초, 만료 전 원본 조회 실패, 객실 미배정을 각각 검사한다. 목록과 상세의 준비 상태·우선순위·사유가 일치하고 상세의 권장 조치와 조건 상태가 맞아야 한다. 조회 전후 예약, 관측, 검사, 외부 작업은 동일해야 한다.
