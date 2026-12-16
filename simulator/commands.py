@@ -3,6 +3,8 @@ import re
 from datetime import date, datetime, timezone
 from urllib.parse import urlsplit
 
+import pymysql
+
 ROUTES = {
     (
         "pms",
@@ -75,6 +77,18 @@ def status_body(row):
     return data
 
 
+class OperationConflict(Exception):
+    pass
+
+
+def succeed(db, identity, result):
+    db.execute(
+        """UPDATE mock_command_receipt SET status='succeeded', retryable=NULL, result_json=%s,updated_at=UTC_TIMESTAMP(6)"""
+        + WHERE,
+        (json.dumps(result), *identity),
+    )
+
+
 def command(runtime, service, request):
     match = re.fullmatch(
         r"(?:reservations/([^/]+)/)?([^/]+)/([^/]{1,128})", request.resource
@@ -96,6 +110,17 @@ def command(runtime, service, request):
                 dict(code="invalid-parameter", message="요청 본문을 확인하세요"),
                 {},
             )
+    for attempt in range(3):
+        try:
+            return accept(runtime, request, identity, reservation, kind, body)
+        except OperationConflict as conflict:
+            return 409, dict(code="operation-conflict", message=str(conflict)), {}
+        except pymysql.OperationalError as exc:
+            if exc.args[0] != 1213 or attempt == 2:
+                raise
+
+
+def accept(runtime, request, identity, reservation, kind, body):
     with runtime.transaction() as db:
         created = False
         if body is not None:
