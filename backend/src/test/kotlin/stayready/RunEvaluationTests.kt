@@ -11,12 +11,13 @@ import stayready.platform.infrastructure.MySqlConfiguration
 import stayready.reporting.application.command.RunEvaluationCommand
 import stayready.reporting.application.command.RunEvaluationCommandHandler
 import stayready.reporting.domain.EvaluationPolicy
+import stayready.reporting.domain.EvaluationRun
 import stayready.reporting.domain.Measure
 import stayready.reporting.domain.ReadinessChange
 import stayready.reporting.domain.ReferenceProblem
 import stayready.reporting.domain.ReviewObservation
 import stayready.reporting.domain.ReviewSample
-import stayready.reporting.infrastructure.JdbcEvaluationStore
+import stayready.reporting.infrastructure.persistence.EvaluationRunRepositoryImpl
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -39,6 +40,22 @@ class RunEvaluationTests {
         25.toBigDecimal(),
         minutes.toBigDecimal(),
     )
+
+    @Test
+    fun runValidatesIdentityAndOwnsItsSamples() {
+        val changes = mutableListOf(ReadinessChange(arrival, true))
+        val samples = mutableListOf(sample("A", 0, 1).copy(readinessChanges = changes))
+
+        fun create(id: String) = EvaluationRun.create(id, "p", "c", "full-review", arrival, samples, emptyList(), emptyList())
+        assertFailsWith<IllegalArgumentException> { create(" ") }
+        val run = create("r")
+        samples.add(samples.single())
+        assertFailsWith<IllegalArgumentException> { create("duplicate") }
+        samples.clear()
+        changes.clear()
+        assertEquals(true, run.samples.single().readyAtArrival())
+        assertEquals(Measure(1, 1), run.result.metrics["on-time-readiness"])
+    }
 
     @Test
     fun tc19ArrivalBoundaryAndIncorrectNotice() {
@@ -130,7 +147,7 @@ class RunEvaluationTests {
                 context.refresh()
                 val jdbc = context.getBean(JdbcTemplate::class.java)
                 val tx = context.getBean(Transactions::class.java)
-                val handler = RunEvaluationCommandHandler(JdbcEvaluationStore(jdbc), tx, VirtualClock(arrival))
+                val handler = RunEvaluationCommandHandler(EvaluationRunRepositoryImpl(jdbc), tx, VirtualClock(arrival))
                 tables(jdbc)
                 exercise(jdbc, handler)
             }

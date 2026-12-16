@@ -3,23 +3,32 @@ package stayready.reporting.application.command
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.platform.application.Transactions
-import stayready.reporting.domain.EvaluationPolicy
+import stayready.reporting.domain.EvaluationRun
+import stayready.reporting.domain.EvaluationRunRepository
 import java.time.Clock
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class RunEvaluationCommandHandler(
-    private val store: EvaluationStore,
+    private val runs: EvaluationRunRepository,
     private val tx: Transactions,
     private val clock: Clock,
 ) {
     fun execute(command: RunEvaluationCommand): String {
-        require(listOf(command.runId, command.propertyId, command.comparisonId).all { it.isNotBlank() })
-        val at = clock.instant()
-        val result = EvaluationPolicy.evaluate(command.samples, command.problems, command.observations, command.method)
+        val run =
+            EvaluationRun.create(
+                command.runId,
+                command.propertyId,
+                command.comparisonId,
+                command.method,
+                clock.instant(),
+                command.samples,
+                command.problems,
+                command.observations,
+            )
         return tx.write {
-            store.save(command, result, at)
-            command.runId
+            runs.saveEvaluationRun(run)
+            run.id
         }
     }
 }
