@@ -68,26 +68,43 @@ def test_read_auth(env, path, actor):
 
 
 def test_u02_u03_summary_filtered_arrivals(env):
+    path = P + "/readiness-summary"
+    counts = ("total", "ready", "notReady", "urgent")
+    empty = call(env, "GET", path)
+    assert empty.status_code == 200
+    assert [empty.json()[key] for key in counts] == [0, 0, 0, 0]
     arrival(env)
     arrival(env, "B", ready="not-ready", priority="urgent")
+    arrival(env, "C", ready="ready", priority="urgent")
+    arrival(env, "D", ready="not-ready")
+    arrival(env, "E")
+    arrival(env, "F")
     arrival(env, "B", "p2")
-    before = env.snapshot("arrival", "operation")
-    summary = call(env, "GET", P + "/readiness-summary")
-    assert summary.status_code == 200
-    assert [summary.json()[k] for k in ("total", "ready", "notReady", "urgent")] == [
-        2,
-        1,
-        1,
-        1,
-    ]
-    res = call(
-        env,
-        "GET",
-        P + "/arrivals",
-        params={"priority": "urgent", "readiness": "not-ready"},
+    env.sql(
+        "UPDATE arrival SET reservation_status='cancelled',readiness='excluded' WHERE reservation_id='E'"
     )
-    assert res.status_code == 200
-    assert [r["reservationId"] for r in res.json()["items"]] == ["B"]
+    env.sql(
+        "UPDATE arrival SET check_in_date='2026-12-17',check_in_at='2026-12-17 07:00:00' WHERE reservation_id='F'"
+    )
+    before = env.snapshot("arrival", "operation")
+    summary = call(env, "GET", path)
+    assert summary.status_code == 200
+    body = summary.json()
+    assert [body[key] for key in counts] == [4, 2, 2, 2]
+    assert body["localDate"] == "2026-12-16"
+    assert datetime.fromisoformat(body["asOf"].replace("Z", "+00:00")) == datetime(
+        2026, 12, 16, 6, 30, tzinfo=timezone.utc
+    )
+    for params, ids in [
+        ({}, ["A", "B", "C", "D"]),
+        ({"priority": "urgent"}, ["B", "C"]),
+        ({"readiness": "not-ready"}, ["B", "D"]),
+        ({"priority": "urgent", "readiness": "not-ready"}, ["B"]),
+        ({"priority": "watch", "readiness": "ready"}, []),
+    ]:
+        res = call(env, "GET", P + "/arrivals", params=params)
+        assert res.status_code == 200
+        assert [row["reservationId"] for row in res.json()["items"]] == ids
     assert env.snapshot("arrival", "operation") == before
 
 
@@ -169,7 +186,7 @@ def test_u05_history(env):
             (f"2026-12-16 06:{minute:02}:00", kind, result, reason),
         )
     env.sql(
-        "UPDATE arrival SET reservation_status='cancelled' WHERE reservation_id='A'"
+        "UPDATE arrival SET reservation_status='cancelled',readiness='excluded' WHERE reservation_id='A'"
     )
     before = env.snapshot("arrival", "reservation_history")
     params = {"limit": 1}
@@ -230,7 +247,24 @@ def test_u04_u08_check_result(env):
         response = call(env, "GET", path)
         assert response.status_code == 200
         assert response.json()["readiness"] == "ready"
-        assert len(response.json()["conditions"]) == 5
+        conditions = response.json()["conditions"]
+        if isinstance(conditions, list):
+            assert len(conditions) == 5
+            conditions = {
+                entry.get("kind", entry.get("conditionKind")): entry
+                for entry in conditions
+            }
+        expected = {
+            row["condition_kind"]: row for row in before["condition_observation"]
+        }
+        assert conditions.keys() == expected.keys()
+        for kind, condition in conditions.items():
+            observed = expected[kind]
+            assert condition["status"] == observed["status"]
+            assert condition["reasonCode"] == observed["reason_code"]
+            assert datetime.fromisoformat(
+                condition["lastConfirmedAt"].replace("Z", "+00:00")
+            ) == observed["last_confirmed_at"].replace(tzinfo=timezone.utc)
     assert (
         env.snapshot("arrival", "readiness_check", "condition_observation", "operation")
         == before

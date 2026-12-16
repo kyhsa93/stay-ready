@@ -212,6 +212,50 @@ def assert_one_batch_generation(env):
     ]
 
 
+def command_snapshot(env, table):
+    if table == "scheduled_property_check":
+        tables = (table, "readiness_check", "condition_observation", "arrival")
+    else:
+        tables = tuple(
+            sorted(
+                {
+                    table,
+                    "mock_reservation",
+                    "mock_assignment",
+                    "mock_guest_notice",
+                    "mock_housekeeping_alert",
+                    "mock_access_grant",
+                    "mock_command_receipt",
+                }
+            )
+        )
+    state = env.snapshot(*tables, "event_outbox")
+    # 배달 횟수와 시각은 정상적인 비동기 전달 중에도 바뀐다.
+    fields = (
+        "producer",
+        "event_id",
+        "property_id",
+        "event_type",
+        "envelope_json",
+        "created_at",
+    )
+    state["event_outbox"] = [
+        tuple(row[key] for key in fields)
+        for row in state["event_outbox"]
+        if table == "scheduled_property_check"
+        or row["producer"] in {"pms", "housekeeping", "access", "messaging"}
+    ]
+    return state
+
+
+def command_body(response, path):
+    data = response.json()
+    assert data["id"] == path.rsplit("/", 1)[1]
+    assert data["updatedAt"]
+    assert data["status"] in {"pending", "succeeded", "failed"}
+    return data
+
+
 @pytest.mark.parametrize("service,path,body,table", COMMANDS)
 def test_command_concurrent_replay(env, service, path, body, table):
     seed(env, body.get("assignmentVersion", 7))
@@ -224,17 +268,21 @@ def test_command_concurrent_replay(env, service, path, body, table):
         responses = list(pool.map(put, range(2)))
     assert sorted(r.status_code for r in responses) == [200, 201]
     created = next(r for r in responses if r.status_code == 201)
-    assert created.headers["Location"].endswith(url)
+    from urllib.parse import urljoin
+
+    assert urljoin(created.url, created.headers["Location"]) == created.url
+    command_body(created, path)
 
     def success():
         response = env.request(service, "GET", url, actor="worker")
         assert response.status_code == 200
-        return response.json()["status"] == "succeeded"
+        return command_body(response, path)["status"] == "succeeded"
 
     env.until(success)
     assert_effect(env, service, path, 0)
-    before = env.snapshot(table)
+    before = command_snapshot(env, table)
     assert put(None).status_code == 200
+    assert command_snapshot(env, table) == before
     changed = dict(body)
     field = next(key for key in ("localDate", "roomId") if key in changed)
     changed[field] = "2026-12-17" if field == "localDate" else "other-room"
@@ -242,7 +290,7 @@ def test_command_concurrent_replay(env, service, path, body, table):
         env.request(service, "PUT", url, actor="worker", json=changed).status_code
         == 409
     )
-    assert env.snapshot(table) == before
+    assert command_snapshot(env, table) == before
     if service != "app":
         receipts = env.sql(
             "SELECT status,last_attempt_no FROM mock_command_receipt WHERE service=%s AND property_id='p1' AND operation_key=%s",
@@ -288,11 +336,28 @@ def test_retry_rejected_without_side_effect(
 
     seed(env)
     env.sql(
-        """INSERT INTO mock_command_receipt(service,property_id,operation_key,request_json,status,retryable,updated_at)
-               VALUES (%s,'p1',%s,%s,%s,%s,UTC_TIMESTAMP())""",
-        (service, path.split("/")[-1], json.dumps(body), prior, retryable),
+        """INSERT INTO mock_command_receipt(service,property_id,operation_key,request_json,status,retryable,result_json,updated_at)
+               VALUES (%s,'p1',%s,%s,%s,%s,%s,UTC_TIMESTAMP())""",
+        (
+            service,
+            path.split("/")[-1],
+            json.dumps(body),
+            prior,
+            retryable,
+            (
+                json.dumps({"reasonCode": "permanent-failure"})
+                if prior == "failed"
+                else None
+            ),
+        ),
     )
     before = env.snapshot(table, "mock_command_receipt", "event_outbox")
+    lookup = env.request(service, "GET", P + path, actor="worker")
+    assert lookup.status_code == 200
+    data = command_body(lookup, path)
+    assert data["status"] == prior and data["lastAttemptNo"] == 0
+    if prior == "failed":
+        assert data["reasonCode"] == "invalid-target" and data["retryable"] is False
     response = env.request(
         service, "PUT", P + path + "/retry-attempts/1", actor="worker"
     )
@@ -387,10 +452,14 @@ def test_bad_source_paging(env, service, path, params, table, bad):
 
 @pytest.mark.parametrize("service,path,body,table", COMMANDS)
 def test_status_missing(env, service, path, body, table):
-    seed(env)
+    seed(env, body.get("assignmentVersion", 7))
     before = env.snapshot(table, "event_outbox")
     assert env.request(service, "GET", P + path, actor="worker").status_code == 404
     assert env.snapshot(table, "event_outbox") == before
+    assert (
+        env.request(service, "PUT", P + path, actor="worker", json=body).status_code
+        == 201
+    )
 
 
 def test_snapshot_expired_and_refresh(env):
@@ -434,16 +503,36 @@ def test_response_lost_after_acceptance(env, service, path, body, table):
     def committed():
         response = env.request(service, "GET", P + path, actor="worker")
         assert response.status_code == 200
-        return response.json()["status"] == "succeeded"
+        return command_body(response, path)["status"] == "succeeded"
 
     env.until(committed)
     assert_effect(env, service, path, 0)
-    before = env.snapshot(table)
-    assert (
-        env.request(service, "PUT", P + path, actor="worker", json=body).status_code
-        == 200
-    )
-    assert env.snapshot(table) == before
+    before = command_snapshot(env, table)
+    lookup = env.request(service, "GET", P + path, actor="worker")
+    assert lookup.status_code == 200
+    result = command_body(lookup, path)
+    assert result["status"] == "succeeded"
+    if service != "app":
+        import json
+
+        assert result["lastAttemptNo"] == 0
+        (receipt,) = env.sql(
+            "SELECT result_json FROM mock_command_receipt WHERE service=%s AND property_id='p1' AND operation_key=%s",
+            (service, result["id"]),
+        )
+        for field in {
+            "pms": ["roomId", "assignmentVersion", "reservationVersion"],
+            "access": ["grantId"],
+            "messaging": ["noticeId"],
+            "housekeeping": [],
+        }[service]:
+            assert result[field] == json.loads(receipt["result_json"])[field]
+    replay = env.request(service, "PUT", P + path, actor="worker", json=body)
+    assert replay.status_code == 200
+    actual = command_body(replay, path)
+    for field in result.keys() - {"lastAttemptNo"}:
+        assert actual[field] == result[field]
+    assert command_snapshot(env, table) == before
     assert_effect(env, service, path, 0)
 
 
