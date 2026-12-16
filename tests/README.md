@@ -1,0 +1,90 @@
+# 서버 인수 테스트
+
+[시나리오](../docs/scenarios.md)의 지점 가, 2026-12-16 16시 입실, 객실 1203·1205호를 사용한다. 사건 시각과 변형 순서는 해당 행을 따른다. 준비 정책은 [요구사항](../docs/requirements.md), 관측 지점은 [설계](../docs/design.md)를 참조한다.
+
+## 구현 전 검증
+
+저장소 루트에서 pytest 환경을 사용한다. [설치 방법](e2e/README.md)의 가상 환경에서 아래 명령을 실행한다.
+
+```sh
+python -m pytest tests/test_acceptance.py -q
+SR_SAMPLE=invalid python -m pytest tests/test_acceptance.py -q --tb=short
+```
+
+첫 명령은 58건 통과, 둘째는 같은 58개 ID 각각에 AssertionError를 기대한다. 개별 실행 시 아래 표의 경로를 작은따옴표로 감싸 파일 경로 대신 넣는다. 예를 들어 다음은 회수 보류 중 잘못된 권한 준비를 검출한다.
+
+```sh
+SR_SAMPLE=invalid python -m pytest 'tests/test_acceptance.py::test_observation[TC-04]' -q
+```
+
+각 사례는 관측된 상태와 외부 효과를 기록한 정적 표본, 위반 시 덮어쓸 필드, 두 표본에 공통 적용할 판정식 순이다. 배열은 시나리오 순서로 나열한 관측값이다. 예를 들어 TC-07의 levels는 경계 시각 여섯 개에 대응하고 TC-35의 metrics는 정시·시간 감소·자동 해결·미탐·오탐 순서의 분자와 분모다. 위반 표본은 명령 추가, 중복 성공, 잘못된 객실, 시간 경계 오류 등을 주입한다. HTTP 서버, DB, 실제 시간 이동이나 화면을 사용하지 않으므로 이 결과는 검사 자체의 검출력만 보여 준다.
+
+## 시나리오별 명령 대상
+
+| 시나리오 | 인수 조건 | 사례 | pytest 경로 |
+|---|---|---|---|
+| SC-01 | AC-01 | 기본 A | `tests/test_acceptance.py::test_observation[TC-01]` |
+| SC-02 | AC-02 | 정상 후보 | `tests/test_acceptance.py::test_observation[TC-02]` |
+| SC-03 | AC-03 | 추천 완료 | `tests/test_acceptance.py::test_observation[TC-03]` |
+| SC-04 | AC-04 | 변경 승인 | `tests/test_acceptance.py::test_observation[TC-04]` |
+| SC-05 | AC-05 | 변경 안내 중 | `tests/test_acceptance.py::test_observation[TC-05]` |
+| SC-06 | AC-06 | 발송 대기 | `tests/test_acceptance.py::test_observation[TC-06]` |
+| SC-07 | AC-07 | 정비 지연 | `tests/test_acceptance.py::test_observation[TC-07]` |
+| SC-08 | AC-08 | 고장 접수 | `tests/test_acceptance.py::test_observation[TC-08]` |
+| SC-09 | AC-09 | 기본 A | `tests/test_acceptance.py::test_observation[TC-09]` |
+| SC-10 | AC-10 | 완료 판정 | `tests/test_acceptance.py::test_observation[TC-10]` |
+| SC-11 | AC-11 | 복수 지점 | `tests/test_acceptance.py::test_observation[TC-11]` |
+| SC-12 | AC-12 | 발급 대기 | `tests/test_acceptance.py::test_observation[TC-12]` |
+| SC-13 | AC-13 | 현지 정오 | `tests/test_acceptance.py::test_observation[TC-13]` |
+| SC-14 | AC-14 | 주기 중지 | `tests/test_acceptance.py::test_observation[TC-14]` |
+| SC-15 | AC-15 | 기본 A | `tests/test_acceptance.py::test_observation[TC-15]` |
+| SC-16 | AC-16 | 이틀 숙박 | `tests/test_acceptance.py::test_observation[TC-16]` |
+| SC-17 | AC-17 | 객실 변경 | `tests/test_acceptance.py::test_observation[TC-17]` |
+| SC-18 | AC-18 | 변경 승인 | `tests/test_acceptance.py::test_observation[TC-18]` |
+| SC-19 | AC-19 | 고정 정답표 | `tests/test_acceptance.py::test_observation[TC-19]` |
+| SC-20 | AC-20 | 이틀 숙박 | `tests/test_acceptance.py::test_observation[TC-20]` |
+| SC-21 | AC-21 | 추천 완료 | `tests/test_acceptance.py::test_observation[TC-21]` |
+| SC-22 | AC-22 | 재배정 | `tests/test_acceptance.py::test_observation[TC-22]` |
+| SC-23 | AC-23 | 재시도 대기 | `tests/test_acceptance.py::test_observation[TC-23]` |
+| SC-24 | AC-24 | 복수 지점 | `tests/test_acceptance.py::test_observation[TC-24]` |
+| SC-25 | AC-25 | 변경 안내 성공 | `tests/test_acceptance.py::test_observation[TC-25]` |
+| SC-26 | AC-26 | SC-02 | `tests/test_acceptance.py::test_observation[TC-26]` |
+| SC-27 | AC-27 | 배정 문제 | `tests/test_acceptance.py::test_observation[TC-27]` |
+| SC-28 | AC-28 | 일시 실패 | `tests/test_acceptance.py::test_observation[TC-28]` |
+| SC-29 | AC-29 | 출입 요청 대기 | `tests/test_acceptance.py::test_observation[TC-29]` |
+| SC-30 | AC-30 | 검사 가능 | `tests/test_acceptance.py::test_observation[TC-30]` |
+| SC-31 | AC-31 | 검수 철회 | `tests/test_acceptance.py::test_observation[TC-31]` |
+| SC-32 | AC-32 | 승인 성공 | `tests/test_acceptance.py::test_observation[TC-32]` |
+| SC-33 | AC-33 | 발행 준비 | `tests/test_acceptance.py::test_observation[TC-33]` |
+| SC-34 | AC-34 | 정비 지연 | `tests/test_acceptance.py::test_observation[TC-34]` |
+| SC-35 | AC-35 | 비교 표본 | `tests/test_acceptance.py::test_observation[TC-35]` |
+| SC-36 | AC-36 | 지점 제한 계정 | `tests/test_acceptance.py::test_observation[TC-36]` |
+| SC-37 | AC-37 | 모의 원본 | `tests/test_acceptance.py::test_observation[TC-37]` |
+| SC-38 | AC-38 | 변경 진행 | `tests/test_acceptance.py::test_observation[TC-38]` |
+| SC-39 | AC-39 | 원본 변경 | `tests/test_acceptance.py::test_observation[TC-39]` |
+| SC-40 | AC-40 | 복수 발신자 | `tests/test_acceptance.py::test_observation[TC-40]` |
+| SC-41 | AC-41 | 웹훅 수신 대기 | `tests/test_acceptance.py::test_observation[TC-41]` |
+| SC-42 | AC-42 | 검사 중 | `tests/test_acceptance.py::test_observation[TC-42]` |
+| SC-43 | AC-43 | 권한 목록 조회 중 | `tests/test_acceptance.py::test_observation[TC-43]` |
+| SC-44 | AC-44 | 재평가 요청 | `tests/test_acceptance.py::test_observation[TC-44]` |
+| SC-45 | AC-45 | TC-35 | `tests/test_acceptance.py::test_observation[TC-45]` |
+| SC-46 | AC-46 | 발급 요청 | `tests/test_acceptance.py::test_observation[TC-46]` |
+| SC-47 | AC-47 | 검사 가능 | `tests/test_acceptance.py::test_observation[TC-47]` |
+| SC-48 | AC-48 | 가용 후보 | `tests/test_acceptance.py::test_observation[TC-48]` |
+| SC-49 | AC-49 | 변경 안내 성공 | `tests/test_acceptance.py::test_observation[TC-49]` |
+| SC-50 | AC-50 | 추천 완료 | `tests/test_acceptance.py::test_observation[TC-50]` |
+
+## 경합과 격리
+
+실제 통합 환경에서는 [실행기와 MySQL 준비](e2e/README.md) 후 `python -m pytest tests/e2e -q`로 전체 회귀를 실행한다. 아래는 대표 대조 경로다. 실행기가 없는 상태의 연결 실패, 수집만 성공한 결과, 건너뛴 검사는 제품 검증에 포함하지 않는다.
+
+| ID | 사전 검사 | HTTP 및 MySQL 대조 |
+|---|---|---|
+| X01 | `tests/test_acceptance.py::test_observation[X01]` | `tests/e2e/test_operator.py::test_u09_x01_competing_candidates` |
+| X02 | `tests/test_acceptance.py::test_observation[X02]` | `tests/e2e/test_operator.py::test_u06_x02_proposal_ownership` |
+| X03 | `tests/test_acceptance.py::test_observation[X03]` | `tests/e2e/test_operator.py::test_u07_x03_request_key_scopes` |
+| X04 | `tests/test_acceptance.py::test_observation[X04]` | `tests/e2e/test_operator.py::test_x04_local_midnight` |
+| X05 | `tests/test_acceptance.py::test_observation[X05]` | `tests/e2e/test_webhooks.py::test_webhook_validation` |
+| X06 | `tests/test_acceptance.py::test_observation[X06]` | `tests/e2e/test_webhooks.py::test_fault_revokes_old_grant_while_operator_withholds_approval` |
+| X07 | `tests/test_acceptance.py::test_observation[X07]` | `tests/e2e/test_services.py::test_housekeeping_recurrence` |
+| X08 | `tests/test_acceptance.py::test_observation[X08]` | `tests/e2e/test_services.py::test_unknown_lookup_failure_never_dispatches_retry` |
