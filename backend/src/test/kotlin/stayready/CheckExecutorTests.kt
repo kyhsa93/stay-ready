@@ -139,7 +139,7 @@ class CheckExecutorTests {
             "ALTER TABLE arrival ADD room_id VARCHAR(10),ADD check_in_at DATETIME(6),ADD check_in_date DATE," +
                 "ADD check_out_date DATE,ADD required_room_grade VARCHAR(20)",
         )
-        jdbc.update("UPDATE arrival SET room_id='101',check_in_at='2026-12-16 07:00:00'")
+        jdbc.update("UPDATE arrival SET room_id='101',check_in_at='2026-12-16 07:00:00',check_in_date='2026-12-16'")
         jdbc.execute(
             "CREATE TABLE condition_observation(check_id VARCHAR(128),condition_kind VARCHAR(30),status VARCHAR(20)," +
                 "reason_code VARCHAR(64),source_id VARCHAR(128),source_version BIGINT,observed_at DATETIME(6)," +
