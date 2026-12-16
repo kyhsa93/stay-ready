@@ -7,7 +7,6 @@ import org.springframework.mock.env.MockEnvironment
 import org.testcontainers.mysql.MySQLContainer
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.Outcome
-import stayready.dispatch.infrastructure.JdbcOperationLedger
 import stayready.platform.application.Transactions
 import stayready.platform.infrastructure.MySqlConfiguration
 import java.time.Instant
@@ -51,15 +50,22 @@ class OperationLedgerTests {
                         "PRIMARY KEY(operation_key,attempt_no))",
                 )
                 jdbc.update("INSERT INTO arrival VALUES ('p','A',5,12,8,'confirmed','1205')")
-                val store = JdbcOperationLedger(jdbc, tx) {}
+                val store = operationLedger(jdbc, tx) {}
                 val now = Instant.parse("2026-12-16T06:00:00Z")
                 val command = Command("p", "A", "access-grant", 8, "1205", "{}", generation = 5)
 
                 fun status(key: String) = jdbc.queryForObject("SELECT status FROM operation WHERE operation_key=?", String::class.java, key)
 
                 fun <T> race(action: () -> T) = List(2) { CompletableFuture.supplyAsync { action() } }.map { it.get(10, TimeUnit.SECONDS) }
+                val brokenProjection = operationLedger(jdbc, tx) { error("history unavailable") }
+                assertFailsWith<IllegalStateException> { brokenProjection.schedule(command, now) }
+                assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM operation", Int::class.java))
+                assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM operation_attempt", Int::class.java))
                 val key = requireNotNull(race { store.schedule(command, now) }.distinct().single())
                 assertEquals("scheduled", status(key))
+                assertFailsWith<IllegalStateException> { brokenProjection.handoff(key, now) { true } }
+                assertEquals("scheduled", status(key))
+                assertEquals(0, jdbc.queryForObject("SELECT COUNT(handed_off_at) FROM operation_attempt", Int::class.java))
                 val attempt = race { store.handoff(key, now) { true } }.filterNotNull().single()
                 assertEquals("{}", attempt.command.json)
                 assertEquals("in-flight", status(key))

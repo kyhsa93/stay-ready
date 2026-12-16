@@ -20,7 +20,6 @@ import stayready.dispatch.application.command.ExecuteOperationCommandHandler
 import stayready.dispatch.application.command.RecordOperationCommandHandler
 import stayready.dispatch.application.event.OperationTransitionedEvent
 import stayready.dispatch.infrastructure.HttpCommandGateway
-import stayready.dispatch.infrastructure.JdbcOperationLedger
 import stayready.platform.application.GrantPageSize
 import stayready.platform.application.Transactions
 import stayready.platform.application.VirtualClock
@@ -107,7 +106,7 @@ class GrantRevocationTests {
     ) {
         val mapper = JsonMapper()
         val ledger =
-            JdbcOperationLedger(jdbc, tx) {
+            operationLedger(jdbc, tx) {
                 OperationTransitionedEventHandler(JdbcReservationHistory(jdbc, tx)).handle(it as OperationTransitionedEvent)
             }
         val reviews =
@@ -117,12 +116,12 @@ class GrantRevocationTests {
                 HttpGrantSource(client, mapper, GrantPageSize().apply { limit = 1 }),
                 clock,
             )
-        val revoke = GrantReviewWorker(reviews, RevokeGrantsCommandHandler(reviews, ledger, tx, clock, mapper), tx)
+        val revoke = GrantReviewWorker(reviews, RevokeGrantsCommandHandler(reviews, ledger.scheduleHandler, tx, clock, mapper), tx)
         val worker =
             ExecuteOperationCommandHandler(
                 ledger,
                 HttpCommandGateway(client, mapper),
-                RecordOperationCommandHandler(ledger, tx, clock),
+                RecordOperationCommandHandler(ledger, ledger.completeHandler, tx, clock),
                 HttpNoticeSource(client, mapper),
                 clock,
                 mapper,

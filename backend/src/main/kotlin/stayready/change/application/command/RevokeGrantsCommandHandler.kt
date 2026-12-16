@@ -6,7 +6,8 @@ import stayready.change.application.support.GrantReviewSources
 import stayready.change.domain.GrantReview
 import stayready.change.domain.PriorGrant
 import stayready.dispatch.application.Command
-import stayready.dispatch.application.OperationLedger
+import stayready.dispatch.application.command.ScheduleOperationCommand
+import stayready.dispatch.application.command.ScheduleOperationCommandHandler
 import stayready.platform.application.Transactions
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
@@ -16,7 +17,7 @@ import java.time.Instant
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class RevokeGrantsCommandHandler(
     private val reviews: GrantReviewSources,
-    private val ledger: OperationLedger,
+    private val ledger: ScheduleOperationCommandHandler,
     private val tx: Transactions,
     private val clock: Clock,
     private val mapper: JsonMapper,
@@ -53,18 +54,20 @@ class RevokeGrantsCommandHandler(
                 ),
             )
         return ledger
-            .schedule(
-                Command(
-                    review.property,
-                    review.reservation,
-                    "access-revocation",
-                    grant.version,
-                    grant.id,
-                    json,
-                    review.changeId,
-                    review.generation,
+            .execute(
+                ScheduleOperationCommand(
+                    Command(
+                        review.property,
+                        review.reservation,
+                        "access-revocation",
+                        grant.version,
+                        grant.id,
+                        json,
+                        review.changeId,
+                        review.generation,
+                    ),
+                    at,
                 ),
-                at,
             )
     }
 }
