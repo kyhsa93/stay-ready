@@ -11,4 +11,5 @@ WORKDIR /app
 COPY --from=build --chown=0:0 --chmod=0444 /workspace/build/libs/*.jar app.jar
 USER 10001:10001
 EXPOSE 8080
+HEALTHCHECK --start-period=40s --interval=15s --timeout=4s --retries=3 CMD wget -q -O /dev/null "http://127.0.0.1:${SERVER_PORT:-8080}/actuator/health" || exit 1
 ENTRYPOINT ["java", "-jar", "app.jar"]
