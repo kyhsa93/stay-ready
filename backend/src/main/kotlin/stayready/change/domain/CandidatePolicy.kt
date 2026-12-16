@@ -96,6 +96,19 @@ class CandidatePolicy(
         return if (inspection.cleaned && inspection.inspected && !inspection.outOfService) Eligibility.ELIGIBLE else Eligibility.INELIGIBLE
     }
 
+    fun candidates(
+        request: StayRequest,
+        source: Availability?,
+        now: Instant,
+    ): List<String> {
+        if (!usable(request, source, now)) return emptyList()
+        return requireNotNull(source)
+            .rooms
+            .filter { it.covers(request) }
+            .map { it.roomId }
+            .distinct()
+    }
+
     fun select(
         request: StayRequest,
         source: Availability?,
@@ -104,7 +117,7 @@ class CandidatePolicy(
     ): CandidateSelection {
         if (!usable(request, source, now)) return CandidateSelection(emptyList(), "candidate-source-unknown")
         val results =
-            requireNotNull(source).rooms.filter { it.covers(request) }.map { it.roomId }.associateWith {
+            candidates(request, source, now).associateWith {
                 inspect(request, it, inspections[it], now)
             }
         val eligible = results.filterValues { it == Eligibility.ELIGIBLE }.keys.sorted()

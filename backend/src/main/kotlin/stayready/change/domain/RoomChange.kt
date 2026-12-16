@@ -30,7 +30,10 @@ class RoomChange private constructor(
     val version: Long?,
     val createdAt: Instant,
     updatedAt: Instant,
+    proposals: List<RoomProposal>,
 ) {
+    private val children = proposals.toMutableList()
+    val proposals: List<RoomProposal> get() = children.toList()
     var stage = stage
         private set
     var blockedReason = blockedReason
@@ -48,10 +51,30 @@ class RoomChange private constructor(
 
     fun cancel(at: Instant): Boolean {
         if (stage == ChangeStage.COMPLETED || stage == ChangeStage.CANCELLED) return false
+        children.replaceAll { if (it.status == "pending") it.invalidate("reservation-cancelled") else it }
         stage = ChangeStage.CANCELLED
         blockedReason = null
         updatedAt = at
         return true
+    }
+
+    fun recommend(
+        evidence: CandidateEvidence,
+        reservationVersion: Long,
+        at: Instant,
+    ): ProposalPlan? {
+        if (evidence.request.propertyId != property || evidence.request.currentRoomId != originalRoom) return null
+        val retryable = stage == ChangeStage.BLOCKED && blockedReason in setOf("candidate-source-unknown", "no-eligible-room")
+        if (stage != ChangeStage.REVIEW && !retryable) return null
+        if (children.any { it.status == "approved" }) return null
+        val plan = evidence.plan(reservationVersion, children.filter { it.status == "pending" }, at)
+        if (plan.additions.isEmpty() && plan.invalidations.isEmpty() && plan.blockedReason == blockedReason) return null
+        children.replaceAll { proposal -> plan.invalidations[proposal.id]?.let { proposal.invalidate(it) } ?: proposal }
+        children.addAll(plan.additions)
+        blockedReason = plan.blockedReason
+        stage = if (blockedReason == null) ChangeStage.REVIEW else ChangeStage.BLOCKED
+        updatedAt = at
+        return plan
     }
 
     companion object {
@@ -75,6 +98,7 @@ class RoomChange private constructor(
             null,
             at,
             at,
+            emptyList(),
         )
 
         internal fun restore(
@@ -91,6 +115,7 @@ class RoomChange private constructor(
             version: Long,
             createdAt: Instant,
             updatedAt: Instant,
+            proposals: List<RoomProposal>,
         ) = RoomChange(
             id,
             property,
@@ -105,6 +130,7 @@ class RoomChange private constructor(
             version,
             createdAt,
             updatedAt,
+            proposals,
         )
     }
 }
