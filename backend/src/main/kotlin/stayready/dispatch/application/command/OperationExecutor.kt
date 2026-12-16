@@ -37,7 +37,10 @@ class OperationResults(
             val active = ledger.active(attempt.key) ?: return@write false
             if (active.number != attempt.number) return@write false
             val at = clock.instant()
-            if (!ledger.record(attempt.key, attempt.number, outcome, at)) return@write false
+            if (!ledger.record(attempt.key, attempt.number, outcome, at)) {
+                effects.forEach { it.reconcile(active, outcome, at) }
+                return@write false
+            }
             effects.forEach { it.apply(active, outcome, at) }
             true
         }

@@ -24,7 +24,7 @@ class RoomChange private constructor(
     val originalRoom: String?,
     stage: ChangeStage,
     blockedReason: String?,
-    val confirmedAssignmentVersion: Long?,
+    confirmedAssignmentVersion: Long?,
     val noticeId: String?,
     val lastAppliedGeneration: Long,
     val version: Long?,
@@ -34,6 +34,8 @@ class RoomChange private constructor(
 ) {
     private val children = proposals.toMutableList()
     val proposals: List<RoomProposal> get() = children.toList()
+    var confirmedAssignmentVersion = confirmedAssignmentVersion
+        private set
     var stage = stage
         private set
     var blockedReason = blockedReason
@@ -90,6 +92,58 @@ class RoomChange private constructor(
         blockedReason = null
         newApproval = approval
         return null
+    }
+
+    fun awaitingAssignment(proposalId: String): Boolean =
+        stage == ChangeStage.AWAITING_CONFIRMATIONS && confirmedAssignmentVersion == null &&
+            children.any { it.id == proposalId && it.status == "approved" }
+
+    fun resolveAssignment(
+        proposalId: String,
+        result: AssignmentResult,
+        at: Instant,
+    ): Boolean {
+        if (!awaitingAssignment(proposalId)) return false
+        when (result) {
+            is AssignmentResult.Confirmed -> {
+                confirmedAssignmentVersion = result.version
+            }
+
+            is AssignmentResult.Held -> {
+                blockedReason = result.reason
+                stage = ChangeStage.BLOCKED
+            }
+
+            AssignmentResult.Conflict -> {
+                children.replaceAll {
+                    if (it.id == proposalId) it.copy(status = "superseded", invalidationReason = "operation-conflict") else it
+                }
+                stage = ChangeStage.REVIEW
+            }
+        }
+        updatedAt = at
+        return true
+    }
+
+    fun checkAssignment(
+        basis: AssignmentBasis,
+        at: Instant,
+    ): Boolean {
+        val confirmed = confirmedAssignmentVersion ?: return false
+        if (stage != ChangeStage.AWAITING_CONFIRMATIONS || basis.version == null || basis.version < confirmed ||
+            basis.cancelled
+        ) {
+            return false
+        }
+        if (basis.samePeriod && basis.version == confirmed &&
+            children.any { it.status == "approved" && it.room == basis.room }
+        ) {
+            return false
+        }
+        blockedReason = "assignment-superseded"
+        stage = ChangeStage.BLOCKED
+        updatedAt = at
+        return true
     }
 
     fun cancel(at: Instant): Boolean {
