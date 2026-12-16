@@ -1,5 +1,6 @@
 import com.tngtech.archunit.ArchConfiguration
 import com.tngtech.archunit.core.domain.JavaClass
+import com.tngtech.archunit.core.domain.JavaModifier
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.library.dependencies.SliceAssignment
 import com.tngtech.archunit.library.dependencies.SliceIdentifier
@@ -124,6 +125,14 @@ fun main(args: Array<String>) {
     }
     for (origin in classes) {
         val from = origin.location() ?: continue
+        if (from.layer == "domain" && origin.constructors.any { JavaModifier.PRIVATE in it.modifiers }) {
+            for (method in origin.methods) {
+                if (JavaModifier.PUBLIC in method.modifiers && method.name.matches(Regex("set[A-Z].*")) &&
+                    method.rawParameterTypes.size == 1 && method.rawReturnType.name == "void") {
+                    errors.add("domain-public-setter: ${method.fullName}")
+                }
+            }
+        }
         for (dep in origin.directDependenciesFromSelf) {
             val target = dep.targetClass
             val to = target.location()

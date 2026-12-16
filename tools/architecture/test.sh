@@ -5,7 +5,10 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp"/{good,bad}/sample/{rooms,reservations}/{domain,application,interfaces,infrastructure}
 cd "$tmp"
 echo 'package sample.rooms.domain
-class Room' > good/sample/rooms/domain/Room.kt
+class Room private constructor(val ids: List<String> = emptyList()) {
+    var amount = 0
+        private set
+}' > good/sample/rooms/domain/Room.kt
 echo 'package sample.rooms.application
 class FindRoom(val room: sample.rooms.domain.Room)' > good/sample/rooms/application/FindRoom.kt
 echo 'package sample.rooms.interfaces
@@ -35,7 +38,7 @@ mkdir -p bad/src/main/kotlin/stayready/one/domain bad/src/main/kotlin/stayready/
 printf 'package stayready.one.domain\nimport stayready.two.domain.Other\nclass One\n' > bad/src/main/kotlin/stayready/one/domain/One.kt
 printf 'package stayready.two.domain\nclass Other\n' > bad/src/main/kotlin/stayready/two/domain/Other.kt
 printf 'package sample.rooms.domain\nclass First private constructor(val next: Second)\n' > bad/sample/rooms/domain/First.kt
-printf 'package sample.rooms.domain\nclass Second private constructor() {\nvar amount = 0\n}\n' > bad/sample/rooms/domain/Second.kt
+printf 'package sample.rooms.domain\nclass Second private constructor(val ids: List<String> = emptyList()) {\nvar amount = 0\n}\n' > bad/sample/rooms/domain/Second.kt
 printf 'package sample.rooms.domain\ninterface LostRepository\n' > bad/sample/rooms/domain/LostRepository.kt
 printf 'package sample.rooms.application\nclass BadSql(val connection: java.sql.Connection)\n' > bad/sample/rooms/application/BadSql.kt
 for sample in good bad; do
@@ -46,7 +49,7 @@ if java -cp "$CHECK_CP" VerifyKt bad bad-classes > result 2>&1; then
   echo "위반 예시가 통과했습니다." >&2
   exit 1
 fi
-for expected in domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
+for expected in domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
   grep -q "^$expected:" result || { cat result; echo "누락된 규칙 $expected"; exit 1; }
 done
 echo '정상 예시와 위반 예시 검증 완료'
