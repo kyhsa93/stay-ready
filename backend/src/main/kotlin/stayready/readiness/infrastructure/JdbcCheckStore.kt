@@ -6,11 +6,11 @@ import org.springframework.stereotype.Component
 import stayready.delivery.application.HistoryEntry
 import stayready.delivery.application.ReservationHistory
 import stayready.platform.application.Transactions
-import stayready.readiness.application.command.CheckAcceptance
-import stayready.readiness.application.command.CheckRequest
-import stayready.readiness.application.command.CheckResult
 import stayready.readiness.application.command.CheckStore
 import stayready.readiness.application.command.CheckTicket
+import stayready.readiness.application.command.ExecuteCheckResult
+import stayready.readiness.application.command.StartCheckCommand
+import stayready.readiness.application.command.StartCheckResult
 import stayready.readiness.domain.CheckBasis
 import java.sql.Timestamp
 import java.time.Instant
@@ -36,14 +36,14 @@ class JdbcCheckStore(
         ).singleOrNull()
 
     override fun start(
-        request: CheckRequest,
+        request: StartCheckCommand,
         at: Instant,
-    ): CheckAcceptance =
+    ): StartCheckResult =
         tx.write {
             val (property, reservation, trigger, key) = request
             require(trigger in setOf("manual", "scheduled", "event", "final"))
             require((trigger == "manual") == (key != null))
-            val state = current(property, reservation) ?: return@write CheckAcceptance.Ineligible
+            val state = current(property, reservation) ?: return@write StartCheckResult.Ineligible
             if (key != null) {
                 val existing =
                     jdbc
@@ -54,19 +54,19 @@ class JdbcCheckStore(
                             reservation,
                             key,
                         ).singleOrNull()
-                if (existing != null) return@write CheckAcceptance.Replay(existing)
+                if (existing != null) return@write StartCheckResult.Replay(existing)
             }
-            if (state.cancelled) return@write CheckAcceptance.Ineligible
+            if (state.cancelled) return@write StartCheckResult.Ineligible
             if (trigger == "final" &&
                 !state.acceptsFinal(request.noticeId, request.assignmentVersion)
             ) {
-                return@write CheckAcceptance.Ineligible
+                return@write StartCheckResult.Ineligible
             }
-            CheckAcceptance.Started(insert(request, state, at))
+            StartCheckResult.Started(insert(request, state, at))
         }
 
     private fun insert(
-        request: CheckRequest,
+        request: StartCheckCommand,
         state: CheckBasis,
         at: Instant,
     ): CheckTicket {
@@ -97,7 +97,7 @@ class JdbcCheckStore(
     override fun finish(
         ticket: CheckTicket,
         at: Instant,
-        result: CheckResult,
+        result: ExecuteCheckResult,
         saveObservationsAndEffects: () -> Unit,
     ): Boolean =
         tx.write {
@@ -137,7 +137,7 @@ class JdbcCheckStore(
                     log("superseded", "newer-check")
                     val replacement =
                         if (generation == state.generation) {
-                            insert(CheckRequest(property, reservation, "event"), state, at).id
+                            insert(StartCheckCommand(property, reservation, "event"), state, at).id
                         } else {
                             jdbc.queryForObject(
                                 "SELECT check_id FROM readiness_check WHERE property_id=? AND reservation_id=? AND generation=? FOR UPDATE",
@@ -155,7 +155,7 @@ class JdbcCheckStore(
                     )
                 }
 
-                result is CheckResult.Failed -> {
+                result is ExecuteCheckResult.Failed -> {
                     log("failed", result.code)
                     jdbc.update(
                         "UPDATE readiness_check SET status='failed',error_code=?,finished_at=? WHERE check_id=?",
@@ -165,7 +165,7 @@ class JdbcCheckStore(
                     )
                 }
 
-                result is CheckResult.Verdict -> {
+                result is ExecuteCheckResult.Verdict -> {
                     jdbc.update(
                         "UPDATE arrival SET readiness=?,priority=?,last_checked_at=?," +
                             "row_version=row_version+1 WHERE property_id=? AND reservation_id=?",

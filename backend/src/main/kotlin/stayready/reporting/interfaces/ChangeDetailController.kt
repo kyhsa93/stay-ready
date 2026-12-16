@@ -4,17 +4,17 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RestController
-import stayready.reporting.application.query.ChangeDetail
-import stayready.reporting.application.query.ChangeDetails
+import stayready.reporting.application.query.GetRoomChangeResult
+import stayready.reporting.application.query.RoomChangeQuery
 
 @RestController
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ChangeDetailController(
-    private val details: ChangeDetails,
+    private val details: RoomChangeQuery,
 ) {
     @GetMapping("/api/v1/properties/{propertyId}/room-changes/{changeId}")
     fun detail(
         @PathVariable propertyId: String,
         @PathVariable changeId: String,
-    ): ChangeDetail = details.find(propertyId, changeId)
+    ): GetRoomChangeResult = details.find(propertyId, changeId)
 }

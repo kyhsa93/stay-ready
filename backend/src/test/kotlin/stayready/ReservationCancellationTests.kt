@@ -13,12 +13,12 @@ import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.Outcome
 import stayready.platform.application.Transactions
-import stayready.readiness.application.command.CheckAcceptance
-import stayready.readiness.application.command.CheckRequest
-import stayready.readiness.application.command.CheckResult
+import stayready.readiness.application.command.CancelReservationService
 import stayready.readiness.application.command.CheckStore
-import stayready.readiness.application.command.ReservationCancellation
-import stayready.readiness.application.command.WebhookDispatch
+import stayready.readiness.application.command.DispatchWebhookService
+import stayready.readiness.application.command.ExecuteCheckResult
+import stayready.readiness.application.command.StartCheckCommand
+import stayready.readiness.application.command.StartCheckResult
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -145,8 +145,8 @@ class ReservationCancellationTests {
         val writes = List(2) { CompletableFuture.supplyAsync { history.record(approval) } }
         assertEquals(1, writes.count { it.get(5, TimeUnit.SECONDS) })
         val store = app.getBean(CheckStore::class.java)
-        val ticket = (store.start(CheckRequest("p", "A", "event"), now) as CheckAcceptance.Started).ticket
-        val verdict = CheckResult.Verdict("not-ready", "urgent", "inspection-incomplete")
+        val ticket = (store.start(StartCheckCommand("p", "A", "event"), now) as StartCheckResult.Started).ticket
+        val verdict = ExecuteCheckResult.Verdict("not-ready", "urgent", "inspection-incomplete")
         assertFailsWith<IllegalStateException> { store.finish(ticket, now, verdict) { error("rollback") } }
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM reservation_history", Int::class.java))
         assertTrue(store.finish(ticket, now, verdict) {})
@@ -159,7 +159,7 @@ class ReservationCancellationTests {
                 java.sql.Timestamp.from(now),
             ),
         )
-        val second = (store.start(CheckRequest("p", "A", "event"), now) as CheckAcceptance.Started).ticket
+        val second = (store.start(StartCheckCommand("p", "A", "event"), now) as StartCheckResult.Started).ticket
         assertTrue(store.finish(second, now, verdict) {})
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM reservation_history WHERE kind='recheck'", Int::class.java))
     }
@@ -169,10 +169,10 @@ class ReservationCancellationTests {
         jdbc: JdbcTemplate,
     ) {
         val ledger = app.getBean(OperationLedger::class.java)
-        val cancel = app.getBean(ReservationCancellation::class.java)
+        val cancel = app.getBean(CancelReservationService::class.java)
         val tx = app.getBean(Transactions::class.java)
         val events = app.getBean(EventStore::class.java)
-        val dispatch = app.getBean(WebhookDispatch::class.java)
+        val dispatch = app.getBean(DispatchWebhookService::class.java)
         val command = Command("p", "A", "access-grant", 8, "1205", "{}", "c")
 
         fun status(key: String) = jdbc.queryForObject("SELECT status FROM operation WHERE operation_key=?", String::class.java, key)

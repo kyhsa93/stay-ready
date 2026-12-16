@@ -8,8 +8,8 @@ import org.springframework.boot.web.server.servlet.context.ServletWebServerAppli
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.mysql.MySQLContainer
-import stayready.change.application.command.RoomRecommendations
-import stayready.dispatch.application.command.OperationExecutor
+import stayready.change.application.command.RecommendRoomsService
+import stayready.dispatch.application.command.ExecuteOperationService
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
 import java.net.URI
@@ -127,8 +127,8 @@ class ApprovalTests {
     fun b02Tc32() =
         fixture { app, jdbc, client, base ->
             assignmentSchema(jdbc)
-            val worker = app.getBean(OperationExecutor::class.java)
-            val candidates = app.getBean(RoomRecommendations::class.java)
+            val worker = app.getBean(ExecuteOperationService::class.java)
+            val candidates = app.getBean(RecommendRoomsService::class.java)
 
             fun approve(
                 id: String,
@@ -181,7 +181,7 @@ class ApprovalTests {
     fun recoveryAfterProjection() =
         fixture { app, jdbc, client, base ->
             assignmentSchema(jdbc)
-            val worker = app.getBean(OperationExecutor::class.java)
+            val worker = app.getBean(ExecuteOperationService::class.java)
             mode = "assigned"
             for ((change, id) in listOf("c1" to "q1", "c2" to "q5")) {
                 val request =

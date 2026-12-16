@@ -11,8 +11,8 @@ import org.testcontainers.mysql.MySQLContainer
 import stayready.dispatch.application.Attempt
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.DispatchControl
-import stayready.dispatch.application.command.OperationExecutor
-import stayready.dispatch.application.command.OperationResults
+import stayready.dispatch.application.command.ExecuteOperationService
+import stayready.dispatch.application.command.RecordOperationService
 import stayready.dispatch.infrastructure.HttpCommandGateway
 import stayready.dispatch.infrastructure.JdbcOperationLedger
 import stayready.platform.application.Transactions
@@ -20,7 +20,7 @@ import stayready.platform.application.VirtualClock
 import stayready.platform.infrastructure.HttpNoticeSource
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.platform.infrastructure.MySqlConfiguration
-import stayready.readiness.application.command.RecheckAfterSuccess
+import stayready.readiness.application.command.ScheduleRecheckService
 import stayready.readiness.infrastructure.JdbcCheckStore
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
@@ -131,7 +131,7 @@ class OperationExecutorTests {
     ) {
         val mapper = JsonMapper()
         val ledger = JdbcOperationLedger(jdbc, tx)
-        val results = OperationResults(ledger, tx, clock, listOf(RecheckAfterSuccess(JdbcCheckStore(jdbc, tx), mapper)))
+        val results = RecordOperationService(ledger, tx, clock, listOf(ScheduleRecheckService(JdbcCheckStore(jdbc, tx), mapper)))
         val probe =
             object : DispatchControl {
                 override fun afterHandoff(attempt: Attempt) {
@@ -140,7 +140,7 @@ class OperationExecutorTests {
             }
 
         fun worker() =
-            OperationExecutor(
+            ExecuteOperationService(
                 ledger,
                 HttpCommandGateway(client, mapper),
                 results,

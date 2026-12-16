@@ -18,11 +18,11 @@ import stayready.platform.infrastructure.HttpGrantSource
 import stayready.platform.infrastructure.HttpNoticeSource
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.platform.infrastructure.MySqlConfiguration
-import stayready.readiness.application.command.SourceRefresh
-import stayready.readiness.application.command.WebhookDispatch
-import stayready.readiness.infrastructure.HttpPmsSource
+import stayready.readiness.application.command.DispatchWebhookService
+import stayready.readiness.application.command.RefreshSourceResult
 import stayready.readiness.infrastructure.JdbcCheckStore
 import stayready.readiness.infrastructure.JdbcImpactedArrivals
+import stayready.readiness.infrastructure.PmsAdapterImpl
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.Instant
@@ -132,13 +132,13 @@ class WebhookDispatchTests {
         val inbox = JdbcEventStore(jdbc, tx)
 
         fun worker() =
-            WebhookDispatch(
+            DispatchWebhookService(
                 JdbcEventStore(jdbc, tx),
                 JdbcCheckStore(jdbc, tx),
                 JdbcImpactedArrivals(jdbc),
                 Clock.fixed(now, ZoneOffset.UTC),
                 mapper,
-                HttpPmsSource(client, mapper),
+                PmsAdapterImpl(client, mapper),
                 housekeeping,
                 HttpGrantSource(client, mapper, GrantPageSize()),
                 HttpNoticeSource(client, mapper),
@@ -189,7 +189,7 @@ class WebhookDispatchTests {
         assertTrue(dispatch.changeNext { assertEquals("pms", it.event.producer) })
         available = true
         assertTrue(worker().readinessNext())
-        assertTrue(worker().changeNext { assertEquals(SourceRefresh.Room(current), it.refresh) })
+        assertTrue(worker().changeNext { assertEquals(RefreshSourceResult.Room(current), it.refresh) })
         assertEquals(listOf("pA", "pA", "pA", "pB", "pB"), targets())
         assertEquals(8, jdbc.queryForObject("SELECT COUNT(*) FROM subscriber_receipt", Int::class.java))
         for ((producer, type) in listOf(

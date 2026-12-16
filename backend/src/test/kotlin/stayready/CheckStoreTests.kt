@@ -7,9 +7,9 @@ import org.springframework.mock.env.MockEnvironment
 import org.testcontainers.mysql.MySQLContainer
 import stayready.platform.application.Transactions
 import stayready.platform.infrastructure.MySqlConfiguration
-import stayready.readiness.application.command.CheckAcceptance
-import stayready.readiness.application.command.CheckRequest
-import stayready.readiness.application.command.CheckResult
+import stayready.readiness.application.command.ExecuteCheckResult
+import stayready.readiness.application.command.StartCheckCommand
+import stayready.readiness.application.command.StartCheckResult
 import stayready.readiness.infrastructure.JdbcCheckStore
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -48,9 +48,9 @@ class CheckStoreTests {
                 val store = JdbcCheckStore(jdbc, tx)
                 val now = Instant.parse("2026-12-16T06:00:00Z")
 
-                fun manual(key: String) = store.start(CheckRequest("p", "A", "manual", key), now)
+                fun manual(key: String) = store.start(StartCheckCommand("p", "A", "manual", key), now)
 
-                fun ticket(key: String) = (manual(key) as CheckAcceptance.Started).ticket
+                fun ticket(key: String) = (manual(key) as StartCheckResult.Started).ticket
 
                 fun field(
                     id: String,
@@ -62,9 +62,9 @@ class CheckStoreTests {
                 )
                 val old = ticket("k1")
                 val latest = ticket("k2")
-                val ready = CheckResult.Verdict("ready", "normal")
-                val blocked = CheckResult.Verdict("not-ready", "urgent")
-                assertEquals(CheckAcceptance.Replay(old.id), manual("k1"))
+                val ready = ExecuteCheckResult.Verdict("ready", "normal")
+                val blocked = ExecuteCheckResult.Verdict("not-ready", "urgent")
+                assertEquals(StartCheckResult.Replay(old.id), manual("k1"))
                 assertFailsWith<IllegalStateException> {
                     store.finish(latest, now, blocked) { error("rollback") }
                 }
@@ -86,14 +86,14 @@ class CheckStoreTests {
                 assertEquals(false, store.finish(version, now, ready) { effects++ })
                 assertEquals("superseded", field(version.id, "status"))
                 val failed = ticket("k5")
-                assertEquals(false, store.finish(failed, now, CheckResult.Failed("unavailable")) { effects++ })
+                assertEquals(false, store.finish(failed, now, ExecuteCheckResult.Failed("unavailable")) { effects++ })
                 assertEquals("failed", field(failed.id, "status"))
                 val cancelled = ticket("k6")
                 jdbc.update("UPDATE arrival SET reservation_status='cancelled',readiness='excluded'")
                 assertEquals(false, store.finish(cancelled, now, ready) { effects++ })
                 assertEquals("excluded", field(cancelled.id, "verdict"))
-                assertEquals(CheckAcceptance.Replay(cancelled.id), manual("k6"))
-                assertEquals(CheckAcceptance.Ineligible, manual("k7"))
+                assertEquals(StartCheckResult.Replay(cancelled.id), manual("k6"))
+                assertEquals(StartCheckResult.Ineligible, manual("k7"))
                 assertEquals(1, effects)
             }
         }

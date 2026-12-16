@@ -9,22 +9,22 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.testcontainers.mysql.MySQLContainer
-import stayready.change.application.command.RoomChangeIntake
-import stayready.change.application.command.RoomRecommendations
-import stayready.change.application.query.CandidateLookup
+import stayready.change.application.command.RecommendRoomsService
+import stayready.change.application.command.StartRoomChangeService
+import stayready.change.application.query.FindCandidatesService
 import stayready.change.domain.ChangeStage
 import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
-import stayready.change.infrastructure.HttpAvailabilitySource
+import stayready.change.infrastructure.AvailabilityAdapterImpl
 import stayready.change.infrastructure.JdbcChangeIntake
 import stayready.change.infrastructure.JdbcProposalQuery
 import stayready.change.infrastructure.persistence.RoomChangeRepositoryImpl
 import stayready.delivery.application.Envelope
 import stayready.delivery.infrastructure.JdbcEventStore
 import stayready.dispatch.application.Outcome
-import stayready.dispatch.application.command.GuestNoticeCommands
-import stayready.dispatch.application.command.OperationExecutor
-import stayready.dispatch.application.command.OperationResults
+import stayready.dispatch.application.command.BuildGuestNoticeService
+import stayready.dispatch.application.command.ExecuteOperationService
+import stayready.dispatch.application.command.RecordOperationService
 import stayready.dispatch.infrastructure.HttpCommandGateway
 import stayready.dispatch.infrastructure.JdbcOperationLedger
 import stayready.platform.application.GrantPageSize
@@ -36,20 +36,20 @@ import stayready.platform.infrastructure.HttpHousekeepingSource
 import stayready.platform.infrastructure.HttpNoticeSource
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.platform.infrastructure.MySqlConfiguration
-import stayready.readiness.application.command.AssignmentProblems
 import stayready.readiness.application.command.CancellationEffect
-import stayready.readiness.application.command.CheckAcceptance
 import stayready.readiness.application.command.CheckControl
 import stayready.readiness.application.command.CheckEffect
-import stayready.readiness.application.command.CheckExecutor
-import stayready.readiness.application.command.CheckRequest
-import stayready.readiness.application.command.MissingNoticeRecovery
-import stayready.readiness.application.command.RecheckAfterSuccess
-import stayready.readiness.infrastructure.HttpPmsSource
+import stayready.readiness.application.command.ExecuteCheckService
+import stayready.readiness.application.command.IdentifyAssignmentProblemsService
+import stayready.readiness.application.command.RecoverMissingNoticeService
+import stayready.readiness.application.command.ScheduleRecheckService
+import stayready.readiness.application.command.StartCheckCommand
+import stayready.readiness.application.command.StartCheckResult
 import stayready.readiness.infrastructure.JdbcAssignmentProblems
 import stayready.readiness.infrastructure.JdbcCheckQueue
 import stayready.readiness.infrastructure.JdbcCheckStore
 import stayready.readiness.infrastructure.JdbcNoticeState
+import stayready.readiness.infrastructure.PmsAdapterImpl
 import stayready.reporting.infrastructure.JdbcReservationHistory
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
@@ -174,14 +174,15 @@ class CheckExecutorTests {
             val history = JdbcReservationHistory(jdbc, tx)
             val ledger = JdbcOperationLedger(jdbc, tx, history)
             val store = JdbcCheckStore(jdbc, tx, history)
-            val pms = HttpPmsSource(client, mapper)
+            val pms = PmsAdapterImpl(client, mapper)
             val housekeeping = HttpHousekeepingSource(client, mapper)
             val grantsSource = HttpGrantSource(client, mapper, GrantPageSize())
             val messages = HttpNoticeSource(client, mapper)
-            val commands = GuestNoticeCommands(mapper)
-            val recovery = MissingNoticeRecovery(ledger, commands, JdbcNoticeState(jdbc), clock, pms, housekeeping, grantsSource, messages)
+            val commands = BuildGuestNoticeService(mapper)
+            val recovery =
+                RecoverMissingNoticeService(ledger, commands, JdbcNoticeState(jdbc), clock, pms, housekeeping, grantsSource, messages)
             val executor =
-                CheckExecutor(
+                ExecuteCheckService(
                     JdbcCheckQueue(jdbc, mapper),
                     store,
                     tx,
@@ -194,11 +195,12 @@ class CheckExecutorTests {
                         recovery,
                     ),
                 )
-            val results = OperationResults(ledger, tx, clock, listOf(RecheckAfterSuccess(store, mapper)))
-            val dispatch = OperationExecutor(ledger, HttpCommandGateway(client, mapper), results, messages, clock, mapper, listOf(recovery))
+            val results = RecordOperationService(ledger, tx, clock, listOf(ScheduleRecheckService(store, mapper)))
+            val dispatch =
+                ExecuteOperationService(ledger, HttpCommandGateway(client, mapper), results, messages, clock, mapper, listOf(recovery))
 
             fun check(trigger: String = "event") {
-                val ticket = (store.start(CheckRequest("p", "A", trigger), clock.instant()) as CheckAcceptance.Started).ticket
+                val ticket = (store.start(StartCheckCommand("p", "A", trigger), clock.instant()) as StartCheckResult.Started).ticket
                 assertTrue(executor.run(ticket.id))
             }
 
@@ -276,22 +278,22 @@ class CheckExecutorTests {
             val events = JdbcEventStore(jdbc, tx)
             val store = JdbcCheckStore(jdbc, tx)
             val queries = JdbcChangeIntake(jdbc)
-            val intake = RoomChangeIntake(events, queries, changes, JdbcReservationHistory(jdbc, tx), mapper, tx, clock)
+            val intake = StartRoomChangeService(events, queries, changes, JdbcReservationHistory(jdbc, tx), mapper, tx, clock)
             val executor =
-                CheckExecutor(
+                ExecuteCheckService(
                     JdbcCheckQueue(jdbc, mapper),
                     store,
                     tx,
                     clock,
-                    HttpPmsSource(client, mapper),
+                    PmsAdapterImpl(client, mapper),
                     HttpHousekeepingSource(client, mapper),
                     HttpGrantSource(client, mapper, GrantPageSize()),
                     HttpNoticeSource(client, mapper),
-                    listOf(AssignmentProblems(JdbcAssignmentProblems(jdbc), events, mapper)),
+                    listOf(IdentifyAssignmentProblemsService(JdbcAssignmentProblems(jdbc), events, mapper)),
                 )
 
             fun check() {
-                val ticket = (store.start(CheckRequest("p", "A", "event"), clock.instant()) as CheckAcceptance.Started).ticket
+                val ticket = (store.start(StartCheckCommand("p", "A", "event"), clock.instant()) as StartCheckResult.Started).ticket
                 assertTrue(executor.run(ticket.id))
             }
 
@@ -413,23 +415,23 @@ class CheckExecutorTests {
             val events = JdbcEventStore(jdbc, tx)
             val store = JdbcCheckStore(jdbc, tx)
             val queries = JdbcChangeIntake(jdbc)
-            val intake = RoomChangeIntake(events, queries, changes, JdbcReservationHistory(jdbc, tx), mapper, tx, clock)
+            val intake = StartRoomChangeService(events, queries, changes, JdbcReservationHistory(jdbc, tx), mapper, tx, clock)
             val executor =
-                CheckExecutor(
+                ExecuteCheckService(
                     JdbcCheckQueue(jdbc, mapper),
                     store,
                     tx,
                     clock,
-                    HttpPmsSource(client, mapper),
+                    PmsAdapterImpl(client, mapper),
                     HttpHousekeepingSource(client, mapper),
                     HttpGrantSource(client, mapper, GrantPageSize()),
                     HttpNoticeSource(client, mapper),
-                    listOf(AssignmentProblems(JdbcAssignmentProblems(jdbc), events, mapper)),
+                    listOf(IdentifyAssignmentProblemsService(JdbcAssignmentProblems(jdbc), events, mapper)),
                 )
 
             sources()
             replies[booking] = replies.getValue(booking).substringBefore("assignments") + "assignments\":[]}"
-            val ticket = (store.start(CheckRequest("p", "A", "event"), start) as CheckAcceptance.Started).ticket
+            val ticket = (store.start(StartCheckCommand("p", "A", "event"), start) as StartCheckResult.Started).ticket
             assertTrue(executor.run(ticket.id))
             assertTrue(events.relayNext(start))
             assertTrue(intake.runNext())
@@ -442,8 +444,8 @@ class CheckExecutorTests {
                     before()
                     source.condition(property, roomId)
                 }
-            val lookup = CandidateLookup(HttpAvailabilitySource(client, mapper), housekeeping, clock)
-            val proposals = RoomRecommendations(JdbcProposalQuery(jdbc), changes, lookup, tx, JdbcReservationHistory(jdbc, tx), clock)
+            val lookup = FindCandidatesService(AvailabilityAdapterImpl(client, mapper), housekeeping, clock)
+            val proposals = RecommendRoomsService(JdbcProposalQuery(jdbc), changes, lookup, tx, JdbcReservationHistory(jdbc, tx), clock)
             val rooms = "available-rooms?grade=G&checkInDate=2026-12-16&checkOutDate=2026-12-18"
             val candidate = "rooms/105/condition"
             val meta = """{"observedAt":"$start","sourceVersion":4,"snapshotId":"s","nextCursor":null,"items":"""
@@ -523,12 +525,12 @@ class CheckExecutorTests {
         val cancelled = mutableListOf<String>()
         var before: (String) -> Unit = {}
         val executor =
-            CheckExecutor(
+            ExecuteCheckService(
                 queue,
                 store,
                 tx,
                 clock,
-                HttpPmsSource(client, mapper),
+                PmsAdapterImpl(client, mapper),
                 HttpHousekeepingSource(client, mapper),
                 HttpGrantSource(client, mapper, GrantPageSize()),
                 HttpNoticeSource(client, mapper),
@@ -550,7 +552,7 @@ class CheckExecutorTests {
 
         fun checkId(): String {
             val request =
-                CheckRequest(
+                StartCheckCommand(
                     "p",
                     "A",
                     "manual",
@@ -558,7 +560,7 @@ class CheckExecutorTests {
                         .randomUUID()
                         .toString(),
                 )
-            return (store.start(request, clock.instant()) as CheckAcceptance.Started).ticket.id
+            return (store.start(request, clock.instant()) as StartCheckResult.Started).ticket.id
         }
 
         fun field(
