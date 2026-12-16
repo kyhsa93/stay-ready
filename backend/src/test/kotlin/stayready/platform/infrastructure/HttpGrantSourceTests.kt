@@ -7,7 +7,7 @@ import org.springframework.mock.env.MockEnvironment
 import stayready.platform.application.GrantPageSize
 import stayready.platform.application.GrantRecord
 import stayready.platform.application.Snapshot
-import stayready.readiness.application.toGrantObservation
+import stayready.readiness.application.query.toGrantObservation
 import stayready.readiness.domain.AccessGrant
 import stayready.readiness.domain.Observation
 import tools.jackson.databind.json.JsonMapper

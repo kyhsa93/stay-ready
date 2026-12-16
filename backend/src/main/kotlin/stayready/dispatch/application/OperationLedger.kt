@@ -1,5 +1,6 @@
 package stayready.dispatch.application
 
+import stayready.dispatch.application.query.ActiveOperations
 import java.time.Instant
 
 data class Command(
@@ -25,9 +26,7 @@ data class Outcome(
     val reason: String? = null,
 )
 
-interface OperationLedger {
-    fun active(key: String): Attempt?
-
+interface OperationLedger : ActiveOperations {
     fun schedule(
         command: Command,
         now: Instant,

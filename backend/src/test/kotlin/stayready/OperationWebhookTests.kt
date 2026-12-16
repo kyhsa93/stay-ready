@@ -8,9 +8,9 @@ import org.springframework.boot.web.server.servlet.context.ServletWebServerAppli
 import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.mysql.MySQLContainer
 import stayready.dispatch.application.Command
-import stayready.dispatch.application.OperationExecutor
 import stayready.dispatch.application.OperationLedger
-import stayready.readiness.application.OperationWebhooks
+import stayready.dispatch.application.command.OperationExecutor
+import stayready.readiness.application.command.OperationWebhooks
 import java.net.InetSocketAddress
 import java.net.URI
 import java.net.http.HttpClient

@@ -13,12 +13,12 @@ import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.Outcome
 import stayready.platform.application.Transactions
-import stayready.readiness.application.CheckAcceptance
-import stayready.readiness.application.CheckRequest
-import stayready.readiness.application.CheckResult
-import stayready.readiness.application.CheckStore
-import stayready.readiness.application.ReservationCancellation
-import stayready.readiness.application.WebhookDispatch
+import stayready.readiness.application.command.CheckAcceptance
+import stayready.readiness.application.command.CheckRequest
+import stayready.readiness.application.command.CheckResult
+import stayready.readiness.application.command.CheckStore
+import stayready.readiness.application.command.ReservationCancellation
+import stayready.readiness.application.command.WebhookDispatch
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -171,18 +171,30 @@ class ReservationCancellationTests {
         val other = requireNotNull(ledger.schedule(command.copy(property = "other", changeId = null), now))
 
         fun rows() = jdbc.queryForList("SELECT * FROM reservation_history ORDER BY history_id")
+
+        fun stage() = jdbc.queryForObject("SELECT stage FROM change_case WHERE change_id='c'", String::class.java)
+
+        fun proposals() = jdbc.queryForList("SELECT status FROM room_proposal ORDER BY status", String::class.java)
         val before = rows()
         assertFalse(cancel.cancel("p", "A", 11))
         assertFailsWith<IllegalStateException> {
             tx.write<Unit> {
                 assertTrue(cancel.cancel("p", "A", 13))
                 assertEquals("cancelled", status(scheduled))
+                assertEquals("cancelled", stage())
+                assertEquals(listOf("approved", "invalidated"), proposals())
+                assertEquals(
+                    setOf(retry, scheduled),
+                    rows().filter { it["reason"] == "reservation-cancelled" }.map { it["operation_key"] }.toSet(),
+                )
                 error("rollback")
             }
         }
         assertEquals("scheduled", status(scheduled))
         assertEquals("scheduled", status(retry))
         assertEquals(before, rows())
+        assertEquals("blocked", stage())
+        assertEquals(listOf("approved", "pending"), proposals())
         val envelope =
             Envelope(
                 "pms",

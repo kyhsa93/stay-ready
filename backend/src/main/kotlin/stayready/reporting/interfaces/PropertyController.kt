@@ -7,8 +7,8 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import stayready.platform.application.AccessScope
 import stayready.platform.application.ApiFailure
-import stayready.reporting.application.PropertyListing
-import stayready.reporting.application.PropertyPage
+import stayready.reporting.application.query.PropertyListing
+import stayready.reporting.application.query.PropertyPage
 
 @RestController
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

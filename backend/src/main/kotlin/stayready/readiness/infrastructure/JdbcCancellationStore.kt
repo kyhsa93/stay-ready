@@ -4,7 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import stayready.delivery.application.ReservationCancelled
-import stayready.readiness.application.CancellationStore
+import stayready.readiness.application.command.CancellationStore
 import java.sql.Timestamp
 
 @Repository

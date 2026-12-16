@@ -5,8 +5,8 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import stayready.platform.application.AccessScope
-import stayready.reporting.application.PropertyListing
-import stayready.reporting.application.PropertySummary
+import stayready.reporting.application.query.PropertyListing
+import stayready.reporting.application.query.PropertySummary
 
 @Repository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

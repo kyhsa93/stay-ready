@@ -11,8 +11,8 @@ import org.testcontainers.mysql.MySQLContainer
 import stayready.dispatch.application.Attempt
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.DispatchControl
-import stayready.dispatch.application.OperationExecutor
-import stayready.dispatch.application.OperationResults
+import stayready.dispatch.application.command.OperationExecutor
+import stayready.dispatch.application.command.OperationResults
 import stayready.dispatch.infrastructure.HttpCommandGateway
 import stayready.dispatch.infrastructure.JdbcOperationLedger
 import stayready.platform.application.Transactions
@@ -20,7 +20,7 @@ import stayready.platform.application.VirtualClock
 import stayready.platform.infrastructure.HttpNoticeSource
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.platform.infrastructure.MySqlConfiguration
-import stayready.readiness.application.RecheckAfterSuccess
+import stayready.readiness.application.command.RecheckAfterSuccess
 import stayready.readiness.infrastructure.JdbcCheckStore
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress

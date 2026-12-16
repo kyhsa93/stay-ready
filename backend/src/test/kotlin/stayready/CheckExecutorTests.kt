@@ -9,7 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.testcontainers.mysql.MySQLContainer
-import stayready.change.application.RoomChangeIntake
+import stayready.change.application.command.RoomChangeIntake
 import stayready.change.domain.ChangeStage
 import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
@@ -17,10 +17,10 @@ import stayready.change.infrastructure.JdbcChangeIntake
 import stayready.change.infrastructure.persistence.RoomChangeRepositoryImpl
 import stayready.delivery.application.Envelope
 import stayready.delivery.infrastructure.JdbcEventStore
-import stayready.dispatch.application.GuestNoticeCommands
-import stayready.dispatch.application.OperationExecutor
-import stayready.dispatch.application.OperationResults
 import stayready.dispatch.application.Outcome
+import stayready.dispatch.application.command.GuestNoticeCommands
+import stayready.dispatch.application.command.OperationExecutor
+import stayready.dispatch.application.command.OperationResults
 import stayready.dispatch.infrastructure.HttpCommandGateway
 import stayready.dispatch.infrastructure.JdbcOperationLedger
 import stayready.platform.application.GrantPageSize
@@ -31,15 +31,15 @@ import stayready.platform.infrastructure.HttpHousekeepingSource
 import stayready.platform.infrastructure.HttpNoticeSource
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.platform.infrastructure.MySqlConfiguration
-import stayready.readiness.application.AssignmentProblems
-import stayready.readiness.application.CancellationEffect
-import stayready.readiness.application.CheckAcceptance
-import stayready.readiness.application.CheckControl
-import stayready.readiness.application.CheckEffect
-import stayready.readiness.application.CheckExecutor
-import stayready.readiness.application.CheckRequest
-import stayready.readiness.application.MissingNoticeRecovery
-import stayready.readiness.application.RecheckAfterSuccess
+import stayready.readiness.application.command.AssignmentProblems
+import stayready.readiness.application.command.CancellationEffect
+import stayready.readiness.application.command.CheckAcceptance
+import stayready.readiness.application.command.CheckControl
+import stayready.readiness.application.command.CheckEffect
+import stayready.readiness.application.command.CheckExecutor
+import stayready.readiness.application.command.CheckRequest
+import stayready.readiness.application.command.MissingNoticeRecovery
+import stayready.readiness.application.command.RecheckAfterSuccess
 import stayready.readiness.infrastructure.HttpPmsSource
 import stayready.readiness.infrastructure.JdbcAssignmentProblems
 import stayready.readiness.infrastructure.JdbcCheckQueue
@@ -286,7 +286,8 @@ class CheckExecutorTests {
             val mapper = JsonMapper()
             val events = JdbcEventStore(jdbc, tx)
             val store = JdbcCheckStore(jdbc, tx)
-            val intake = RoomChangeIntake(events, JdbcChangeIntake(jdbc), changes, JdbcReservationHistory(jdbc, tx), mapper, tx, clock)
+            val queries = JdbcChangeIntake(jdbc)
+            val intake = RoomChangeIntake(events, queries, changes, JdbcReservationHistory(jdbc, tx), mapper, tx, clock)
             val executor =
                 CheckExecutor(
                     JdbcCheckQueue(jdbc, mapper),
@@ -350,7 +351,7 @@ class CheckExecutorTests {
             check()
             assertEquals(1, count("change_case"))
             assertEquals(1, count("event_outbox"))
-            assertTrue(intake.preApprovalRevocations().isEmpty())
+            assertTrue(queries.preApprovalRevocations(clock.instant()).isEmpty())
             replies.remove(booking)
             check()
             assertEquals(1, count("readiness_problem WHERE closed_at IS NULL"))
@@ -368,22 +369,22 @@ class CheckExecutorTests {
             check()
             consume()
             assertEquals(3, count("change_case"))
-            assertTrue(intake.preApprovalRevocations().isEmpty())
+            assertTrue(queries.preApprovalRevocations(clock.instant()).isEmpty())
             sources()
             check()
             replies[room] = replies.getValue(room).replace("false", "true")
             check()
             assertEquals(1, count("arrival WHERE readiness='not-ready' AND priority='urgent'"))
             consume()
-            assertEquals("101", intake.preApprovalRevocations().single().room)
+            assertEquals("101", queries.preApprovalRevocations(clock.instant()).single().room)
             clock.set(start.plusSeconds(119))
-            assertEquals("101", intake.preApprovalRevocations().single().room)
+            assertEquals("101", queries.preApprovalRevocations(clock.instant()).single().room)
             clock.set(start.plusSeconds(120))
-            assertTrue(intake.preApprovalRevocations().isEmpty())
+            assertTrue(queries.preApprovalRevocations(clock.instant()).isEmpty())
             assertEquals(4, count("reservation_history WHERE kind='room-change'"))
             sources()
             check()
-            assertTrue(intake.preApprovalRevocations().isEmpty())
+            assertTrue(queries.preApprovalRevocations(clock.instant()).isEmpty())
             replies[room] = replies.getValue(room).replace("false", "true")
             check()
             assertEquals(5, count("readiness_problem"))

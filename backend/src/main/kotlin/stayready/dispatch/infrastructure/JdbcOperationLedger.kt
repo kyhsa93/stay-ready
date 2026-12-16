@@ -12,6 +12,7 @@ import stayready.dispatch.application.DispatchWork
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.OperationRecovery
 import stayready.dispatch.application.Outcome
+import stayready.dispatch.application.query.ScheduledOperations
 import stayready.dispatch.domain.OperationBasis
 import stayready.dispatch.domain.RecoveryPolicy
 import stayready.platform.application.Transactions
@@ -27,7 +28,19 @@ class JdbcOperationLedger(
     private val tx: Transactions,
     private val history: ReservationHistory? = null,
 ) : OperationLedger,
-    OperationRecovery {
+    OperationRecovery,
+    ScheduledOperations {
+    override fun lockKeys(
+        property: String,
+        reservation: String,
+    ) = jdbc
+        .queryForList(
+            "SELECT operation_key FROM operation WHERE property_id=? AND reservation_id=? AND status='scheduled' FOR UPDATE",
+            String::class.java,
+            property,
+            reservation,
+        ).requireNoNulls()
+
     private fun basis(
         property: String,
         reservation: String,

@@ -3,9 +3,9 @@ package stayready.change.infrastructure
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
-import stayready.change.application.ChangeIntakeQuery
-import stayready.change.application.ChangeRequest
-import stayready.change.application.FaultRevocation
+import stayready.change.application.query.ChangeIntakeQuery
+import stayready.change.application.query.ChangeRequest
+import stayready.change.application.query.FaultRevocation
 import java.sql.Timestamp
 import java.time.Instant
 

@@ -3,9 +3,9 @@ package stayready.readiness.infrastructure
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
-import stayready.readiness.application.AssignmentProblem
-import stayready.readiness.application.AssignmentProblemStore
-import stayready.readiness.application.CheckTicket
+import stayready.readiness.application.command.AssignmentProblem
+import stayready.readiness.application.command.AssignmentProblemStore
+import stayready.readiness.application.command.CheckTicket
 import java.sql.Timestamp
 import java.time.Instant
 

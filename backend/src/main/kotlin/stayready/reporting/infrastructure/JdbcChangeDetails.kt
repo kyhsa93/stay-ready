@@ -5,10 +5,10 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.Transactions
-import stayready.reporting.application.ChangeDetail
-import stayready.reporting.application.ChangeDetails
-import stayready.reporting.application.ChangeOperation
-import stayready.reporting.application.ChangeProposal
+import stayready.reporting.application.query.ChangeDetail
+import stayready.reporting.application.query.ChangeDetails
+import stayready.reporting.application.query.ChangeOperation
+import stayready.reporting.application.query.ChangeProposal
 
 @Repository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

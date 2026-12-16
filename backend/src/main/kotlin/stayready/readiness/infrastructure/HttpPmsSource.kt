@@ -7,9 +7,9 @@ import stayready.platform.application.fieldText
 import stayready.platform.application.rows
 import stayready.platform.application.snapshot
 import stayready.platform.application.version
-import stayready.readiness.application.Arrival
-import stayready.readiness.application.PmsSource
-import stayready.readiness.application.ReservationResult
+import stayready.readiness.application.query.Arrival
+import stayready.readiness.application.query.PmsSource
+import stayready.readiness.application.query.ReservationResult
 import stayready.readiness.domain.Observation
 import stayready.readiness.domain.Reservation
 import stayready.readiness.domain.RoomPeriod
