@@ -1,7 +1,7 @@
 package stayready.platform.infrastructure
 
 import org.springframework.jdbc.core.JdbcTemplate
-import org.springframework.jdbc.support.JdbcTransactionManager
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import stayready.platform.application.Transactions
@@ -9,7 +9,7 @@ import stayready.platform.domain.ReservationRef
 
 internal class JdbcTransactions(
     private val jdbc: JdbcTemplate,
-    manager: JdbcTransactionManager,
+    manager: PlatformTransactionManager,
 ) : Transactions {
     private val writes = TransactionTemplate(manager)
     private val reads =

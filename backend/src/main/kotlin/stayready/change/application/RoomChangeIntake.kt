@@ -2,6 +2,9 @@ package stayready.change.application
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
+import stayready.change.domain.RoomChange
+import stayready.change.domain.RoomChangeFindQuery
+import stayready.change.domain.RoomChangeRepository
 import stayready.delivery.application.EventStore
 import stayready.delivery.application.HistoryEntry
 import stayready.delivery.application.ReservationHistory
@@ -11,7 +14,6 @@ import stayready.platform.application.version
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.Instant
-import java.util.UUID
 
 data class ChangeRequest(
     val property: String,
@@ -30,10 +32,9 @@ data class FaultRevocation(
     val assignmentVersion: Long,
 )
 
-interface ChangeIntakeStore {
-    fun open(
+interface ChangeIntakeQuery {
+    fun current(
         request: ChangeRequest,
-        changeId: String,
         at: Instant,
     ): Boolean
 
@@ -44,7 +45,8 @@ interface ChangeIntakeStore {
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class RoomChangeIntake(
     private val events: EventStore,
-    private val changes: ChangeIntakeStore,
+    private val eligibility: ChangeIntakeQuery,
+    private val changes: RoomChangeRepository,
     private val history: ReservationHistory,
     private val mapper: JsonMapper,
     private val tx: Transactions,
@@ -63,14 +65,17 @@ class RoomChangeIntake(
                     data.fieldText("reasonCode"),
                 )
             tx.withArrivalLock(request.property, request.reservation) {
-                val changeId = UUID.randomUUID().toString()
                 val now = clock.instant()
-                if (changes.open(request, changeId, now)) {
-                    history
-                        .record(HistoryEntry(request.property, request.reservation, now, "room-change", "review", request.reason, changeId))
-                }
+                val query = RoomChangeFindQuery(request.property, request.reservation, request.problemId)
+                if (changes.findRoomChanges(query).isNotEmpty() || !eligibility.current(request, now)) return@withArrivalLock
+                val change = RoomChange.create(request.property, request.reservation, request.problemId, request.room, now)
+                changes.saveRoomChange(change)
+                history
+                    .record(
+                        HistoryEntry(change.property, change.reservation, now, "room-change", change.stage.code, request.reason, change.id),
+                    )
             }
         }
 
-    fun preApprovalRevocations() = changes.preApprovalRevocations(clock.instant())
+    fun preApprovalRevocations() = eligibility.preApprovalRevocations(clock.instant())
 }

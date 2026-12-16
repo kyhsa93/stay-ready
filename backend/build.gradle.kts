@@ -20,6 +20,8 @@ repositories {
 
 dependencies {
     implementation("org.springframework:spring-jdbc")
+    implementation("org.springframework:spring-orm")
+    implementation("org.hibernate.orm:hibernate-core")
     implementation("com.zaxxer:HikariCP")
     runtimeOnly("com.mysql:mysql-connector-j")
     implementation("org.springframework.boot:spring-boot-starter-actuator")

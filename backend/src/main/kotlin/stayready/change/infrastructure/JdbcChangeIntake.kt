@@ -3,7 +3,7 @@ package stayready.change.infrastructure
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
-import stayready.change.application.ChangeIntakeStore
+import stayready.change.application.ChangeIntakeQuery
 import stayready.change.application.ChangeRequest
 import stayready.change.application.FaultRevocation
 import java.sql.Timestamp
@@ -13,35 +13,31 @@ import java.time.Instant
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class JdbcChangeIntake(
     private val jdbc: JdbcTemplate,
-) : ChangeIntakeStore {
-    override fun open(
+) : ChangeIntakeQuery {
+    override fun current(
         request: ChangeRequest,
-        changeId: String,
         at: Instant,
     ): Boolean {
         val now = Timestamp.from(at)
-        return jdbc.update(
-            "INSERT INTO change_case(change_id,property_id,reservation_id,problem_id,original_room_id,stage,created_at,updated_at) " +
-                "SELECT ?,a.property_id,a.reservation_id,p.problem_id,a.room_id,'review',?,? " +
-                "FROM arrival a JOIN readiness_problem p USING(property_id,reservation_id) " +
-                "JOIN readiness_check c USING(property_id,reservation_id) JOIN condition_observation o USING(check_id) " +
-                "LEFT JOIN change_case prior ON prior.problem_id=p.problem_id " +
-                "WHERE a.property_id=? AND a.reservation_id=? AND a.reservation_version=? AND a.reservation_status='confirmed' " +
-                "AND a.room_id <=> ? AND p.problem_id=? AND p.reason_code=? AND p.closed_at IS NULL AND prior.change_id IS NULL " +
-                "AND c.generation=a.check_generation AND c.status='completed' AND o.condition_kind='assignment' " +
-                "AND o.status='unmet' AND o.reason_code=p.reason_code AND o.last_confirmed_at>? AND o.last_confirmed_at<=?",
-            changeId,
-            now,
-            now,
-            request.property,
-            request.reservation,
-            request.version,
-            request.room,
-            request.problemId,
-            request.reason,
-            Timestamp.from(at.minusSeconds(120)),
-            now,
-        ) == 1
+        return jdbc
+            .queryForList(
+                "SELECT 1 " +
+                    "FROM arrival a JOIN readiness_problem p USING(property_id,reservation_id) " +
+                    "JOIN readiness_check c USING(property_id,reservation_id) JOIN condition_observation o USING(check_id) " +
+                    "WHERE a.property_id=? AND a.reservation_id=? AND a.reservation_version=? AND a.reservation_status='confirmed' " +
+                    "AND a.room_id <=> ? AND p.problem_id=? AND p.reason_code=? AND p.closed_at IS NULL " +
+                    "AND c.generation=a.check_generation AND c.status='completed' AND o.condition_kind='assignment' " +
+                    "AND o.status='unmet' AND o.reason_code=p.reason_code AND o.last_confirmed_at>? AND o.last_confirmed_at<=? FOR UPDATE",
+                Int::class.java,
+                request.property,
+                request.reservation,
+                request.version,
+                request.room,
+                request.problemId,
+                request.reason,
+                Timestamp.from(at.minusSeconds(120)),
+                now,
+            ).isNotEmpty()
     }
 
     override fun preApprovalRevocations(at: Instant) =

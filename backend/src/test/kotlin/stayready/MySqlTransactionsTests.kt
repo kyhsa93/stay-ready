@@ -30,6 +30,10 @@ class MySqlTransactionsTests {
                 context.refresh()
                 val jdbc = context.getBean(JdbcTemplate::class.java)
                 val tx = context.getBean(Transactions::class.java)
+                assertEquals(
+                    0,
+                    jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()", Int::class.java),
+                )
                 jdbc.execute(
                     "CREATE TABLE arrival (property_id VARCHAR(10), reservation_id VARCHAR(10), " +
                         "revision INT, PRIMARY KEY(property_id, reservation_id)) ENGINE=InnoDB",
