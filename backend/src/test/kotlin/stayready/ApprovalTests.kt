@@ -24,13 +24,14 @@ import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.adapter.PmsAdapter
 import stayready.readiness.application.command.CheckTicket
 import stayready.readiness.application.command.CheckWork
+import stayready.readiness.application.command.toResponseAssessment
 import stayready.readiness.application.event.CheckCompletedEvent
 import stayready.readiness.application.event.RecoverMissingNoticeEventHandler
+import stayready.readiness.application.support.ResponsePolicy
 import stayready.readiness.domain.AccessGrant
 import stayready.readiness.domain.Observation
 import stayready.readiness.domain.ReadinessEvidence
 import stayready.readiness.domain.ReadinessPolicy
-import stayready.readiness.domain.ResponsePolicy
 import stayready.readiness.domain.RoomCondition
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
@@ -462,7 +463,14 @@ class ApprovalTests {
             )
         val assessment = ReadinessPolicy().assess(evidence, at, work.zone)
         assertEquals("notice-missing", assessment.conditions.getValue("notice").reasonCode)
-        val check = CheckCompletedEvent(work, at, evidence, assessment, ResponsePolicy.recommend(assessment, work.checkInAt, at))
+        val check =
+            CheckCompletedEvent(
+                work,
+                at,
+                evidence,
+                assessment,
+                ResponsePolicy.recommend(assessment.toResponseAssessment(), work.checkInAt, at),
+            )
         app.getBean(Transactions::class.java).withArrivalLock("p1", "A") {
             eventBusOf(
                 RecoverMissingNoticeEventHandler(

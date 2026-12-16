@@ -1,4 +1,4 @@
-package stayready.readiness.application.query
+package stayready.readiness.application.support
 
 import java.time.Instant
 

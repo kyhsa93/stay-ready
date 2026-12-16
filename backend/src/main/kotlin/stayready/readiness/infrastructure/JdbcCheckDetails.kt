@@ -6,8 +6,8 @@ import org.springframework.stereotype.Repository
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.Transactions
 import stayready.readiness.application.query.CheckReadPort
-import stayready.readiness.application.query.ConditionView
 import stayready.readiness.application.query.GetCheckResult
+import stayready.readiness.application.support.ConditionView
 
 @Repository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

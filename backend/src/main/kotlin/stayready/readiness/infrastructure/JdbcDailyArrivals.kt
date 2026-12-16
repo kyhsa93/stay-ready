@@ -5,9 +5,8 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowCallbackHandler
 import org.springframework.stereotype.Repository
 import stayready.readiness.application.query.DailyArrivalReadPort
-import stayready.readiness.application.query.DailyArrivalStatus
-import stayready.readiness.domain.CurrentAssessment
-import stayready.readiness.domain.StoredObservation
+import stayready.readiness.application.query.StoredDailyArrival
+import stayready.readiness.application.query.StoredObservation
 import java.time.Instant
 import java.time.LocalDate
 
@@ -28,22 +27,12 @@ class JdbcDailyArrivals(
         val blockedReason: String?,
     ) {
         val observations = mutableMapOf<String, StoredObservation>()
-
-        fun status(
-            id: String,
-            now: Instant,
-        ): DailyArrivalStatus {
-            if (!checked) return DailyArrivalStatus(id, checkIn, roomId, readiness, priority, emptyList())
-            val assessment = CurrentAssessment.from(observations, readiness == "ready", roomId != null, checkIn, now, blockedReason)
-            return DailyArrivalStatus(id, checkIn, roomId, assessment.readiness, assessment.priority, assessment.reasonCodes)
-        }
     }
 
-    override fun statuses(
+    override fun findAll(
         propertyId: String,
         date: LocalDate,
-        asOf: Instant,
-    ): List<DailyArrivalStatus> {
+    ): List<StoredDailyArrival> {
         val rows = mutableMapOf<String, Arrival>()
         jdbc.query(
             "SELECT a.reservation_id,a.readiness,a.priority,a.room_id,a.check_in_at,a.last_checked_at,c.check_id," +
@@ -81,6 +70,8 @@ class JdbcDailyArrivals(
             propertyId,
             date,
         )
-        return rows.map { (id, row) -> row.status(id, asOf) }
+        return rows.map { (id, row) ->
+            StoredDailyArrival(id, row.checkIn, row.roomId, row.readiness, row.priority, row.checked, row.blockedReason, row.observations)
+        }
     }
 }

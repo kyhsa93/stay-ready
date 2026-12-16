@@ -284,7 +284,7 @@ class CheckExecutorTests {
             assertEquals(0, count("operation"))
             val id = problem()
             checkRoom(-5399, false)
-            val detail = JdbcArrivalDetails(jdbc, tx, clock).find("p", "A")
+            val detail = JdbcArrivalDetails(jdbc, tx, clock).find("p", "A").result()
             assertTrue(detail.reasonCodes.containsAll(listOf("cleaning-incomplete", "assignee-missing")))
             assertEquals("정비 담당자 지정 후 완료 요청", detail.recommendedAction)
             assertEquals(0, count("operation"))

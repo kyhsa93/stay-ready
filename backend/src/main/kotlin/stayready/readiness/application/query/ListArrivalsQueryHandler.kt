@@ -26,7 +26,7 @@ class ListArrivalsQueryHandler(
             val now = clock.instant()
             val zone = arrivals.timeZone(propertyId) ?: throw ApiFailure.missing()
             val date = BusinessDay.at(now, zone).date
-            val rows = arrivals.statuses(propertyId, date, now)
+            val rows = arrivals.findAll(propertyId, date).map { it.status(now) }
             val prefix = "arrivals:$date:$priority:$readiness:${propertyId.length}:$propertyId:"
 
             fun token(row: DailyArrivalStatus): String {

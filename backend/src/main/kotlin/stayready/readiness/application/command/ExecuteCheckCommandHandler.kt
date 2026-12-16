@@ -12,10 +12,10 @@ import stayready.platform.application.bus.EventBus
 import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.adapter.PmsAdapter
 import stayready.readiness.application.event.CheckCompletedEvent
+import stayready.readiness.application.support.ResponsePolicy
 import stayready.readiness.domain.CheckFindings
 import stayready.readiness.domain.ReadinessEvidence
 import stayready.readiness.domain.ReadinessPolicy
-import stayready.readiness.domain.ResponsePolicy
 import java.time.Clock
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -131,7 +131,7 @@ class ExecuteCheckCommandHandler(
                 } ?: work.checkInAt
             val advice =
                 ResponsePolicy.recommend(
-                    assessment,
+                    assessment.toResponseAssessment(),
                     checkIn,
                     now,
                     blocked.takeUnless { expectedNotice != null && assessment.readiness == "ready" && it != "assignment-superseded" },

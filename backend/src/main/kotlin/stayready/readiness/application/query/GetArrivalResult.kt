@@ -1,5 +1,6 @@
 package stayready.readiness.application.query
 
+import stayready.readiness.application.support.ConditionView
 import java.time.Instant
 
 data class GetArrivalResult(

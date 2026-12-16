@@ -11,6 +11,6 @@ class GetArrivalQueryHandler(
 ) : QueryHandler<GetArrivalQuery, GetArrivalResult> {
     override fun execute(query: GetArrivalQuery): GetArrivalResult {
         query.scope.requireProperty(query.propertyId)
-        return port.find(query.propertyId, query.reservationId)
+        return port.find(query.propertyId, query.reservationId).result()
     }
 }
