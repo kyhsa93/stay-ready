@@ -26,7 +26,7 @@ class RoomChange private constructor(
     blockedReason: String?,
     confirmedAssignmentVersion: Long?,
     noticeId: String?,
-    val lastAppliedGeneration: Long,
+    lastAppliedGeneration: Long,
     val version: Long?,
     val createdAt: Instant,
     updatedAt: Instant,
@@ -34,6 +34,8 @@ class RoomChange private constructor(
 ) {
     private val children = proposals.toMutableList()
     val proposals: List<RoomProposal> get() = children.toList()
+    var lastAppliedGeneration = lastAppliedGeneration
+        private set
     var noticeId = noticeId
         private set
     var confirmedAssignmentVersion = confirmedAssignmentVersion
@@ -195,12 +197,54 @@ class RoomChange private constructor(
         return true
     }
 
+    private val waitingForCheck: Boolean
+        get() =
+            noticeId != null && (
+                stage == ChangeStage.RECHECKING ||
+                    (stage == ChangeStage.BLOCKED && blockedReason != "assignment-superseded")
+            )
+
+    fun applyFinalCheck(
+        assignment: Long,
+        notice: String,
+        generation: Long,
+        verdict: String,
+        reasons: List<String>,
+        at: Instant,
+    ): Boolean {
+        if (!waitingForCheck || assignment != confirmedAssignmentVersion || notice != noticeId ||
+            generation <= lastAppliedGeneration
+        ) {
+            return false
+        }
+        when (verdict) {
+            "ready" -> {
+                if (reasons.isNotEmpty()) return false
+                stage = ChangeStage.COMPLETED
+                blockedReason = null
+            }
+
+            "not-ready" -> {
+                blockedReason = reasons.firstOrNull() ?: return false
+                stage = ChangeStage.BLOCKED
+            }
+
+            else -> {
+                return false
+            }
+        }
+        lastAppliedGeneration = generation
+        updatedAt = at
+        return true
+    }
+
     fun checkAssignment(
         basis: AssignmentBasis,
         at: Instant,
     ): Boolean {
         val confirmed = confirmedAssignmentVersion ?: return false
-        if (stage !in setOf(ChangeStage.AWAITING_CONFIRMATIONS, ChangeStage.PREPARING_ACCESS, ChangeStage.DISPATCHING_NOTICE) ||
+        val active = stage in setOf(ChangeStage.AWAITING_CONFIRMATIONS, ChangeStage.PREPARING_ACCESS, ChangeStage.DISPATCHING_NOTICE)
+        if ((!active && !waitingForCheck) ||
             basis.version == null ||
             basis.version < confirmed ||
             basis.cancelled

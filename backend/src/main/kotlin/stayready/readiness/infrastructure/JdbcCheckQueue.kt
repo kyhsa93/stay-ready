@@ -27,7 +27,12 @@ class JdbcCheckQueue(
     override fun load(id: String) =
         jdbc
             .query(
-                "SELECT c.*,a.reservation_version,a.check_generation,a.check_in_at,a.reservation_status,p.time_zone " +
+                "SELECT c.*,a.reservation_version,a.check_generation,a.check_in_at,a.reservation_status,p.time_zone, " +
+                    "COALESCE(c.notice_id,(SELECT x.notice_id FROM change_case x WHERE x.property_id=c.property_id " +
+                    "AND x.reservation_id=c.reservation_id AND x.confirmed_assignment_version=c.assignment_version " +
+                    "AND x.notice_id IS NOT NULL AND x.stage IN ('rechecking','blocked') " +
+                    "AND NOT (x.blocked_reason <=> 'assignment-superseded') ORDER BY x.created_at DESC,x.change_id DESC LIMIT 1)) " +
+                    "AS expected_notice " +
                     "FROM readiness_check c JOIN arrival a USING(property_id,reservation_id) JOIN property p USING(property_id) " +
                     "WHERE c.check_id=? AND c.status='pending'",
                 { rs, _ ->
@@ -43,7 +48,7 @@ class JdbcCheckQueue(
                     CheckWork(
                         ticket,
                         rs.getString("trigger_kind"),
-                        rs.getString("notice_id"),
+                        rs.getString("expected_notice"),
                         ZoneId.of(rs.getString("time_zone")),
                         rs.getTimestamp("check_in_at").toInstant(),
                         ticket.generation == rs.getLong("check_generation") && rs.getString("reservation_status") != "cancelled",
@@ -76,6 +81,9 @@ class JdbcCheckQueue(
 
     override fun save(check: CompletedCheck) {
         val ticket = check.work.ticket
+        check.work.noticeId?.let {
+            jdbc.update("UPDATE readiness_check SET notice_id=? WHERE check_id=? AND notice_id IS NULL", it, ticket.id)
+        }
         val facts = check.evidence
         val booking = facts.reservation?.value
         val reservation = check.assessment.conditions.getValue("reservation")
