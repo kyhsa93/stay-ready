@@ -7,15 +7,11 @@ import stayready.dispatch.application.Command
 import stayready.dispatch.application.DispatchGuard
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.command.BuildGuestNoticeService
-import stayready.platform.application.GrantSource
-import stayready.platform.application.HousekeepingSource
-import stayready.platform.application.NoticeSource
-import stayready.readiness.application.adapter.GetReservationResult
-import stayready.readiness.application.adapter.PmsAdapter
 import stayready.readiness.domain.Assessment
-import stayready.readiness.domain.ReadinessEvidence
-import stayready.readiness.domain.ReadinessPolicy
-import java.time.Clock
+
+internal fun Assessment.onlyNoticeMissing() =
+    conditions.getValue("notice").reasonCode == "notice-missing" &&
+        listOf("reservation", "assignment", "housekeeping", "access").all { conditions.getValue(it).status == "met" }
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
@@ -23,19 +19,9 @@ class RecoverMissingNoticeService(
     private val operations: OperationLedger,
     private val commands: BuildGuestNoticeService,
     private val state: NoticeState,
-    private val clock: Clock,
-    private val pms: PmsAdapter,
-    private val housekeeping: HousekeepingSource,
-    private val grants: GrantSource,
-    private val notices: NoticeSource,
+    private val verifier: VerifyGuestNoticeService,
 ) : CheckEffect,
     DispatchGuard {
-    private val policy = ReadinessPolicy()
-
-    private fun Assessment.onlyNoticeMissing() =
-        conditions.getValue("notice").reasonCode == "notice-missing" &&
-            listOf("reservation", "assignment", "housekeeping", "access").all { conditions.getValue(it).status == "met" }
-
     override fun apply(check: CompletedCheck) {
         if (!check.assessment.onlyNoticeMissing()) return
         val ticket = check.work.ticket
@@ -63,28 +49,6 @@ class RecoverMissingNoticeService(
     override fun prepare(attempt: Attempt): Boolean {
         val command = attempt.command
         if (!command.standalone()) return true
-        val property = command.property
-        val reservation = command.reservation
-        val version = command.basis
-        val booking = (pms.reservation(property, reservation) as? GetReservationResult.Found)?.observation ?: return false
-        val room =
-            booking.value.assignments
-                .firstOrNull()
-                ?.roomId
-        if (booking.value.assignmentVersion != version || room != command.target) return false
-        val zone = state.currentZone(command, booking.value.reservationVersion) ?: return false
-        val evidence =
-            ReadinessEvidence(
-                booking,
-                housekeeping.condition(property, command.target)?.toObservation(),
-                grants.grants(property, reservation).toGrantObservation(),
-                notices.notices(property, reservation, version).toNoticeObservation(),
-            )
-        if (!policy.assess(evidence, clock.instant(), zone).onlyNoticeMissing()) return false
-        val entries = evidence.notices?.value ?: return false
-        if (attempt.number == 0L) return entries.isEmpty()
-        val previous = entries.singleOrNull() ?: return false
-        return previous.operationKey == attempt.key && previous.roomId == command.target && previous.assignmentVersion == version &&
-            previous.status == "failed" && previous.retryable == true
+        return verifier.ready(command, null, attempt.key, attempt.number > 0)
     }
 }
