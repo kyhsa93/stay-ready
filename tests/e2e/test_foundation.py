@@ -51,3 +51,10 @@ def test_fixture_observation_clock_matches_launcher(env):
     assert env.sql("SELECT UTC_TIMESTAMP() AS observed")[0][
         "observed"
     ] == expected.replace(tzinfo=None)
+
+
+def test_db_sql_returns_list_for_empty_and_populated_queries(env):
+    query = "SELECT property_id FROM mock_room"
+    assert env.sql(query) == []
+    env.sql("INSERT INTO mock_room VALUES ('p1','R','1203','standard')")
+    assert env.sql(query) == [{"property_id": "p1"}]
