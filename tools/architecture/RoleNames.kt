@@ -9,6 +9,7 @@ import org.jetbrains.kotlin.psi.KtClass
 import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtPsiFactory
+import org.jetbrains.kotlin.psi.KtTypeAlias
 import org.jetbrains.kotlin.psi.KtUserType
 import java.io.File
 
@@ -66,6 +67,15 @@ fun verifyApplicationSources(root: File, errors: MutableSet<String>, commands: A
             val area = file.invariantSeparatorsPath.substringAfter("/application/", "").substringBefore('/')
             val parsed = factory.createFile(file.name, file.readText())
             val source = parsed.packageFqName.asString()
+            if (source.split('.').getOrNull(2) == "domain") {
+                val types = PsiTreeUtil.findChildrenOfAnyType(parsed, KtClassOrObject::class.java, KtTypeAlias::class.java)
+                for (type in types) {
+                    val name = type.name ?: continue
+                    if (name.endsWith("Query") || "query" in source.split('.').drop(3)) {
+                        errors.add("domain-query: ${file.relativeTo(root)} $name")
+                    }
+                }
+            }
             for (directive in parsed.importDirectives) {
                 val target = directive.importedFqName?.asString() ?: continue
                 cqrsViolation(source, target)?.let {
