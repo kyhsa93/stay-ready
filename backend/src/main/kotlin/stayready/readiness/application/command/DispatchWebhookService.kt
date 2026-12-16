@@ -11,9 +11,8 @@ import stayready.platform.application.NoticeSource
 import stayready.platform.application.Snapshot
 import stayready.platform.application.fieldText
 import stayready.platform.application.version
+import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.adapter.PmsAdapter
-import stayready.readiness.application.query.GetReservationResult
-import stayready.readiness.application.query.ImpactedArrivalQuery
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.LocalDate
@@ -23,7 +22,7 @@ import java.time.LocalDate
 class DispatchWebhookService(
     private val inbox: ExternalInbox,
     private val checks: CheckStore,
-    private val arrivals: ImpactedArrivalQuery,
+    private val arrivals: ImpactedArrivalLock,
     private val clock: Clock,
     private val mapper: JsonMapper,
     private val pms: PmsAdapter,

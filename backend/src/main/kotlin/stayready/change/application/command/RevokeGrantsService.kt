@@ -2,7 +2,6 @@ package stayready.change.application.command
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import stayready.change.application.query.GetGrantReviewsService
 import stayready.change.domain.GrantReview
 import stayready.change.domain.PriorGrant
 import stayready.dispatch.application.Attempt

@@ -4,14 +4,14 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import stayready.dispatch.application.Command
-import stayready.readiness.application.query.NoticeStateQuery
+import stayready.readiness.application.command.NoticeState
 import java.time.ZoneId
 
 @Repository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class JdbcNoticeState(
     private val jdbc: JdbcTemplate,
-) : NoticeStateQuery {
+) : NoticeState {
     override fun changing(
         property: String,
         reservation: String,

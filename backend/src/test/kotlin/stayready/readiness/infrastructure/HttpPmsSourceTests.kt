@@ -9,8 +9,8 @@ import stayready.change.domain.StayRequest
 import stayready.change.infrastructure.AvailabilityAdapterImpl
 import stayready.platform.application.Snapshot
 import stayready.platform.infrastructure.HttpServiceClient
-import stayready.readiness.application.query.Arrival
-import stayready.readiness.application.query.GetReservationResult
+import stayready.readiness.application.adapter.Arrival
+import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.domain.RoomPeriod
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress

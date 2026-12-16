@@ -10,9 +10,9 @@ import org.springframework.boot.web.server.servlet.context.ServletWebServerAppli
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.mysql.MySQLContainer
+import stayready.change.application.command.AccessPreparationState
 import stayready.change.application.command.PrepareAccessService
 import stayready.change.application.command.RecommendRoomsService
-import stayready.change.application.query.AccessQuery
 import stayready.dispatch.application.command.ExecuteOperationService
 import stayready.platform.application.VirtualClock
 import tools.jackson.databind.json.JsonMapper
@@ -226,7 +226,7 @@ class ApprovalTests {
         fixture { app, jdbc, client, base ->
             assignmentSchema(jdbc)
             val grants = app.getBean(PrepareAccessService::class.java)
-            val access = app.getBean(AccessQuery::class.java)
+            val access = app.getBean(AccessPreparationState::class.java)
             val worker = app.getBean(ExecuteOperationService::class.java)
             val clock = app.getBean(VirtualClock::class.java)
             val requests = ConcurrentLinkedQueue<String>()

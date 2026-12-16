@@ -9,15 +9,15 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.testcontainers.mysql.MySQLContainer
+import stayready.change.application.command.FindCandidatesService
 import stayready.change.application.command.RecommendRoomsService
 import stayready.change.application.command.StartRoomChangeService
-import stayready.change.application.query.FindCandidatesService
 import stayready.change.domain.ChangeStage
 import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
 import stayready.change.infrastructure.AvailabilityAdapterImpl
 import stayready.change.infrastructure.JdbcChangeIntake
-import stayready.change.infrastructure.JdbcProposalQuery
+import stayready.change.infrastructure.JdbcProposalState
 import stayready.change.infrastructure.persistence.RoomChangeRepositoryImpl
 import stayready.delivery.application.Envelope
 import stayready.delivery.infrastructure.JdbcEventStore
@@ -445,7 +445,7 @@ class CheckExecutorTests {
                     source.condition(property, roomId)
                 }
             val lookup = FindCandidatesService(AvailabilityAdapterImpl(client, mapper), housekeeping, clock)
-            val proposals = RecommendRoomsService(JdbcProposalQuery(jdbc), changes, lookup, tx, JdbcReservationHistory(jdbc, tx), clock)
+            val proposals = RecommendRoomsService(JdbcProposalState(jdbc), changes, lookup, tx, JdbcReservationHistory(jdbc, tx), clock)
             val rooms = "available-rooms?grade=G&checkInDate=2026-12-16&checkOutDate=2026-12-18"
             val candidate = "rooms/105/condition"
             val meta = """{"observedAt":"$start","sourceVersion":4,"snapshotId":"s","nextCursor":null,"items":"""

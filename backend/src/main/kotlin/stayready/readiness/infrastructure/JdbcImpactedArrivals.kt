@@ -4,15 +4,15 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 import stayready.readiness.application.command.ExternalFact
+import stayready.readiness.application.command.ImpactedArrivalLock
 import stayready.readiness.application.command.RefreshSourceResult
-import stayready.readiness.application.query.ImpactedArrivalQuery
 import java.time.LocalDate
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class JdbcImpactedArrivals(
     private val jdbc: JdbcTemplate,
-) : ImpactedArrivalQuery {
+) : ImpactedArrivalLock {
     override fun lockTargets(
         fact: ExternalFact,
         day: LocalDate,

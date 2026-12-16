@@ -3,9 +3,9 @@ package stayready.change.infrastructure
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
-import stayready.change.application.query.ChangeIntakeQuery
-import stayready.change.application.query.FaultRevocation
-import stayready.change.application.query.RoomChangeBasis
+import stayready.change.application.command.ChangeIntakeState
+import stayready.change.application.command.FaultRevocation
+import stayready.change.application.command.RoomChangeBasis
 import java.sql.Timestamp
 import java.time.Instant
 
@@ -13,7 +13,7 @@ import java.time.Instant
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class JdbcChangeIntake(
     private val jdbc: JdbcTemplate,
-) : ChangeIntakeQuery {
+) : ChangeIntakeState {
     override fun current(
         request: RoomChangeBasis,
         at: Instant,

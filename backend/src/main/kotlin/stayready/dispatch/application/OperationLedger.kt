@@ -1,6 +1,6 @@
 package stayready.dispatch.application
 
-import stayready.dispatch.application.query.ActiveOperationQuery
+import stayready.dispatch.application.command.ActiveOperationLock
 import java.time.Instant
 
 data class Command(
@@ -26,7 +26,7 @@ data class Outcome(
     val reason: String? = null,
 )
 
-interface OperationLedger : ActiveOperationQuery {
+interface OperationLedger : ActiveOperationLock {
     fun schedule(
         command: Command,
         now: Instant,

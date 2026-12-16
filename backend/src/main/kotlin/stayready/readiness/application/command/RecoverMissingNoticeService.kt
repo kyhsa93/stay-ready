@@ -10,12 +10,8 @@ import stayready.dispatch.application.command.BuildGuestNoticeService
 import stayready.platform.application.GrantSource
 import stayready.platform.application.HousekeepingSource
 import stayready.platform.application.NoticeSource
+import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.adapter.PmsAdapter
-import stayready.readiness.application.query.GetReservationResult
-import stayready.readiness.application.query.NoticeStateQuery
-import stayready.readiness.application.query.toGrantObservation
-import stayready.readiness.application.query.toNoticeObservation
-import stayready.readiness.application.query.toObservation
 import stayready.readiness.domain.Assessment
 import stayready.readiness.domain.ReadinessEvidence
 import stayready.readiness.domain.ReadinessPolicy
@@ -26,7 +22,7 @@ import java.time.Clock
 class RecoverMissingNoticeService(
     private val operations: OperationLedger,
     private val commands: BuildGuestNoticeService,
-    private val state: NoticeStateQuery,
+    private val state: NoticeState,
     private val clock: Clock,
     private val pms: PmsAdapter,
     private val housekeeping: HousekeepingSource,

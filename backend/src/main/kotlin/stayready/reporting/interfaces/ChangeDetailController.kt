@@ -4,8 +4,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RestController
-import stayready.reporting.application.query.GetRoomChangeResult
-import stayready.reporting.application.query.RoomChangeQuery
+import stayready.change.application.query.GetRoomChangeResult
+import stayready.change.application.query.RoomChangeQuery
 
 @RestController
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

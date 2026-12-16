@@ -4,7 +4,7 @@ import stayready.platform.application.GrantRecord
 import stayready.platform.application.HousekeepingRecord
 import stayready.platform.application.NoticeRecord
 import stayready.platform.application.Snapshot
-import stayready.readiness.application.query.GetReservationResult
+import stayready.readiness.application.adapter.GetReservationResult
 
 sealed interface RefreshSourceResult {
     data object Versioned : RefreshSourceResult

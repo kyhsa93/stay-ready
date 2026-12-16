@@ -8,12 +8,12 @@ import org.springframework.stereotype.Component
 import stayready.delivery.application.event.PendingOperationsCancelledEvent
 import stayready.delivery.application.event.ReservationCancelledEvent
 import stayready.dispatch.application.OperationLedger
-import stayready.dispatch.application.query.ScheduledOperationQuery
+import stayready.dispatch.application.command.ScheduledOperationLock
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class CancelScheduledOperationsHandler(
-    private val scheduled: ScheduledOperationQuery,
+    private val scheduled: ScheduledOperationLock,
     private val ledger: OperationLedger,
     private val publisher: ApplicationEventPublisher,
 ) {

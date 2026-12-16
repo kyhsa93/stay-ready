@@ -5,7 +5,7 @@ import org.springframework.stereotype.Component
 import stayready.delivery.application.event.ReservationCancelledEvent
 import stayready.platform.application.Transactions
 import stayready.platform.application.version
-import stayready.readiness.application.query.GetReservationResult
+import stayready.readiness.application.adapter.GetReservationResult
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 
