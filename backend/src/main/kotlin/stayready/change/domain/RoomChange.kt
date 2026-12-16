@@ -125,12 +125,43 @@ class RoomChange private constructor(
         return true
     }
 
+    fun prepareAccess(
+        review: GrantReview,
+        at: Instant,
+    ): Boolean {
+        if (stage != ChangeStage.AWAITING_CONFIRMATIONS || review.alreadyIssued || !review.confirmed) return false
+        if (review.changeId != id || review.property != property || review.reservation != reservation) return false
+        if (confirmedAssignmentVersion != review.version ||
+            children.none { it.status == "approved" && it.room == review.room }
+        ) {
+            return false
+        }
+        stage = ChangeStage.PREPARING_ACCESS
+        updatedAt = at
+        return true
+    }
+
+    fun failAccess(
+        version: Long,
+        room: String,
+        reason: String,
+        at: Instant,
+    ): Boolean {
+        if (stage != ChangeStage.PREPARING_ACCESS || version != confirmedAssignmentVersion) return false
+        if (children.none { it.status == "approved" && it.room == room }) return false
+        stage = ChangeStage.BLOCKED
+        blockedReason = reason
+        updatedAt = at
+        return true
+    }
+
     fun checkAssignment(
         basis: AssignmentBasis,
         at: Instant,
     ): Boolean {
         val confirmed = confirmedAssignmentVersion ?: return false
-        if (stage != ChangeStage.AWAITING_CONFIRMATIONS || basis.version == null || basis.version < confirmed ||
+        if (stage !in setOf(ChangeStage.AWAITING_CONFIRMATIONS, ChangeStage.PREPARING_ACCESS) || basis.version == null ||
+            basis.version < confirmed ||
             basis.cancelled
         ) {
             return false

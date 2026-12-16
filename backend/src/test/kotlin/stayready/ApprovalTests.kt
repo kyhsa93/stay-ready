@@ -3,21 +3,28 @@ package stayready
 import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.mysql.MySQLContainer
+import stayready.change.application.command.PrepareAccessService
 import stayready.change.application.command.RecommendRoomsService
+import stayready.change.application.query.AccessQuery
 import stayready.dispatch.application.command.ExecuteOperationService
+import stayready.platform.application.VirtualClock
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -107,7 +114,7 @@ class ApprovalTests {
                 .run(
                     "--server.port=0",
                     "--E2E_CLOCK=$now",
-                    """--E2E_URLS={"pms":"$url","housekeeping":"$url"}""",
+                    """--E2E_URLS={"pms":"$url","housekeeping":"$url","access":"$url"}""",
                     """--E2E_TOKENS={"operator":"a","worker":"d"}""",
                     "--MYSQL_HOST=" + mysql.host,
                     "--MYSQL_PORT=" + mysql.firstMappedPort,
@@ -211,6 +218,112 @@ class ApprovalTests {
             val reason = jdbc.queryForObject("SELECT blocked_reason FROM change_case WHERE change_id='c2'", String::class.java)
             assertEquals("assignment-superseded", reason)
             assertEquals(2, puts.get())
+        }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pms", "revocation", "empty"])
+    fun b04Tc18Tc26Tc27(first: String) =
+        fixture { app, jdbc, client, base ->
+            assignmentSchema(jdbc)
+            val grants = app.getBean(PrepareAccessService::class.java)
+            val access = app.getBean(AccessQuery::class.java)
+            val worker = app.getBean(ExecuteOperationService::class.java)
+            val clock = app.getBean(VirtualClock::class.java)
+            val requests = ConcurrentLinkedQueue<String>()
+            val gets = AtomicInteger()
+            server.createContext("/api/v1/properties/p1/grants") { exchange ->
+                exchange.use {
+                    val bytes = """{"snapshotId":"s","sourceVersion":5,"observedAt":"$now","nextCursor":null,"items":[]}""".toByteArray()
+                    it.sendResponseHeaders(if (mode == "offline") 503 else 200, bytes.size.toLong())
+                    it.responseBody.write(bytes)
+                }
+            }
+            server.createContext("/api/v1/properties/p1/access-grants/") { exchange ->
+                exchange.use {
+                    val key = it.requestURI.path.substringAfterLast('/')
+                    if (it.requestMethod == "PUT") {
+                        requests.add(it.requestBody.readAllBytes().decodeToString())
+                        it.sendResponseHeaders(503, -1)
+                    } else {
+                        gets.incrementAndGet()
+                        val bytes =
+                            (
+                                """{"id":"$key","lastAttemptNo":0,"status":"succeeded","grantId":"fresh",""" +
+                                    """"updatedAt":"$now"}"""
+                            ).toByteArray()
+                        it.sendResponseHeaders(200, bytes.size.toLong())
+                        it.responseBody.write(bytes)
+                    }
+                }
+            }
+
+            fun count() = jdbc.queryForObject("SELECT COUNT(*) FROM operation WHERE kind='access-grant'", Int::class.java)
+
+            fun state() = jdbc.queryForObject("SELECT stage FROM change_case WHERE change_id='c1'", String::class.java)
+            mode = "assigned"
+            val request =
+                HttpRequest
+                    .newBuilder(URI.create("$base/c1/proposals/q1/approval"))
+                    .header("Authorization", "Bearer a")
+                    .header("Content-Type", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString("""{"expectedReservationVersion":12}"""))
+                    .build()
+            assertEquals(201, client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode())
+            if (first != "empty") {
+                jdbc.update(
+                    "INSERT INTO operation VALUES('r','p1','A','c1','access-revocation',7,'old','{}',?,NOW(),NOW(),NULL)",
+                    if (first == "pms") "unknown" else "succeeded",
+                )
+            }
+            assertFalse(grants.runNext())
+            assertEquals(0, count())
+            val pms = jdbc.queryForObject("SELECT operation_key FROM operation WHERE kind='assignment-change'", String::class.java)
+            assertTrue(worker.run(requireNotNull(pms)))
+            assertFalse(grants.runNext())
+            jdbc.update("UPDATE arrival SET assignment_version=8,reservation_version=13,room_id='1205'")
+            if (first == "pms") {
+                assertFalse(grants.runNext())
+                jdbc.update("UPDATE operation SET status='succeeded' WHERE operation_key='r'")
+            }
+            for (status in listOf("unknown", "permanent-failure")) {
+                jdbc.update("UPDATE operation SET status=? WHERE operation_key=?", status, pms)
+                assertFalse(grants.runNext())
+                assertEquals(0, count())
+            }
+            jdbc.update("UPDATE operation SET status='succeeded' WHERE operation_key=?", pms)
+            mode = "offline"
+            assertFalse(grants.runNext())
+            assertEquals("awaiting-confirmations", state())
+            assertEquals(0, count())
+            mode = "assigned"
+            val scans = List(2) { CompletableFuture.supplyAsync { grants.runNext() } }
+            assertEquals(1, scans.count { it.get() })
+            assertEquals("preparing-access", state())
+            assertEquals(1, count())
+            mode = "offline"
+            assertFalse(worker.runNext())
+            assertTrue(requests.isEmpty())
+            mode = "assigned"
+            jdbc.update("UPDATE arrival SET check_generation=check_generation+1")
+            assertFalse(worker.runNext())
+            assertTrue(grants.runNext())
+            assertTrue(worker.runNext())
+            assertFalse(grants.runNext())
+            assertTrue(access.prepared().isEmpty())
+            clock.advance(Duration.ofSeconds(5))
+            assertTrue(worker.runNext())
+            assertFalse(worker.runNext())
+            assertFalse(grants.runNext())
+            assertEquals(1, gets.get())
+            val expected =
+                """{"reservationId":"A","assignmentVersion":8,"roomId":"1205",""" +
+                    """"checkInDate":"2026-12-16","checkOutDate":"2026-12-18"}"""
+            assertEquals(JsonMapper().readTree(expected), JsonMapper().readTree(requests.single()))
+            assertEquals("fresh", access.prepared().single().grantId)
+            assertEquals(1, count())
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM operation WHERE kind='guest-notice'", Int::class.java))
+            jdbc.update("UPDATE arrival SET reservation_status='cancelled'")
+            assertTrue(access.prepared().isEmpty())
         }
 
     private fun assignmentSchema(jdbc: JdbcTemplate) {
