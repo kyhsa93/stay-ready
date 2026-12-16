@@ -64,6 +64,7 @@ class WebhookDispatch(
     private val housekeeping: HousekeepingSource,
     private val grants: GrantSource,
     private val notices: NoticeSource,
+    private val cancellation: ReservationCancellation? = null,
 ) {
     fun readinessNext(): Boolean =
         consume(Subscriber.READINESS) { fact, day ->
@@ -80,7 +81,11 @@ class WebhookDispatch(
     ): Boolean {
         for (event in inbox.pending(subscriber)) {
             val fact = prepare(event) ?: continue
-            if (inbox.consume(subscriber, event, clock.instant()) { day -> apply(fact, day) }) return true
+            val consumed =
+                inbox.consume(subscriber, event, clock.instant()) { day ->
+                    if (cancellation?.handle(fact) != true) apply(fact, day)
+                }
+            if (consumed) return true
         }
         return false
     }
