@@ -39,6 +39,35 @@ StayReady에 맞춰 아래 항목을 조정했다.
 
 Kotlin 구문 트리에서 domain의 private 주 생성자 클래스와 그 companion의 공개 함수를 찾는다. 읽기 전용 값은 프로퍼티로 표현하고 저장소 복원은 internal로 제한한다. ArchUnit은 실제 호출 클래스와 공개 execute의 인자 타입을 검사한다. 동작 누락, 명령 공유, 공개 메서드의 직접 우회 호출, 이름이 같은 동작의 오버로드는 실패한다. 명령의 내용이 의도에 맞는지, 비공개 보조 메서드의 실행 경로와 트랜잭션이 적절한지는 리뷰한다.
 
+## 명령 처리와 저장 경로
+
+기존 객체를 변경하는 명령 처리기는 같은 컨텍스트의 도메인 Repository로 객체를 불러오고, 객체의 동작을 실행한 뒤, 변경된 객체를 같은 Repository의 `save<Noun>`에 전달한다. 새 객체는 도메인 팩토리로 생성해 저장한다. 이미 처리한 요청이나 상태가 바뀌지 않은 경우에는 저장을 생략할 수 있다.
+
+| 컨텍스트 | Aggregate | 책임 |
+|---|---|---|
+| change | RoomChange | 제안, 승인, 변경 단계와 이력 발생 |
+| dispatch | Operation | 예약, 인계, 결과, 재시도, 취소 |
+| readiness | ReadinessCase | 검사 세대, 판정, 관측, 취소와 문제의 개설·해소 |
+| readiness | Batch, BatchArrival | 일괄 검사와 대상 예약 등록 |
+| delivery | WebhookReceipt | 최초 접수와 재전송·충돌 판단 |
+| reporting | EvaluationRun | 평가 입력과 실행 결과 |
+
+권한 회수 대상 조율, 외부 명령 실행과 결과 전달, 원본 조회가 필요한 준비 검사처럼 다른 명령을 호출하는 처리기는 실제 쓰기를 전용 명령 처리기에 위임한다. 예를 들어 `ExecuteCheckCommandHandler`는 원본 근거를 수집하고 `FinishCheckCommandHandler`가 잠금 조회, `ReadinessCase.finish`, 저장을 담당한다.
+
+예약 이력은 여러 컨텍스트의 사실을 모은 조회 모델이다. `RoomChange`가 보유한 변경 사실은 저장 시 `RoomChangeSavedEvent`로 발행한다. reporting의 이벤트 처리기는 작업 전이와 검사 결론을 포함해 같은 트랜잭션에서 조회 모델에 반영한다. 조회 모델 기록이 실패하면 업무 변경도 롤백한다.
+
+### CI가 검사하는 범위
+
+`RepositoryFlow.kt`는 컴파일된 `execute`에서 같은 클래스의 보조 메서드와 JVM 람다 호출을 따라간다. 다음 위반을 발견하면 `bash tools/architecture/check.sh`가 실패한다.
+
+- `command-domain`은 도메인 동작을 호출하지 않고 해당 동작에 도달하는 다른 명령에도 위임하지 않는 경우다. 위임끼리의 순환만으로는 통과할 수 없다.
+- `command-load`는 기존 객체의 동작에 앞서 해당 타입 또는 그 컬렉션을 반환하는 저장소 호출이 없는 경우다. 생성 팩토리는 사전 조회가 필수가 아니다.
+- `command-save`와 `command-write-order`는 동작 뒤에 해당 타입을 인자로 받는 저장 호출이 없거나 동작보다 먼저 저장하는 경우다.
+- `repository-write`는 같은 컨텍스트의 명령 처리기 밖에서 저장소의 save 메서드를 호출하는 경우다.
+- `direct-write`와 `direct-sql`은 도메인 저장소 구현체 밖의 JDBC·JPA 쓰기 호출과 인프라의 변경 SQL 상수를 검사한다. 기술적 전달 기록은 JdbcEventStore의 event_outbox·subscriber_receipt, 조회 모델은 JdbcReservationHistory의 reservation_history로 한정한다.
+
+정적 검사는 바이트코드에 나타난 타입과 호출 순서를 비교한다. 모든 조건 분기에서 조회한 인스턴스가 그대로 저장되는지, 동적 SQL과 리플렉션이 규칙을 지키는지, 업무 판단이 도메인에 있는지는 리뷰로 확인한다. 잠금, 중복 처리, 롤백은 MySQL 회귀 검사와 HTTP 인수 테스트로 검증한다.
+
 ## CQRS 참조 방향
 
 `application/command`와 `application/query`는 서로의 서비스, 포트, 값 타입, 확장 함수를 직접 참조할 수 없다. `domain`과 `application/query` 사이의 직접 참조도 양방향으로 금지한다. 같은 컨텍스트와 다른 컨텍스트 및 각각의 하위 패키지에 적용한다.

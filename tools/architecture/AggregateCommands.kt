@@ -40,6 +40,7 @@ class AggregateCommands {
                 errors.add("aggregate-missing: $aggregate")
             }
         }
+        verifyRepositoryFlow(classes, actions, errors)
         val owners = mutableMapOf<String, MutableSet<JavaClass>>()
         for (caller in classes) {
             for (call in caller.methodCallsFromSelf) {
