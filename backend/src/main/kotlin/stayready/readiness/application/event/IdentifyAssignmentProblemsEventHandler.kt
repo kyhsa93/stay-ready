@@ -4,9 +4,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.delivery.application.Envelope
 import stayready.delivery.application.EventStore
-import stayready.readiness.application.command.AssignmentProblem
 import stayready.readiness.application.command.AssignmentProblemStore
 import stayready.readiness.application.command.CheckEffect
+import stayready.readiness.application.command.ReviseAssignmentProblemsCommand
+import stayready.readiness.application.command.ReviseAssignmentProblemsCommandHandler
 import tools.jackson.databind.json.JsonMapper
 import java.util.UUID
 
@@ -16,22 +17,17 @@ class IdentifyAssignmentProblemsEventHandler(
     private val problems: AssignmentProblemStore,
     private val events: EventStore,
     private val mapper: JsonMapper,
+    private val revise: ReviseAssignmentProblemsCommandHandler,
 ) : CheckEffect {
     override fun handle(event: CheckCompletedEvent) {
+        val problem = revise.execute(ReviseAssignmentProblemsCommand(event)) ?: return
         val ticket = event.work.ticket
+        val booking = requireNotNull(event.evidence.reservation).value
+        val id = problem.id
+        if (!problems.needsDelivery(id, booking.reservationVersion)) return
         val assignment = event.assessment.conditions.getValue("assignment")
-        if (assignment.status == "met") {
-            problems.resolve(ticket, event.at)
-            return
-        }
-        if (assignment.status != "unmet") return
-        val reason = assignment.reasonCode ?: return
-        val booking = event.evidence.reservation?.value ?: return
         val room = booking.assignments.firstOrNull()?.roomId
-        val problem = AssignmentProblem(ticket.property, ticket.reservation, room, reason)
-        val previous = problems.existing(problem)
-        if (previous != null && !problems.needsDelivery(previous, booking.reservationVersion)) return
-        val id = previous ?: UUID.randomUUID().toString()
+        val reason = problem.reason
         val eventId = UUID.randomUUID().toString()
         val type = "AssignmentProblemIdentified"
         val payload =
@@ -64,8 +60,6 @@ class IdentifyAssignmentProblemsEventHandler(
                     "causationId" to ticket.id,
                 ),
             )
-        events.publish(Envelope("readiness", eventId, ticket.property, type, json), event.at) {
-            if (previous == null) problems.open(problem, id, event.at)
-        }
+        events.publish(Envelope("readiness", eventId, ticket.property, type, json), event.at) {}
     }
 }

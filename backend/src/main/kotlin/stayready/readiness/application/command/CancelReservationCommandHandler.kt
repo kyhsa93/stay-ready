@@ -4,12 +4,14 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.delivery.application.event.ReservationCancelledEvent
 import stayready.platform.application.Transactions
+import stayready.readiness.domain.ReadinessCaseRepository
 import java.time.Clock
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class CancelReservationCommandHandler(
-    private val store: CancellationStore,
+    private val cases: ReadinessCaseRepository,
+    private val close: CloseProblemsCommandHandler,
     private val tx: Transactions,
     private val clock: Clock,
     private val publisher: CancellationEvents,
@@ -18,8 +20,10 @@ class CancelReservationCommandHandler(
         val (property, reservation, version) = command
         return tx.withArrivalLock(property, reservation) {
             val event = ReservationCancelledEvent(property, reservation, version, clock.instant())
-            if (!store.exclude(event)) return@withArrivalLock false
-            store.closeProblems(event)
+            val case = cases.lockCase(property, reservation) ?: return@withArrivalLock false
+            if (!case.cancel(version)) return@withArrivalLock false
+            cases.saveReadinessCase(case)
+            close.execute(CloseProblemsCommand(property, reservation, event.occurredAt))
             publisher.cancelled(event)
             true
         } ?: false

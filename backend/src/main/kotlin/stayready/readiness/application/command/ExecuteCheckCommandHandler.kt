@@ -9,6 +9,7 @@ import stayready.platform.application.Transactions
 import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.adapter.PmsAdapter
 import stayready.readiness.application.event.CheckCompletedEvent
+import stayready.readiness.domain.CheckFindings
 import stayready.readiness.domain.ReadinessEvidence
 import stayready.readiness.domain.ReadinessPolicy
 import stayready.readiness.domain.ResponsePolicy
@@ -21,7 +22,7 @@ import java.util.concurrent.TimeUnit
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ExecuteCheckCommandHandler(
     private val queue: CheckQueue,
-    private val store: CheckStore,
+    private val finish: FinishCheckCommandHandler,
     private val tx: Transactions,
     private val clock: Clock,
     private val pms: PmsAdapter,
@@ -73,7 +74,7 @@ class ExecuteCheckCommandHandler(
         work: CheckWork,
         reason: String,
     ) {
-        store.finish(work.ticket, clock.instant(), ExecuteCheckResult.Failed(reason)) {}
+        finish.execute(FinishCheckCommand(work.ticket, clock.instant(), ExecuteCheckResult.Failed(reason)))
     }
 
     private fun collect(work: CheckWork): ReadinessEvidence {
@@ -140,8 +141,9 @@ class ExecuteCheckCommandHandler(
                 )
             val completed = CheckCompletedEvent(work, now, evidence, assessment, advice)
             val reason = advice.reasonCodes.joinToString(",").ifBlank { assessment.conditions.getValue("reservation").reasonCode }
-            store.finish(ticket, now, ExecuteCheckResult.Verdict(assessment.readiness, advice.priority, reason)) {
-                queue.save(completed)
+            val findings = CheckFindings(work.noticeId, work.zone, evidence, assessment)
+            val result = ExecuteCheckResult.Verdict(assessment.readiness, advice.priority, reason)
+            if (finish.execute(FinishCheckCommand(ticket, now, result, findings))) {
                 when {
                     assessment.conditions.getValue("reservation").reasonCode == "cancelled" -> {
                         cancellations.forEach {

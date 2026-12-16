@@ -2,18 +2,31 @@ package stayready.readiness.application.command
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
+import stayready.platform.application.Transactions
+import stayready.readiness.domain.CheckRequest
+import stayready.readiness.domain.ReadinessCaseRepository
 import java.time.Clock
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class StartCheckCommandHandler(
-    private val store: CheckStore,
+    private val cases: ReadinessCaseRepository,
+    private val tx: Transactions,
     private val clock: Clock,
 ) {
-    fun execute(command: StartCheckCommand): StartCheckResult {
-        require(command.trigger in setOf("manual", "scheduled", "event", "final"))
-        require((command.trigger == "manual") == (command.key != null))
-        require(command.batchId == null || command.trigger == "scheduled")
-        return store.start(command, command.requestedAt ?: clock.instant())
-    }
+    fun execute(command: StartCheckCommand): StartCheckResult =
+        tx.write {
+            val (property, reservation, trigger, key) = command
+            val request = CheckRequest(trigger, key, command.noticeId, command.assignmentVersion, command.batchId)
+            val case = cases.lockCase(property, reservation) ?: return@write StartCheckResult.Ineligible
+            val previous =
+                key?.let { cases.findManualCheck(property, reservation, it) }
+                    ?: request.scheduledId(property, reservation)?.let { cases.findScheduledCheck(property, reservation, it) }
+            val window = if (key != null && previous == null) cases.findWindow(property, reservation) else null
+            val id =
+                case.start(request, command.requestedAt ?: clock.instant(), previous, window) ?: return@write StartCheckResult.Ineligible
+            val ticket = case.pending?.identity ?: return@write StartCheckResult.Replay(id)
+            cases.saveReadinessCase(case)
+            StartCheckResult.Started(CheckTicket(id, property, reservation, ticket.generation, ticket.version, ticket.assignment))
+        }
 }

@@ -6,16 +6,12 @@ import org.springframework.stereotype.Repository
 import stayready.readiness.application.command.CheckQueue
 import stayready.readiness.application.command.CheckTicket
 import stayready.readiness.application.command.CheckWork
-import stayready.readiness.application.event.CheckCompletedEvent
-import tools.jackson.databind.json.JsonMapper
-import java.sql.Timestamp
 import java.time.ZoneId
 
 @Repository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class JdbcCheckQueue(
     private val jdbc: JdbcTemplate,
-    private val mapper: JsonMapper,
 ) : CheckQueue {
     override fun lockPropertyZone(property: String): ZoneId =
         ZoneId.of(jdbc.queryForObject("SELECT time_zone FROM property WHERE property_id=? FOR SHARE", String::class.java, property))
@@ -82,63 +78,4 @@ class JdbcCheckQueue(
                 ticket.property,
                 ticket.reservation,
             ).singleOrNull()
-
-    override fun save(check: CheckCompletedEvent) {
-        val ticket = check.work.ticket
-        check.work.noticeId?.let {
-            jdbc.update("UPDATE readiness_check SET notice_id=? WHERE check_id=? AND notice_id IS NULL", it, ticket.id)
-        }
-        val facts = check.evidence
-        val booking = facts.reservation?.value
-        val reservation = check.assessment.conditions.getValue("reservation")
-        if (booking != null && reservation.status != "unknown" && reservation.reasonCode != "invalid-period") {
-            val day = booking.checkInAt.atZone(check.work.zone).toLocalDate()
-            jdbc.update(
-                "UPDATE arrival SET reservation_version=?,assignment_version=?,room_id=?,required_room_grade=?,check_in_at=?," +
-                    "check_in_date=?,check_out_date=?,reservation_status=? WHERE property_id=? AND reservation_id=?",
-                booking.reservationVersion,
-                booking.assignmentVersion,
-                booking.assignments.firstOrNull()?.roomId,
-                booking.requiredRoomGrade,
-                Timestamp.from(booking.checkInAt),
-                day,
-                booking.checkOutDate,
-                booking.status,
-                ticket.property,
-                ticket.reservation,
-            )
-        }
-        for ((kind, condition) in check.assessment.conditions) {
-            val source =
-                when (kind) {
-                    "reservation", "assignment" -> facts.reservation
-                    "housekeeping" -> facts.housekeeping
-                    "access" -> facts.grants
-                    "notice" -> facts.notices
-                    else -> error(kind)
-                }
-            val sourceId = if (kind == "housekeeping") booking?.assignments?.firstOrNull()?.roomId else ticket.reservation
-            val observedAt =
-                if (condition.status == "unknown") {
-                    source?.observedAt ?: check.at
-                } else {
-                    requireNotNull(
-                        condition.lastConfirmedAt,
-                    )
-                }
-            jdbc.update(
-                "INSERT INTO condition_observation(check_id,condition_kind,status,reason_code,source_id,source_version," +
-                    "observed_at,last_confirmed_at,evidence_json) VALUES (?,?,?,?,?,?,?,?,?)",
-                ticket.id,
-                kind,
-                condition.status,
-                condition.reasonCode,
-                sourceId,
-                source?.sourceVersion,
-                Timestamp.from(observedAt),
-                condition.lastConfirmedAt?.let(Timestamp::from),
-                source?.value?.let(mapper::writeValueAsString),
-            )
-        }
-    }
 }

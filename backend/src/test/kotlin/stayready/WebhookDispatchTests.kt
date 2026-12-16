@@ -20,10 +20,8 @@ import stayready.platform.infrastructure.HttpNoticeSource
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.platform.infrastructure.MySqlConfiguration
 import stayready.readiness.application.command.RefreshSourceResult
-import stayready.readiness.application.command.StartCheckCommandHandler
 import stayready.readiness.application.event.ArrivalSourceEventHandler
 import stayready.readiness.application.worker.WebhookDeliveryWorker
-import stayready.readiness.infrastructure.JdbcCheckStore
 import stayready.readiness.infrastructure.JdbcImpactedArrivals
 import stayready.readiness.infrastructure.PmsAdapterImpl
 import tools.jackson.databind.json.JsonMapper
@@ -139,7 +137,7 @@ class WebhookDispatchTests {
                 JdbcEventStore(jdbc, tx, receiver(jdbc, tx)),
                 ListPendingWebhooksQueryHandler(inbox),
                 ArrivalSourceEventHandler(
-                    StartCheckCommandHandler(JdbcCheckStore(jdbc, tx) {}, Clock.fixed(now, ZoneOffset.UTC)),
+                    ReadinessFixture(jdbc, tx) {}.starter(Clock.fixed(now, ZoneOffset.UTC)),
                     JdbcImpactedArrivals(jdbc),
                 ),
                 Clock.fixed(now, ZoneOffset.UTC),

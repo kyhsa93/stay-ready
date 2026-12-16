@@ -54,7 +54,6 @@ import stayready.readiness.application.command.ExecuteCheckCommandHandler
 import stayready.readiness.application.command.RegisterBatchArrivalCommandHandler
 import stayready.readiness.application.command.ScheduleBatchCommandHandler
 import stayready.readiness.application.command.StartCheckCommand
-import stayready.readiness.application.command.StartCheckCommandHandler
 import stayready.readiness.application.command.StartCheckResult
 import stayready.readiness.application.event.CheckConcludedEvent
 import stayready.readiness.application.event.IdentifyAssignmentProblemsEventHandler
@@ -70,7 +69,6 @@ import stayready.readiness.infrastructure.JdbcArrivalDetails
 import stayready.readiness.infrastructure.JdbcAssignmentProblems
 import stayready.readiness.infrastructure.JdbcBatchQueue
 import stayready.readiness.infrastructure.JdbcCheckQueue
-import stayready.readiness.infrastructure.JdbcCheckStore
 import stayready.readiness.infrastructure.JdbcHousekeepingDelays
 import stayready.readiness.infrastructure.JdbcNoticeState
 import stayready.readiness.infrastructure.PmsAdapterImpl
@@ -209,20 +207,28 @@ class CheckExecutorTests {
             val mapper = JsonMapper()
             val ledger = operationLedger(jdbc, tx) {}
             val delays = JdbcHousekeepingDelays(jdbc)
-            val store = JdbcCheckStore(jdbc, tx) {}
+            val store = ReadinessFixture(jdbc, tx) {}
             val housekeeping = HttpHousekeepingSource(client, mapper)
             val messages = HttpNoticeSource(client, mapper)
             val checks =
                 ExecuteCheckCommandHandler(
-                    JdbcCheckQueue(jdbc, mapper),
-                    store,
+                    JdbcCheckQueue(jdbc),
+                    store.finishHandler,
                     tx,
                     clock,
                     PmsAdapterImpl(client, mapper),
                     housekeeping,
                     HttpGrantSource(client, mapper, GrantPageSize()),
                     messages,
-                    listOf(ScheduleHousekeepingAlertEventHandler(delays, ledger, JdbcEventStore(jdbc, tx, receiver(jdbc, tx)), mapper)),
+                    listOf(
+                        ScheduleHousekeepingAlertEventHandler(
+                            delays,
+                            ledger,
+                            JdbcEventStore(jdbc, tx, receiver(jdbc, tx)),
+                            mapper,
+                            store.housekeeping,
+                        ),
+                    ),
                 )
             val dispatch =
                 ExecuteOperationCommandHandler(
@@ -310,7 +316,7 @@ class CheckExecutorTests {
             val history = JdbcReservationHistory(jdbc, tx)
             val ledger =
                 operationLedger(jdbc, tx) { OperationTransitionedEventHandler(history).handle(it as OperationTransitionedEvent) }
-            val store = JdbcCheckStore(jdbc, tx) { CheckConcludedEventHandler(history).handle(it as CheckConcludedEvent) }
+            val store = ReadinessFixture(jdbc, tx) { CheckConcludedEventHandler(history).handle(it as CheckConcludedEvent) }
             val pms = PmsAdapterImpl(client, mapper)
             val housekeeping = HttpHousekeepingSource(client, mapper)
             val grantsSource = HttpGrantSource(client, mapper, GrantPageSize())
@@ -321,8 +327,8 @@ class CheckExecutorTests {
             val recovery = RecoverMissingNoticeEventHandler(ledger, commands, state)
             val executor =
                 ExecuteCheckCommandHandler(
-                    JdbcCheckQueue(jdbc, mapper),
-                    store,
+                    JdbcCheckQueue(jdbc),
+                    store.finishHandler,
                     tx,
                     clock,
                     pms,
@@ -339,7 +345,7 @@ class CheckExecutorTests {
                     ledger.completeHandler,
                     tx,
                     clock,
-                    listOf(ScheduleRecheckEventHandler(StartCheckCommandHandler(store, clock), mapper)),
+                    listOf(ScheduleRecheckEventHandler(store.starter(clock), mapper)),
                 )
             val dispatch =
                 ExecuteOperationCommandHandler(
@@ -429,21 +435,21 @@ class CheckExecutorTests {
             changeTables(jdbc)
             val mapper = JsonMapper()
             val events = JdbcEventStore(jdbc, tx, receiver(jdbc, tx))
-            val store = JdbcCheckStore(jdbc, tx) {}
+            val store = ReadinessFixture(jdbc, tx) {}
             val queries = JdbcChangeIntake(jdbc)
             val create = CreateRoomChangeCommandHandler(queries, changes, tx, clock)
             val intake = AssignmentProblemWorker(events, mapper, AssignmentProblemEventHandler(create), clock)
             val executor =
                 ExecuteCheckCommandHandler(
-                    JdbcCheckQueue(jdbc, mapper),
-                    store,
+                    JdbcCheckQueue(jdbc),
+                    store.finishHandler,
                     tx,
                     clock,
                     PmsAdapterImpl(client, mapper),
                     HttpHousekeepingSource(client, mapper),
                     HttpGrantSource(client, mapper, GrantPageSize()),
                     HttpNoticeSource(client, mapper),
-                    listOf(IdentifyAssignmentProblemsEventHandler(JdbcAssignmentProblems(jdbc), events, mapper)),
+                    listOf(IdentifyAssignmentProblemsEventHandler(JdbcAssignmentProblems(jdbc), events, mapper, store.assignment)),
                 )
 
             fun check() {
@@ -581,21 +587,21 @@ class CheckExecutorTests {
             changeTables(jdbc)
             val mapper = JsonMapper()
             val events = JdbcEventStore(jdbc, tx, receiver(jdbc, tx))
-            val store = JdbcCheckStore(jdbc, tx) {}
+            val store = ReadinessFixture(jdbc, tx) {}
             val queries = JdbcChangeIntake(jdbc)
             val create = CreateRoomChangeCommandHandler(queries, changes, tx, clock)
             val intake = AssignmentProblemWorker(events, mapper, AssignmentProblemEventHandler(create), clock)
             val executor =
                 ExecuteCheckCommandHandler(
-                    JdbcCheckQueue(jdbc, mapper),
-                    store,
+                    JdbcCheckQueue(jdbc),
+                    store.finishHandler,
                     tx,
                     clock,
                     PmsAdapterImpl(client, mapper),
                     HttpHousekeepingSource(client, mapper),
                     HttpGrantSource(client, mapper, GrantPageSize()),
                     HttpNoticeSource(client, mapper),
-                    listOf(IdentifyAssignmentProblemsEventHandler(JdbcAssignmentProblems(jdbc), events, mapper)),
+                    listOf(IdentifyAssignmentProblemsEventHandler(JdbcAssignmentProblems(jdbc), events, mapper, store.assignment)),
                 )
 
             sources()
@@ -695,15 +701,15 @@ class CheckExecutorTests {
             val mapper = JsonMapper()
             val events = JdbcEventStore(jdbc, tx, receiver(jdbc, tx))
             val history = JdbcReservationHistory(jdbc, tx)
-            val store = JdbcCheckStore(jdbc, tx) { CheckConcludedEventHandler(history).handle(it as CheckConcludedEvent) }
+            val store = ReadinessFixture(jdbc, tx) { CheckConcludedEventHandler(history).handle(it as CheckConcludedEvent) }
             val apply = ApplyFinalCheckCommandHandler(JdbcFinalCheckState(jdbc), changes, tx)
             val consumer = FinalCheckWorker(events, mapper, ReadinessCheckCompletedEventHandler(apply), clock)
             val publisher = PublishFinalCheckEventHandler(events, mapper)
             var before: (String) -> String? = { null }
             val executor =
                 ExecuteCheckCommandHandler(
-                    JdbcCheckQueue(jdbc, mapper),
-                    store,
+                    JdbcCheckQueue(jdbc),
+                    store.finishHandler,
                     tx,
                     clock,
                     PmsAdapterImpl(client, mapper),
@@ -806,12 +812,12 @@ class CheckExecutorTests {
                     "updated_at DATETIME(6),PRIMARY KEY(property_id,check_id))",
             )
             val mapper = JsonMapper()
-            val store = JdbcCheckStore(jdbc, tx) {}
+            val store = ReadinessFixture(jdbc, tx) {}
             val pms = PmsAdapterImpl(client, mapper)
             val checks =
                 ExecuteCheckCommandHandler(
-                    JdbcCheckQueue(jdbc, mapper),
-                    store,
+                    JdbcCheckQueue(jdbc),
+                    store.finishHandler,
                     tx,
                     clock,
                     pms,
@@ -825,7 +831,7 @@ class CheckExecutorTests {
                 RegisterBatchArrivalCommandHandler(
                     repository,
                     BatchArrivalRepositoryImpl(jdbc),
-                    StartCheckCommandHandler(store, clock),
+                    store.starter(clock),
                     tx,
                     clock,
                 )
@@ -884,15 +890,15 @@ class CheckExecutorTests {
         client: HttpServiceClient,
     ) {
         val mapper = JsonMapper()
-        val store = JdbcCheckStore(jdbc, tx) {}
-        val queue = JdbcCheckQueue(jdbc, mapper)
+        val store = ReadinessFixture(jdbc, tx) {}
+        val queue = JdbcCheckQueue(jdbc)
         val changes = mutableListOf<String>()
         val cancelled = mutableListOf<String>()
         var before: (String) -> Unit = {}
         val executor =
             ExecuteCheckCommandHandler(
                 queue,
-                store,
+                store.finishHandler,
                 tx,
                 clock,
                 PmsAdapterImpl(client, mapper),
