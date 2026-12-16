@@ -1,0 +1,569 @@
+openapi: 3.1.0
+info:
+  contact:
+    name: StayReady
+    url: https://github.com/kyhsa93/stay-ready/issues
+  title: StayReady 로컬 통합 테스트 제어 API
+  version: 1.0.0
+  description: E2E_CONTROL_ENABLED가 1일 때만 등록한다. 가상 데이터와 모의 서비스에만 사용하며 제품 클라이언트 생성 대상에서 제외한다.
+servers:
+  - url: http://127.0.0.1:{port}
+    variables:
+      port:
+        default: "8080"
+        description: 실행기가 지정한 앱 포트
+tags:
+  - name: 제어
+security:
+  - worker: []
+paths:
+  /__control:
+    post:
+      operationId: controlApp
+      summary: 로컬 서버의 테스트 실행 제어
+      description: E2E_CONTROL_COMMAND가 앱용 입력을 그대로 전달한다. 루프백에서 E2E_TOKENS의 worker 값으로 인증한다. 명령에 따라 가상 시각, 작업 실행, 장애 주입 또는 실험 집계를 제어한다.
+      tags:
+        - 제어
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Command"
+            example:
+              service: app
+              action: set-clock
+              details:
+                at: 2026-12-16T15:30:00+09:00
+      responses:
+        "200":
+          description: 명령이 처리되었다. 주입한 장애는 이후 대상 요청에 적용된다.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Success"
+              example:
+                ok: true
+        "400":
+          description: 서비스, 명령 또는 인자가 잘못되었다.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: invalid-parameter
+                message: 제어 명령을 확인하세요.
+        "401":
+          description: 인증 헤더가 없거나 여러 개다.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: authentication-required
+                message: 인증이 필요합니다.
+        "403":
+          description: 루프백 연결이 아니거나 작업자 토큰이 설정되지 않았거나 일치하지 않는다.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: access-denied
+                message: 접근 권한이 없습니다.
+        "404":
+          description: 제어 기능을 활성화하지 않아 경로가 등록되지 않았다.
+        "415":
+          description: JSON 이외의 요청 형식이다.
+        "500":
+          description: 작업 대기 시간 초과 등으로 제어를 완료하지 못했다.
+components:
+  securitySchemes:
+    worker:
+      type: http
+      scheme: bearer
+      description: Authorization 헤더 하나에 Bearer 접두어와 작업자 토큰을 전달한다.
+  schemas:
+    Command:
+      type: object
+      required:
+        - service
+        - action
+        - details
+      properties:
+        service:
+          type: string
+          const: app
+        action:
+          type: string
+          enum:
+            - run-evaluation
+            - set-clock
+            - pause-dispatch
+            - resume-dispatch
+            - pause-subscriber
+            - resume-subscriber
+            - hold-operation
+            - await-operation-hold
+            - release-operation
+            - hold-next-check
+            - await-check-hold
+            - release-check
+            - hold-check-before-commit
+            - release-check-before-commit
+            - fail-next-check
+            - fail-batch-execution
+            - set-grant-page-size
+            - run-recovery-once
+            - drain-work
+            - drain-runnable-work
+            - drop-response-after-commit
+            - fail-next-webhook
+          description: 수행할 제어 명령이다. 각 명령의 입력은 해당 분기에 정의한다.
+        details:
+          type: object
+          description: 인자가 없는 명령도 빈 객체를 전송한다.
+      oneOf:
+        - description: 가상 예약과 관측 기록으로 평가를 실행하고 결과를 저장한다.
+          properties:
+            action:
+              const: run-evaluation
+            details:
+              type: object
+              required:
+                - runId
+                - propertyId
+                - comparisonId
+                - samples
+                - problems
+                - observations
+              properties:
+                runId:
+                  type: string
+                  minLength: 1
+                propertyId:
+                  type: string
+                  minLength: 1
+                comparisonId:
+                  type: string
+                  minLength: 1
+                samples:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/Sample"
+                problems:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/Problem"
+                observations:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/Observation"
+                method:
+                  type: string
+                  enum:
+                    - full-review
+                    - exception-review
+                  default: exception-review
+        - description: 가상 시계를 지정 시각으로 설정한다.
+          properties:
+            action:
+              const: set-clock
+            details:
+              type: object
+              required:
+                - at
+              properties:
+                at:
+                  type: string
+                  format: date-time
+        - description: 지정 종류의 인계를 멈춘다. 종류를 생략하면 전체에 적용한다.
+          properties:
+            action:
+              const: pause-dispatch
+            details:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  minLength: 1
+        - description: 지정 종류의 인계를 재개한다. 전체 중단을 해제하려면 종류를 생략한다.
+          properties:
+            action:
+              const: resume-dispatch
+            details:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  minLength: 1
+        - description: 지정 구독자의 이벤트 처리를 멈춘다.
+          properties:
+            action:
+              const: pause-subscriber
+            details:
+              type: object
+              required:
+                - subscriber
+              properties:
+                subscriber:
+                  type: string
+                  enum:
+                    - readiness
+                    - room-change
+        - description: 지정 구독자의 이벤트 처리를 재개한다.
+          properties:
+            action:
+              const: resume-subscriber
+            details:
+              type: object
+              required:
+                - subscriber
+              properties:
+                subscriber:
+                  type: string
+                  enum:
+                    - readiness
+                    - room-change
+        - description: 지정 종류의 다음 작업을 인계 지점에서 멈추도록 예약한다.
+          properties:
+            action:
+              const: hold-operation
+            details:
+              type: object
+              required:
+                - point
+                - kind
+              properties:
+                point:
+                  type: string
+                  minLength: 1
+                kind:
+                  type: string
+                  minLength: 1
+        - description: 해당 작업이 지정 지점에 도달할 때까지 기다린다.
+          properties:
+            action:
+              const: await-operation-hold
+            details:
+              type: object
+              required:
+                - point
+                - operationKey
+              properties:
+                point:
+                  type: string
+                  minLength: 1
+                operationKey:
+                  type: string
+                  minLength: 1
+        - description: 지정 지점에서 멈춘 작업을 재개한다.
+          properties:
+            action:
+              const: release-operation
+            details:
+              type: object
+              required:
+                - point
+                - operationKey
+              properties:
+                point:
+                  type: string
+                  minLength: 1
+                operationKey:
+                  type: string
+                  minLength: 1
+        - description: 해당 예약의 다음 검사를 지정 지점에서 멈추도록 예약한다.
+          properties:
+            action:
+              const: hold-next-check
+            details:
+              type: object
+              required:
+                - point
+                - reservationId
+              properties:
+                point:
+                  type: string
+                  minLength: 1
+                reservationId:
+                  type: string
+                  minLength: 1
+        - description: 해당 검사가 지정 지점에 도달할 때까지 기다린다.
+          properties:
+            action:
+              const: await-check-hold
+            details:
+              type: object
+              required:
+                - point
+                - checkId
+              properties:
+                point:
+                  type: string
+                  minLength: 1
+                checkId:
+                  type: string
+                  minLength: 1
+        - description: 지정 지점에서 멈춘 검사를 재개한다.
+          properties:
+            action:
+              const: release-check
+            details:
+              type: object
+              required:
+                - point
+                - checkId
+              properties:
+                point:
+                  type: string
+                  minLength: 1
+                checkId:
+                  type: string
+                  minLength: 1
+        - description: 해당 원인으로 실행된 검사를 커밋 직전에 멈추도록 예약한다.
+          properties:
+            action:
+              const: hold-check-before-commit
+            details:
+              type: object
+              required:
+                - trigger
+              properties:
+                trigger:
+                  type: string
+                  minLength: 1
+        - description: 해당 원인의 커밋 대기 검사를 재개한다.
+          properties:
+            action:
+              const: release-check-before-commit
+            details:
+              type: object
+              required:
+                - trigger
+              properties:
+                trigger:
+                  type: string
+                  minLength: 1
+        - description: 해당 원인으로 시작하는 다음 검사를 실패시킨다.
+          properties:
+            action:
+              const: fail-next-check
+            details:
+              type: object
+              required:
+                - trigger
+              properties:
+                trigger:
+                  type: string
+                  minLength: 1
+        - description: 지정한 지점 일괄 검사에 실행 실패를 주입한다.
+          properties:
+            action:
+              const: fail-batch-execution
+            details:
+              type: object
+              required:
+                - checkId
+              properties:
+                checkId:
+                  type: string
+                  minLength: 1
+        - description: 권한 목록의 페이지당 조회 건수를 설정한다.
+          properties:
+            action:
+              const: set-grant-page-size
+            details:
+              type: object
+              required:
+                - limit
+              properties:
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+        - description: 지정 작업의 결과를 한 번 조회해 복구를 시도한다.
+          properties:
+            action:
+              const: run-recovery-once
+            details:
+              type: object
+              required:
+                - operationKey
+              properties:
+                operationKey:
+                  type: string
+                  minLength: 1
+        - description: 진행 중인 작업이 종료되고 작업자가 안정될 때까지 처리한다.
+          properties:
+            action:
+              const: drain-work
+            details:
+              type: object
+              properties: {}
+        - description: 중단 지점에서 대기하는 작업을 제외하고 실행 가능한 작업을 처리한다.
+          properties:
+            action:
+              const: drain-runnable-work
+            details:
+              type: object
+              properties: {}
+        - description: 지정 경로의 다음 쓰기 요청을 처리한 뒤 응답 유실을 재현한다.
+          properties:
+            action:
+              const: drop-response-after-commit
+            details:
+              type: object
+              required:
+                - method
+                - path
+              properties:
+                method:
+                  type: string
+                  enum:
+                    - POST
+                    - PUT
+                path:
+                  type: string
+                  minLength: 1
+                  pattern: ^/api/v1/
+        - description: 발신 서비스의 다음 웹훅에 수신함 저장 실패, 요청 제한 또는 수신 커밋 후 응답 유실을 주입한다.
+          properties:
+            action:
+              const: fail-next-webhook
+            details:
+              type: object
+              required:
+                - producer
+                - failure
+              properties:
+                producer:
+                  type: string
+                  enum:
+                    - pms
+                    - housekeeping
+                    - access
+                    - messaging
+                failure:
+                  type: string
+                  enum:
+                    - inbox-storage
+                    - rate-limit
+                    - drop-ack-after-inbox-commit
+                retryAfterSeconds:
+                  type: integer
+                  minimum: 0
+                  default: 10
+    Sample:
+      type: object
+      required:
+        - reservationId
+        - checkInAt
+        - cancelledAt
+        - readinessChanges
+        - fullReviewMinutes
+        - exceptionReviewMinutes
+      properties:
+        reservationId:
+          type: string
+          minLength: 1
+        checkInAt:
+          type: string
+          format: date-time
+        cancelledAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        readinessChanges:
+          type: array
+          items:
+            type: object
+            required:
+              - at
+              - ready
+            properties:
+              at:
+                type: string
+                format: date-time
+              ready:
+                type: boolean
+        fullReviewMinutes:
+          type: number
+          minimum: 0
+        exceptionReviewMinutes:
+          type: number
+          minimum: 0
+    Problem:
+      type: object
+      required:
+        - reservationId
+        - problemId
+        - occurredAt
+      properties:
+        reservationId:
+          type: string
+          minLength: 1
+        problemId:
+          type: string
+          minLength: 1
+        occurredAt:
+          type: string
+          format: date-time
+        expectedResult:
+          type: string
+          minLength: 1
+          default: detected
+    Observation:
+      type: object
+      required:
+        - reservationId
+        - problemId
+        - kind
+        - at
+      properties:
+        reservationId:
+          type: string
+          minLength: 1
+        problemId:
+          type:
+            - string
+            - "null"
+        kind:
+          type: string
+          minLength: 1
+        at:
+          type: string
+          format: date-time
+        noticeId:
+          type:
+            - string
+            - "null"
+        expected:
+          type:
+            - string
+            - "null"
+        observed:
+          type:
+            - string
+            - "null"
+    Success:
+      type: object
+      required:
+        - ok
+      properties:
+        ok:
+          type: boolean
+          const: true
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          minLength: 1
+        message:
+          type: string
+          minLength: 1

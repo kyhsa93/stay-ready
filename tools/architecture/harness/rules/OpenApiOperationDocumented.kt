@@ -55,10 +55,15 @@ fun checkOpenApiOperationDocumented(rootPath: String): RuleResult {
             val methodName = funMatch.groupValues[1]
             val block = code.substring(blockStart, funMatch.range.first)
 
-            val contract = File(root.parentFile, "contracts/stayready/openapi.yaml")
+            val path = block.substringAfter('"', "").substringBefore('"')
+            val local = path == "/__control"
+            val contract = File(root.parentFile, if (local) "docs/e2e/openapi.yaml" else "contracts/stayready/openapi.yaml")
+            if (local && !contract.isFile) {
+                result.add(failFinding("$rel ($methodName $path)", "로컬 제어 계약 docs/e2e/openapi.yaml 누락"))
+                continue
+            }
             if (contract.isFile) {
                 val method = mappingMatch.value.removePrefix("@").removeSuffix("Mapping").lowercase()
-                val path = block.substringAfter('"', "").substringBefore('"')
                 val lines = contract.readLines()
                 val paths = if (path == "/api/v1/webhooks/{producer}") {
                     listOf("pms", "housekeeping", "access", "messaging").map { path.replace("{producer}", it) }
