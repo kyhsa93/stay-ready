@@ -1,0 +1,277 @@
+domain:
+  - eventId: ReadinessAssessmentChanged-1
+    schemaVersion: 1
+    propertyId: p1
+    producer: readiness
+    eventType: ReadinessAssessmentChanged
+    sourceId: A
+    sourceVersion: 12
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      reservationId: A
+      reservationVersion: 12
+      previous:
+        readiness: ready
+        priority: normal
+        reasonCodes: []
+      current:
+        readiness: not-ready
+        priority: urgent
+        reasonCodes:
+          - out-of-service
+      observedAt: 2026-12-16T15:30:00+09:00
+  - eventId: AssignmentProblemDetected-1
+    schemaVersion: 1
+    propertyId: p1
+    producer: readiness
+    eventType: AssignmentProblemDetected
+    sourceId: A
+    sourceVersion: 12
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      reservationId: A
+      reservationVersion: 12
+      problemId: f1
+      roomId: "1203"
+      checkInDate: 2026-12-16
+      checkOutDate: 2026-12-18
+      reasonCode: out-of-service
+      observedAt: 2026-12-16T15:30:00+09:00
+  - eventId: HousekeepingAlertBecameDue-1
+    schemaVersion: 1
+    propertyId: p1
+    producer: readiness
+    eventType: HousekeepingAlertBecameDue
+    sourceId: A
+    sourceVersion: 12
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      reservationId: A
+      reservationVersion: 12
+      problemId: delay-1
+      roomId: "1203"
+      priority: urgent
+      operationKey: k5
+  - eventId: RoomChangeProposed-1
+    schemaVersion: 1
+    propertyId: p1
+    producer: room-change
+    eventType: RoomChangeProposed
+    sourceId: c1
+    sourceVersion: 12
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      reservationId: A
+      reservationVersion: 12
+      changeId: c1
+      proposalId: q1
+      roomId: "1205"
+  - eventId: RoomChangeApproved-1
+    schemaVersion: 1
+    propertyId: p1
+    producer: room-change
+    eventType: RoomChangeApproved
+    sourceId: c1
+    sourceVersion: 12
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      reservationId: A
+      reservationVersion: 12
+      changeId: c1
+      proposalId: q1
+      roomId: "1205"
+      approvedBy: op1
+  - eventId: RoomProposalInvalidated-1
+    schemaVersion: 1
+    propertyId: p1
+    producer: room-change
+    eventType: RoomProposalInvalidated
+    sourceId: c1
+    sourceVersion: 12
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      reservationId: A
+      reservationVersion: 12
+      changeId: c1
+      proposalId: q1
+      roomId: "1205"
+      reasonCode: proposal-unavailable
+  - eventId: OperationOutcomeRecorded-1
+    schemaVersion: 1
+    propertyId: p1
+    producer: room-change
+    eventType: OperationOutcomeRecorded
+    sourceId: c1
+    sourceVersion: 12
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      reservationId: A
+      operationKey: k1
+      status: unknown
+    changeId: c1
+  - eventId: PendingOperationsCancelled-1
+    schemaVersion: 1
+    propertyId: p1
+    producer: readiness
+    eventType: PendingOperationsCancelled
+    sourceId: A
+    sourceVersion: 12
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      reservationId: A
+      reservationVersion: 12
+      operationKeys:
+        - k3
+      reasonCode: reservation-cancelled
+integration:
+  - eventId: AssignmentProblemIdentified-1
+    schemaVersion: 1
+    propertyId: p1
+    producer: readiness
+    eventType: AssignmentProblemIdentified
+    sourceId: A
+    sourceVersion: 12
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      reservationId: A
+      reservationVersion: 12
+      problemId: f1
+      roomId: "1203"
+      checkInDate: 2026-12-16
+      checkOutDate: 2026-12-18
+      reasonCode: out-of-service
+      observedAt: 2026-12-16T15:30:00+09:00
+  - eventId: ReadinessCheckCompleted-1
+    schemaVersion: 1
+    propertyId: p1
+    producer: readiness
+    eventType: ReadinessCheckCompleted
+    sourceId: A
+    sourceVersion: 4
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      reservationId: A
+      checkId: ch4
+      assignmentVersion: 8
+      noticeId: n1
+      readiness: ready
+      reasonCodes: []
+      checkGeneration: 4
+      checkedAt: 2026-12-16T15:30:00+09:00
+  - eventId: e1
+    eventType: ReservationChanged
+    schemaVersion: 1
+    producer: pms
+    propertyId: p1
+    sourceId: A
+    sourceVersion: 1
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      reservationId: A
+      reservationVersion: 12
+      status: confirmed
+      checkInAt: 2026-12-16T16:00:00+09:00
+      checkInDate: 2026-12-16
+      checkOutDate: 2026-12-18
+  - eventId: e2
+    eventType: ReservationCancelled
+    schemaVersion: 1
+    producer: pms
+    propertyId: p1
+    sourceId: A
+    sourceVersion: 1
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      reservationId: A
+      reservationVersion: 12
+      status: cancelled
+      checkInAt: 2026-12-16T16:00:00+09:00
+      checkInDate: 2026-12-16
+      checkOutDate: 2026-12-18
+  - eventId: e3
+    eventType: AssignmentChanged
+    schemaVersion: 1
+    producer: pms
+    propertyId: p1
+    sourceId: A
+    sourceVersion: 1
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      reservationId: A
+      reservationVersion: 12
+      assignmentVersion: 8
+      previousRoomId: "1203"
+      roomId: "1205"
+      checkInDate: 2026-12-16
+      checkOutDate: 2026-12-18
+      operationKey: k1
+  - eventId: e1
+    eventType: RoomConditionChanged
+    schemaVersion: 1
+    producer: housekeeping
+    propertyId: p1
+    sourceId: "1203"
+    sourceVersion: 1
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      roomId: "1203"
+      cleaned: true
+      inspected: true
+      outOfService: true
+  - eventId: e5
+    eventType: RoomConditionChanged
+    schemaVersion: 1
+    producer: housekeeping
+    propertyId: p1
+    sourceId: "1203"
+    sourceVersion: null
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      roomId: "1203"
+      cleaned: true
+      inspected: true
+      outOfService: true
+      observedAt: 2026-12-16T15:30:00+09:00
+  - eventId: e1
+    eventType: AccessGrantPrepared
+    schemaVersion: 1
+    producer: access
+    propertyId: p1
+    sourceId: g1
+    sourceVersion: 1
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      grantId: g1
+      reservationId: A
+      roomId: "1205"
+      assignmentVersion: 8
+      operationKey: k1
+  - eventId: e4
+    eventType: AccessGrantRevoked
+    schemaVersion: 1
+    producer: access
+    propertyId: p1
+    sourceId: g-old
+    sourceVersion: 1
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      grantId: g-old
+      reservationId: A
+      roomId: "1203"
+      assignmentVersion: 7
+      operationKey: k2
+  - eventId: e1
+    eventType: GuestNoticeDispatched
+    schemaVersion: 1
+    producer: messaging
+    propertyId: p1
+    sourceId: n1
+    sourceVersion: 1
+    occurredAt: 2026-12-16T15:30:00+09:00
+    data:
+      noticeId: n1
+      reservationId: A
+      roomId: "1205"
+      assignmentVersion: 8
+      operationKey: k2
+      dispatchedAt: 2026-12-16T15:30:00+09:00

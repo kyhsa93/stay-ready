@@ -1,0 +1,14 @@
+- { event: RoomChangeApproved, patch: { producer: readiness } }
+- { event: PendingOperationsCancelled, patch: { eventId: "" } }
+- { event: OperationOutcomeRecorded, data: { status: pending } }
+- { event: AssignmentProblemIdentified, data: { problemId: "" } }
+- { event: ReadinessCheckCompleted, data: { checkGeneration: 0 } }
+- { event: ReservationChanged, patch: { schemaVersion: 2 } }
+- { event: ReservationCancelled, data: { status: confirmed } }
+- { event: AssignmentChanged, data: { assignmentVersion: -1 } }
+- { event: RoomConditionChanged, patch: { producer: access } }
+- { event: RoomConditionChanged, patch: { sourceVersion: null } }
+- { event: RoomConditionChanged, patch: { occurredAt: "2026-12-16T15:30:00" } }
+- { event: AccessGrantPrepared, patch: { sourceId: "" } }
+- { event: AccessGrantRevoked, data: { grantId: "" } }
+- { event: GuestNoticeDispatched, data: { operationKey: "" } }
