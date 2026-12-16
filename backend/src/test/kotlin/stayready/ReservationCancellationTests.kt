@@ -1,0 +1,192 @@
+package stayready
+
+import org.junit.jupiter.api.Test
+import org.springframework.boot.builder.SpringApplicationBuilder
+import org.springframework.context.ApplicationContext
+import org.springframework.jdbc.core.JdbcTemplate
+import org.testcontainers.mysql.MySQLContainer
+import stayready.delivery.application.Envelope
+import stayready.delivery.application.EventStore
+import stayready.dispatch.application.Command
+import stayready.dispatch.application.OperationLedger
+import stayready.dispatch.application.Outcome
+import stayready.platform.application.Transactions
+import stayready.readiness.application.ReservationCancellation
+import stayready.readiness.application.WebhookDispatch
+import java.time.Instant
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ReservationCancellationTests {
+    private val now = Instant.parse("2026-12-16T06:00:00Z")
+
+    private fun tables(jdbc: JdbcTemplate) {
+        jdbc.execute(
+            "CREATE TABLE arrival(property_id VARCHAR(10),reservation_id VARCHAR(10),check_generation BIGINT," +
+                "reservation_version BIGINT,assignment_version BIGINT,reservation_status VARCHAR(20),room_id VARCHAR(20)," +
+                "PRIMARY KEY(property_id,reservation_id))",
+        )
+        jdbc.execute(
+            "CREATE TABLE operation(operation_key VARCHAR(128) PRIMARY KEY,property_id VARCHAR(10),reservation_id VARCHAR(10)," +
+                "change_id VARCHAR(10),kind VARCHAR(30),basis_version BIGINT,target_ref VARCHAR(128)," +
+                "request_json JSON,status VARCHAR(30),created_at DATETIME(6),updated_at DATETIME(6),result_json JSON," +
+                "UNIQUE(property_id,reservation_id,kind,basis_version,target_ref))",
+        )
+        jdbc.execute(
+            "CREATE TABLE operation_attempt(operation_key VARCHAR(128),attempt_no BIGINT,status VARCHAR(30)," +
+                "scheduled_at DATETIME(6),handed_off_at DATETIME(6),finished_at DATETIME(6),reason_code VARCHAR(128)," +
+                "PRIMARY KEY(operation_key,attempt_no))",
+        )
+        jdbc.update("INSERT INTO arrival VALUES ('p','A',5,12,8,'confirmed','1205')")
+        jdbc.update("INSERT INTO arrival VALUES ('other','A',5,12,8,'confirmed','1205')")
+        jdbc.execute("ALTER TABLE arrival ADD row_version BIGINT DEFAULT 0,ADD readiness VARCHAR(30),ADD priority VARCHAR(30)")
+        jdbc.execute("CREATE TABLE property(property_id VARCHAR(10) PRIMARY KEY,time_zone VARCHAR(30))")
+        jdbc.update("INSERT INTO property VALUES('p','Asia/Seoul')")
+        jdbc.execute("CREATE TABLE readiness_problem(property_id VARCHAR(10),reservation_id VARCHAR(10),closed_at DATETIME(6))")
+        jdbc.update("INSERT INTO readiness_problem VALUES ('p','A',NULL)")
+        jdbc.execute(
+            "CREATE TABLE change_case(change_id VARCHAR(10),property_id VARCHAR(10),reservation_id VARCHAR(10),stage VARCHAR(30)," +
+                "blocked_reason VARCHAR(30),row_version BIGINT,updated_at DATETIME(6))",
+        )
+        jdbc.update("INSERT INTO change_case VALUES ('c','p','A','blocked','hold',1,NULL),('old','p','A','completed',NULL,1,NULL)")
+        jdbc.execute("CREATE TABLE room_proposal(change_id VARCHAR(10),status VARCHAR(30),invalidation_reason VARCHAR(64))")
+        jdbc.update("INSERT INTO room_proposal VALUES ('c','pending',NULL),('c','approved',NULL)")
+        jdbc.execute(
+            "CREATE TABLE reservation_history(property_id VARCHAR(10),reservation_id VARCHAR(10),operation_key VARCHAR(128)," +
+                "change_id VARCHAR(10),occurred_at DATETIME(6),kind VARCHAR(30),result VARCHAR(30),reason VARCHAR(64))",
+        )
+        jdbc.execute(
+            "CREATE TABLE event_inbox(producer VARCHAR(30),event_id VARCHAR(128),property_id VARCHAR(10),event_type VARCHAR(60)," +
+                "envelope_json JSON,received_at DATETIME(6),PRIMARY KEY(producer,event_id))",
+        )
+        jdbc.execute(
+            "CREATE TABLE subscriber_receipt(subscriber VARCHAR(30),producer VARCHAR(30),event_id VARCHAR(128),processed_at DATETIME(6)," +
+                "PRIMARY KEY(subscriber,producer,event_id))",
+        )
+    }
+
+    @Test
+    fun tc23And29CancelOnlyWorkNotYetHandedOff() {
+        MySQLContainer("mysql:26.10.0.1").use { mysql ->
+            mysql.start()
+            SpringApplicationBuilder(StayReadyApplication::class.java)
+                .run(
+                    "--server.port=0",
+                    "--E2E_CLOCK=$now",
+                    "--MYSQL_HOST=" + mysql.host,
+                    "--MYSQL_PORT=" + mysql.firstMappedPort,
+                    "--MYSQL_DATABASE=" + mysql.databaseName,
+                    "--MYSQL_USER=" + mysql.username,
+                    "--MYSQL_PWD=" + mysql.password,
+                ).use { app ->
+                    val jdbc = app.getBean(JdbcTemplate::class.java)
+                    tables(jdbc)
+                    exercise(app, jdbc)
+                }
+        }
+    }
+
+    private fun exercise(
+        app: ApplicationContext,
+        jdbc: JdbcTemplate,
+    ) {
+        val ledger = app.getBean(OperationLedger::class.java)
+        val cancel = app.getBean(ReservationCancellation::class.java)
+        val tx = app.getBean(Transactions::class.java)
+        val events = app.getBean(EventStore::class.java)
+        val dispatch = app.getBean(WebhookDispatch::class.java)
+        val command = Command("p", "A", "access-grant", 8, "1205", "{}", "c")
+
+        fun status(key: String) = jdbc.queryForObject("SELECT status FROM operation WHERE operation_key=?", String::class.java, key)
+        val retry = requireNotNull(ledger.schedule(command, now))
+        requireNotNull(ledger.handoff(retry, now) { true })
+        assertTrue(ledger.record(retry, 0, Outcome("transient-failure"), now))
+        assertTrue(ledger.retry(retry, now.plusSeconds(10)))
+        val sent = requireNotNull(ledger.schedule(command.copy(kind = "access-revocation", target = "g"), now))
+        requireNotNull(ledger.handoff(sent, now) { true })
+        val scheduled = requireNotNull(ledger.schedule(command.copy(kind = "guest-notice"), now))
+        val other = requireNotNull(ledger.schedule(command.copy(property = "other", changeId = null), now))
+        assertFalse(cancel.cancel("p", "A", 11))
+        assertFailsWith<IllegalStateException> {
+            tx.write<Unit> {
+                assertTrue(cancel.cancel("p", "A", 13))
+                assertEquals("cancelled", status(scheduled))
+                error("rollback")
+            }
+        }
+        assertEquals("scheduled", status(scheduled))
+        assertEquals("scheduled", status(retry))
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM reservation_history", Int::class.java))
+        val envelope =
+            Envelope(
+                "pms",
+                "cancel",
+                "p",
+                "ReservationCancelled",
+                """{"sourceId":"A","sourceVersion":13,"data":{"reservationId":"A","reservationVersion":13,"status":"cancelled"}}""",
+            )
+        events.receive(envelope, now)
+        val gate = CountDownLatch(1)
+        val late =
+            CompletableFuture.supplyAsync {
+                assertTrue(gate.await(5, TimeUnit.SECONDS))
+                ledger.handoff(scheduled, now.plusSeconds(11)) { error("cancelled") }
+            }
+        tx.withArrivalLock("p", "A") {
+            gate.countDown()
+            assertTrue(dispatch.readinessNext())
+        }
+        assertNull(late.get(5, TimeUnit.SECONDS))
+        assertTrue(dispatch.changeNext { error("cancelled") })
+        assertFalse(cancel.cancel("p", "A", 13))
+        assertEquals("cancelled", status(scheduled))
+        assertEquals("cancelled", status(retry))
+        assertNull(ledger.handoff(retry, now.plusSeconds(120)) { true })
+        assertFalse(ledger.retry(retry, now.plusSeconds(120)))
+        assertEquals("scheduled", status(other))
+        assertEquals("in-flight", status(sent))
+        assertFalse(ledger.record(sent, 0, Outcome("succeeded", """{"grantId":"g"}"""), now.plusSeconds(120)))
+        assertEquals("succeeded", status(sent))
+        assertNull(ledger.schedule(command.copy(kind = "assignment-change", basis = 13, target = "q"), now.plusSeconds(121)))
+        assertEquals(
+            setOf(scheduled, retry),
+            jdbc
+                .queryForList(
+                    "SELECT operation_key FROM reservation_history WHERE reason='reservation-cancelled'",
+                    String::class.java,
+                ).requireNoNulls()
+                .toSet(),
+        )
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM reservation_history", Int::class.java))
+        assertEquals(
+            1,
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM operation_attempt WHERE operation_key=? AND attempt_no=1 AND handed_off_at IS NULL AND status='cancelled'",
+                Int::class.java,
+                retry,
+            ),
+        )
+        assertEquals(
+            1,
+            jdbc.queryForObject(
+                "SELECT COUNT(*) FROM arrival WHERE reservation_status='cancelled' AND readiness='excluded' AND reservation_version=13",
+                Int::class.java,
+            ),
+        )
+        assertEquals(
+            listOf("cancelled", "completed"),
+            jdbc.queryForList("SELECT stage FROM change_case ORDER BY change_id", String::class.java),
+        )
+        assertEquals(
+            listOf("approved", "invalidated"),
+            jdbc.queryForList("SELECT status FROM room_proposal ORDER BY status", String::class.java),
+        )
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM readiness_problem WHERE closed_at IS NULL", Int::class.java))
+    }
+}
