@@ -53,12 +53,12 @@ class AggregateCommands {
         }
         val bindings = mutableMapOf<String, String>()
         for (action in actions) {
-            val service = owners[action]?.singleOrNull()
-            val command = service?.name?.removeSuffix("Service")?.plus("Command")
+            val handler = owners[action]?.singleOrNull()
+            val command = handler?.name?.removeSuffix("Handler")
             val context = action.substringBefore(".domain.")
-            if (service == null || !service.name.startsWith("$context.application.command.") ||
-                !service.name.endsWith("Service") || command == null || command !in commands ||
-                service.methods.filter { it.name == "execute" && JavaModifier.PUBLIC in it.modifiers }.singleOrNull()
+            if (handler == null || !handler.name.startsWith("$context.application.command.") ||
+                !handler.name.endsWith("CommandHandler") || command == null || command !in commands ||
+                handler.methods.filter { it.name == "execute" && JavaModifier.PUBLIC in it.modifiers }.singleOrNull()
                     ?.rawParameterTypes?.singleOrNull()?.name != command
             ) {
                 errors.add("aggregate-command: $action -> ${owners[action]?.map { it.name }.orEmpty()}")

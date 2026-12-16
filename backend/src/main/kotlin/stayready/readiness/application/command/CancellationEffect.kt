@@ -1,5 +1,7 @@
 package stayready.readiness.application.command
 
+import stayready.readiness.application.event.CheckCompletedEvent
+
 fun interface CancellationEffect {
-    fun cancel(check: CompletedCheck)
+    fun handle(event: CheckCompletedEvent)
 }

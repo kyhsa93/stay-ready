@@ -1,5 +1,6 @@
 package stayready.delivery.application
 
+import stayready.delivery.application.event.HistoricalWebhookEvent
 import java.time.Instant
 import java.time.LocalDate
 
@@ -15,5 +16,5 @@ interface ExternalInbox {
 }
 
 fun interface HistoricalWebhook {
-    fun record(event: Envelope)
+    fun handle(event: HistoricalWebhookEvent)
 }

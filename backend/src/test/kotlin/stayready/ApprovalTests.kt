@@ -11,20 +11,21 @@ import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.mysql.MySQLContainer
 import stayready.change.application.command.AccessPreparationState
-import stayready.change.application.command.DispatchChangeNoticeService
-import stayready.change.application.command.PrepareAccessService
-import stayready.change.application.command.RecommendRoomsService
+import stayready.change.application.worker.AccessPreparationWorker
+import stayready.change.application.worker.ChangeNoticeWorker
+import stayready.change.application.worker.ProposalRefreshWorker
 import stayready.dispatch.application.OperationLedger
-import stayready.dispatch.application.command.BuildGuestNoticeService
-import stayready.dispatch.application.command.ExecuteOperationService
+import stayready.dispatch.application.command.ExecuteOperationCommand
+import stayready.dispatch.application.command.ExecuteOperationCommandHandler
+import stayready.dispatch.application.support.GuestNoticeFactory
 import stayready.platform.application.Transactions
 import stayready.platform.application.VirtualClock
 import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.adapter.PmsAdapter
 import stayready.readiness.application.command.CheckTicket
 import stayready.readiness.application.command.CheckWork
-import stayready.readiness.application.command.CompletedCheck
-import stayready.readiness.application.command.RecoverMissingNoticeService
+import stayready.readiness.application.event.CheckCompletedEvent
+import stayready.readiness.application.event.RecoverMissingNoticeEventHandler
 import stayready.readiness.domain.AccessGrant
 import stayready.readiness.domain.Observation
 import stayready.readiness.domain.ReadinessEvidence
@@ -151,8 +152,8 @@ class ApprovalTests {
     fun u10B02Tc32() =
         fixture { app, jdbc, client, base ->
             assignmentSchema(jdbc)
-            val worker = app.getBean(ExecuteOperationService::class.java)
-            val candidates = app.getBean(RecommendRoomsService::class.java)
+            val worker = app.getBean(ExecuteOperationCommandHandler::class.java)
+            val candidates = app.getBean(ProposalRefreshWorker::class.java)
 
             fun approve(
                 id: String,
@@ -188,13 +189,13 @@ class ApprovalTests {
             mode = "ready"
             assertEquals(201, approve("q5", "c2").statusCode())
             jdbc.update("DELETE FROM proposal_approval WHERE proposal_id='q5'")
-            assertFalse(worker.runNext())
+            assertFalse(worker.execute(ExecuteOperationCommand()))
             assertEquals(0, puts.get())
             val original = approve("q1")
             assertEquals(201, original.statusCode())
             mode = "occupied"
-            assertTrue(worker.runNext())
-            assertFalse(worker.runNext())
+            assertTrue(worker.execute(ExecuteOperationCommand()))
+            assertFalse(worker.execute(ExecuteOperationCommand()))
             assertEquals(1, puts.get())
             assertEquals("superseded", result("SELECT status FROM room_proposal WHERE proposal_id='q1'"))
             assertEquals("review", result("SELECT stage FROM change_case WHERE change_id='c1'"))
@@ -217,8 +218,8 @@ class ApprovalTests {
             assertEquals(original.body(), get("c1", "q1").body())
             assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM proposal_approval", Int::class.java))
             mode = "assigned"
-            assertTrue(worker.runNext())
-            assertFalse(worker.runNext())
+            assertTrue(worker.execute(ExecuteOperationCommand()))
+            assertFalse(worker.execute(ExecuteOperationCommand()))
             assertEquals(2, puts.get())
             assertEquals("8", result("SELECT confirmed_assignment_version FROM change_case WHERE change_id='c1'"))
             assertEquals("pending", result("SELECT status FROM readiness_check WHERE generation=2"))
@@ -229,7 +230,7 @@ class ApprovalTests {
     fun recoveryAfterProjection() =
         fixture { app, jdbc, client, base ->
             assignmentSchema(jdbc)
-            val worker = app.getBean(ExecuteOperationService::class.java)
+            val worker = app.getBean(ExecuteOperationCommandHandler::class.java)
             mode = "assigned"
             for ((change, id) in listOf("c1" to "q1", "c2" to "q5")) {
                 val request =
@@ -244,8 +245,8 @@ class ApprovalTests {
 
             fun run(id: String) {
                 val key = jdbc.queryForObject("SELECT operation_key FROM operation WHERE target_ref=?", String::class.java, id)
-                assertTrue(worker.run(requireNotNull(key)))
-                assertFalse(worker.run(key))
+                assertTrue(worker.execute(ExecuteOperationCommand(requireNotNull(key))))
+                assertFalse(worker.execute(ExecuteOperationCommand(key)))
             }
             afterHandoff = { jdbc.update("UPDATE arrival SET reservation_version=13,assignment_version=8,room_id='1205'") }
             run("q1")
@@ -266,9 +267,9 @@ class ApprovalTests {
     fun b04Tc18Tc26Tc27(first: String) =
         fixture { app, jdbc, client, base ->
             assignmentSchema(jdbc)
-            val grants = app.getBean(PrepareAccessService::class.java)
+            val grants = app.getBean(AccessPreparationWorker::class.java)
             val access = app.getBean(AccessPreparationState::class.java)
-            val worker = app.getBean(ExecuteOperationService::class.java)
+            val worker = app.getBean(ExecuteOperationCommandHandler::class.java)
             val clock = app.getBean(VirtualClock::class.java)
             val requests = ConcurrentLinkedQueue<String>()
             val gets = AtomicInteger()
@@ -319,7 +320,7 @@ class ApprovalTests {
             assertFalse(grants.runNext())
             assertEquals(0, count())
             val pms = jdbc.queryForObject("SELECT operation_key FROM operation WHERE kind='assignment-change'", String::class.java)
-            assertTrue(worker.run(requireNotNull(pms)))
+            assertTrue(worker.execute(ExecuteOperationCommand(requireNotNull(pms))))
             assertFalse(grants.runNext())
             jdbc.update("UPDATE arrival SET assignment_version=8,reservation_version=13,room_id='1205'")
             if (first == "pms") {
@@ -342,18 +343,18 @@ class ApprovalTests {
             assertEquals("preparing-access", state())
             assertEquals(1, count())
             mode = "offline"
-            assertFalse(worker.runNext())
+            assertFalse(worker.execute(ExecuteOperationCommand()))
             assertTrue(requests.isEmpty())
             mode = "assigned"
             jdbc.update("UPDATE arrival SET check_generation=check_generation+1")
-            assertFalse(worker.runNext())
+            assertFalse(worker.execute(ExecuteOperationCommand()))
             assertTrue(grants.runNext())
-            assertTrue(worker.runNext())
+            assertTrue(worker.execute(ExecuteOperationCommand()))
             assertFalse(grants.runNext())
             assertTrue(access.prepared().isEmpty())
             clock.advance(Duration.ofSeconds(5))
-            assertTrue(worker.runNext())
-            assertFalse(worker.runNext())
+            assertTrue(worker.execute(ExecuteOperationCommand()))
+            assertFalse(worker.execute(ExecuteOperationCommand()))
             assertFalse(grants.runNext())
             assertEquals(1, gets.get())
             val expected =
@@ -376,8 +377,8 @@ class ApprovalTests {
         jdbc: JdbcTemplate,
         existing: Boolean,
     ) {
-        val dispatch = app.getBean(DispatchChangeNoticeService::class.java)
-        val worker = app.getBean(ExecuteOperationService::class.java)
+        val dispatch = app.getBean(ChangeNoticeWorker::class.java)
+        val worker = app.getBean(ExecuteOperationCommandHandler::class.java)
         val requests = ConcurrentLinkedQueue<String>()
         val path = "/api/v1/properties/p1"
         val page = """{"snapshotId":"s","sourceVersion":1,"observedAt":"$now","nextCursor":null,"items":["""
@@ -415,19 +416,19 @@ class ApprovalTests {
         mode = "assigned"
         if (existing) {
             val generation = jdbc.queryForObject("SELECT check_generation FROM arrival", Long::class.java)
-            val command = app.getBean(BuildGuestNoticeService::class.java).create("p1", "A", 8, "1205", generation = generation)
+            val command = app.getBean(GuestNoticeFactory::class.java).create("p1", "A", 8, "1205", generation = generation)
             checkNotNull(app.getBean(OperationLedger::class.java).schedule(command, Instant.parse(now)))
-            assertFalse(worker.runNext())
+            assertFalse(worker.execute(ExecuteOperationCommand()))
         }
         val recovery = CompletableFuture.runAsync { recoverMissing(app, jdbc) }
         val scans = List(2) { CompletableFuture.supplyAsync { dispatch.runNext() } }
         recovery.get()
         assertEquals(1, scans.count { it.get() })
         mode = "stale"
-        assertFalse(worker.runNext())
+        assertFalse(worker.execute(ExecuteOperationCommand()))
         assertTrue(requests.isEmpty())
         mode = "assigned"
-        val workers = List(2) { CompletableFuture.supplyAsync { worker.runNext() } }
+        val workers = List(2) { CompletableFuture.supplyAsync { worker.execute(ExecuteOperationCommand()) } }
         assertEquals(1, workers.count { it.get() })
         val expected = """{"reservationId":"A","assignmentVersion":8,"roomId":"1205","noticeKind":"room-change"}"""
         assertEquals(JsonMapper().readTree(expected), JsonMapper().readTree(requests.single()))
@@ -439,7 +440,7 @@ class ApprovalTests {
         val final = "SELECT COUNT(*) FROM readiness_check WHERE trigger_kind='final' AND notice_id='n-new' AND assignment_version=8"
         assertEquals(1, jdbc.queryForObject(final, Int::class.java))
         assertFalse(dispatch.runNext())
-        assertFalse(worker.runNext())
+        assertFalse(worker.execute(ExecuteOperationCommand()))
     }
 
     private fun recoverMissing(
@@ -460,9 +461,9 @@ class ApprovalTests {
             )
         val assessment = ReadinessPolicy().assess(evidence, at, work.zone)
         assertEquals("notice-missing", assessment.conditions.getValue("notice").reasonCode)
-        val check = CompletedCheck(work, at, evidence, assessment, ResponsePolicy.recommend(assessment, work.checkInAt, at))
+        val check = CheckCompletedEvent(work, at, evidence, assessment, ResponsePolicy.recommend(assessment, work.checkInAt, at))
         app.getBean(Transactions::class.java).withArrivalLock("p1", "A") {
-            app.getBean(RecoverMissingNoticeService::class.java).apply(check)
+            app.getBean(RecoverMissingNoticeEventHandler::class.java).handle(check)
         }
     }
 

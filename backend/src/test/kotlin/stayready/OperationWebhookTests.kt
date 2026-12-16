@@ -9,8 +9,9 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.mysql.MySQLContainer
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
-import stayready.dispatch.application.command.ExecuteOperationService
-import stayready.readiness.application.command.ProcessOperationWebhookService
+import stayready.dispatch.application.command.ExecuteOperationCommand
+import stayready.dispatch.application.command.ExecuteOperationCommandHandler
+import stayready.readiness.application.worker.OperationConfirmationWorker
 import java.net.InetSocketAddress
 import java.net.URI
 import java.net.http.HttpClient
@@ -134,8 +135,8 @@ class OperationWebhookTests {
         id: String,
     ) {
         val ledger = app.getBean(OperationLedger::class.java)
-        val worker = app.getBean(ExecuteOperationService::class.java)
-        val hooks = app.getBean(ProcessOperationWebhookService::class.java)
+        val worker = app.getBean(ExecuteOperationCommandHandler::class.java)
+        val hooks = app.getBean(OperationConfirmationWorker::class.java)
         val port = requireNotNull(app.webServer).port
         val url = URI.create("http://127.0.0.1:$port/api/v1/webhooks/access")
         val payload =
@@ -181,7 +182,7 @@ class OperationWebhookTests {
         }
 
         fun status() = jdbc.queryForObject("SELECT status FROM operation WHERE operation_key=?", String::class.java, key)
-        val response = CompletableFuture.supplyAsync { worker.run(key) }
+        val response = CompletableFuture.supplyAsync { worker.execute(ExecuteOperationCommand(key)) }
         try {
             assertTrue(held.await(5, TimeUnit.SECONDS))
             signal("wrong", assignment = 7)
@@ -204,7 +205,7 @@ class OperationWebhookTests {
             release.countDown()
         }
         assertTrue(response.get(8, TimeUnit.SECONDS))
-        assertFalse(worker.run(key))
+        assertFalse(worker.execute(ExecuteOperationCommand(key)))
         assertEquals(
             listOf("scheduled", "in-flight", "succeeded"),
             jdbc.queryForList(

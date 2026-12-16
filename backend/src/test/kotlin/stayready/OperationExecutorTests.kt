@@ -11,8 +11,9 @@ import org.testcontainers.mysql.MySQLContainer
 import stayready.dispatch.application.Attempt
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.DispatchControl
-import stayready.dispatch.application.command.ExecuteOperationService
-import stayready.dispatch.application.command.RecordOperationService
+import stayready.dispatch.application.command.ExecuteOperationCommand
+import stayready.dispatch.application.command.ExecuteOperationCommandHandler
+import stayready.dispatch.application.command.RecordOperationCommandHandler
 import stayready.dispatch.infrastructure.HttpCommandGateway
 import stayready.dispatch.infrastructure.JdbcOperationLedger
 import stayready.platform.application.Transactions
@@ -20,7 +21,8 @@ import stayready.platform.application.VirtualClock
 import stayready.platform.infrastructure.HttpNoticeSource
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.platform.infrastructure.MySqlConfiguration
-import stayready.readiness.application.command.ScheduleRecheckService
+import stayready.readiness.application.command.StartCheckCommandHandler
+import stayready.readiness.application.event.ScheduleRecheckEventHandler
 import stayready.readiness.infrastructure.JdbcCheckStore
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
@@ -131,7 +133,13 @@ class OperationExecutorTests {
     ) {
         val mapper = JsonMapper()
         val ledger = JdbcOperationLedger(jdbc, tx)
-        val results = RecordOperationService(ledger, tx, clock, listOf(ScheduleRecheckService(JdbcCheckStore(jdbc, tx), mapper)))
+        val results =
+            RecordOperationCommandHandler(
+                ledger,
+                tx,
+                clock,
+                listOf(ScheduleRecheckEventHandler(StartCheckCommandHandler(JdbcCheckStore(jdbc, tx), clock), mapper)),
+            )
         val probe =
             object : DispatchControl {
                 override fun afterHandoff(attempt: Attempt) {
@@ -140,7 +148,7 @@ class OperationExecutorTests {
             }
 
         fun worker() =
-            ExecuteOperationService(
+            ExecuteOperationCommandHandler(
                 ledger,
                 HttpCommandGateway(client, mapper),
                 results,
@@ -172,81 +180,81 @@ class OperationExecutorTests {
         val retry = schedule("g")
         val path = "access-revocations/$retry"
         failure(retry, 0)
-        assertTrue(worker().runNext())
+        assertTrue(worker().execute(ExecuteOperationCommand()))
         assertEquals("transient-failure", state(retry))
         assertEquals("PUT $path", calls.remove())
         for ((index, delay) in listOf(10L, 30L, 60L).withIndex()) {
             val number = index + 1
             advance(delay - 1)
-            assertFalse(worker().run(retry))
+            assertFalse(worker().execute(ExecuteOperationCommand(retry)))
             advance(1)
             failure(retry, number)
-            val jobs = List(2) { CompletableFuture.supplyAsync { worker().run(retry) } }
+            val jobs = List(2) { CompletableFuture.supplyAsync { worker().execute(ExecuteOperationCommand(retry)) } }
             assertEquals(1, jobs.count { it.get(10, TimeUnit.SECONDS) })
             assertEquals("PUT $path/retry-attempts/$number", calls.remove())
         }
         advance(600)
-        assertFalse(worker().run(retry))
+        assertFalse(worker().execute(ExecuteOperationCommand(retry)))
         assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM operation_attempt", Int::class.java))
         val id = schedule("old")
         replies.add(0 to "")
-        assertTrue(worker().run(id))
+        assertTrue(worker().execute(ExecuteOperationCommand(id)))
         assertEquals("unknown", state(id))
         advance(4)
-        assertFalse(worker().run(id))
+        assertFalse(worker().execute(ExecuteOperationCommand(id)))
         advance(1)
         replies.add(503 to "{}")
-        assertTrue(worker().run(id))
+        assertTrue(worker().execute(ExecuteOperationCommand(id)))
         advance(59)
-        assertFalse(worker().run(id))
+        assertFalse(worker().execute(ExecuteOperationCommand(id)))
         advance(1)
         replies.add(404 to "{}")
         reply(id, 0, "pending")
-        assertTrue(worker().run(id))
+        assertTrue(worker().execute(ExecuteOperationCommand(id)))
         assertEquals("in-flight", state(id))
         advance(59)
-        assertFalse(worker().run(id))
+        assertFalse(worker().execute(ExecuteOperationCommand(id)))
         advance(1)
         reply(id, 0, "succeeded", ""","grantId":"old"""")
-        assertTrue(worker().run(id))
+        assertTrue(worker().execute(ExecuteOperationCommand(id)))
         assertEquals("succeeded", state(id))
-        assertFalse(worker().run(id))
+        assertFalse(worker().execute(ExecuteOperationCommand(id)))
         assertEquals(1, checks())
         assertEquals(listOf("PUT", "GET", "GET", "PUT", "GET").map { "$it access-revocations/$id" }, calls.toList())
         calls.clear()
         val permanent = schedule("bad")
         failure(permanent, 0, false)
-        assertTrue(worker().run(permanent))
+        assertTrue(worker().execute(ExecuteOperationCommand(permanent)))
         assertEquals("permanent-failure", state(permanent))
         advance(300)
-        assertFalse(worker().run(permanent))
+        assertFalse(worker().execute(ExecuteOperationCommand(permanent)))
         val lost = schedule("lost")
         failure(lost, 0)
-        assertTrue(worker().run(lost))
+        assertTrue(worker().execute(ExecuteOperationCommand(lost)))
         advance(10)
         replies.add(503 to "{}")
-        assertTrue(worker().run(lost))
+        assertTrue(worker().execute(ExecuteOperationCommand(lost)))
         advance(5)
         failure(lost, 0)
         reply(lost, 1, "succeeded", ""","grantId":"lost"""")
-        assertTrue(worker().run(lost))
+        assertTrue(worker().execute(ExecuteOperationCommand(lost)))
         assertEquals("succeeded", state(lost))
         assertEquals(2, calls.count { it.endsWith("$lost/retry-attempts/1") })
         assertEquals(2, checks())
         val guest = schedule("1205", "guest-notice")
         replies.add(503 to "{}")
-        assertTrue(worker().run(guest))
+        assertTrue(worker().execute(ExecuteOperationCommand(guest)))
         advance(5)
         replies.add(404 to "{}")
         replies.add(503 to "{}")
-        assertTrue(worker().run(guest))
+        assertTrue(worker().execute(ExecuteOperationCommand(guest)))
         assertEquals("unknown", state(guest))
         assertEquals(1, calls.count { it == "PUT guest-notices/$guest" })
         advance(60)
         replies.add(404 to "{}")
         replies.add(200 to """{"items":[],"observedAt":"${clock.instant()}","sourceVersion":1,"nextCursor":null,"snapshotId":"s"}""")
         reply(guest, 0, "succeeded", ""","noticeId":"n"""")
-        assertTrue(worker().run(guest))
+        assertTrue(worker().execute(ExecuteOperationCommand(guest)))
         assertEquals("succeeded", state(guest))
         assertEquals("n", jdbc.queryForObject("SELECT notice_id FROM readiness_check WHERE trigger_kind='final'", String::class.java))
         val interrupted = schedule("aborted")
@@ -254,7 +262,7 @@ class OperationExecutorTests {
         jdbc.update("UPDATE arrival SET reservation_status='cancelled'")
         advance(5)
         replies.add(404 to "{}")
-        assertTrue(worker().run(interrupted))
+        assertTrue(worker().execute(ExecuteOperationCommand(interrupted)))
         assertEquals("cancelled", state(interrupted))
         assertEquals(0, calls.count { it == "PUT access-revocations/$interrupted" })
         assertEquals(3, checks())

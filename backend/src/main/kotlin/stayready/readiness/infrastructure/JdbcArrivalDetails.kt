@@ -6,7 +6,7 @@ import org.springframework.stereotype.Repository
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.BusinessDay
 import stayready.platform.application.Transactions
-import stayready.readiness.application.query.ArrivalQuery
+import stayready.readiness.application.query.ArrivalReadPort
 import stayready.readiness.application.query.ConditionView
 import stayready.readiness.application.query.GetArrivalResult
 import stayready.readiness.domain.CurrentAssessment
@@ -19,7 +19,7 @@ class JdbcArrivalDetails(
     private val jdbc: JdbcTemplate,
     private val tx: Transactions,
     private val clock: Clock,
-) : ArrivalQuery {
+) : ArrivalReadPort {
     override fun find(
         propertyId: String,
         reservationId: String,

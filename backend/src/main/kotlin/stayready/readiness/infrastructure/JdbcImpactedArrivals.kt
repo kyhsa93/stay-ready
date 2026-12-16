@@ -3,9 +3,9 @@ package stayready.readiness.infrastructure
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
-import stayready.readiness.application.command.ExternalFact
 import stayready.readiness.application.command.ImpactedArrivalLock
 import stayready.readiness.application.command.RefreshSourceResult
+import stayready.readiness.application.event.ExternalFactEvent
 import java.time.LocalDate
 
 @Component
@@ -14,7 +14,7 @@ class JdbcImpactedArrivals(
     private val jdbc: JdbcTemplate,
 ) : ImpactedArrivalLock {
     override fun lockTargets(
-        fact: ExternalFact,
+        fact: ExternalFactEvent,
         day: LocalDate,
     ): List<String> {
         val property = fact.event.propertyId

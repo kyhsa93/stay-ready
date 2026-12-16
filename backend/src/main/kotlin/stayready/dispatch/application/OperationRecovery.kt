@@ -1,5 +1,6 @@
 package stayready.dispatch.application
 
+import stayready.dispatch.application.event.OperationRecordedEvent
 import java.time.Instant
 
 data class DispatchWork(
@@ -32,17 +33,7 @@ fun interface DispatchGuard {
 }
 
 fun interface OperationEffect {
-    fun reconcile(
-        attempt: Attempt,
-        outcome: Outcome,
-        at: Instant,
-    ) {}
-
-    fun apply(
-        attempt: Attempt,
-        outcome: Outcome,
-        at: Instant,
-    )
+    fun handle(event: OperationRecordedEvent)
 }
 
 interface DispatchControl {

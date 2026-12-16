@@ -5,14 +5,14 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import stayready.platform.application.AccessScope
-import stayready.reporting.application.query.PropertyQuery
+import stayready.reporting.application.query.PropertyReadPort
 import stayready.reporting.application.query.PropertySummary
 
 @Repository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class JdbcPropertyListing(
     jdbc: JdbcTemplate,
-) : PropertyQuery {
+) : PropertyReadPort {
     private val query = NamedParameterJdbcTemplate(jdbc)
 
     override fun allowed(scope: AccessScope): List<PropertySummary> {

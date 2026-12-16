@@ -13,12 +13,13 @@ import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.Outcome
 import stayready.platform.application.Transactions
-import stayready.readiness.application.command.CancelReservationService
+import stayready.readiness.application.command.CancelReservationCommand
+import stayready.readiness.application.command.CancelReservationCommandHandler
 import stayready.readiness.application.command.CheckStore
-import stayready.readiness.application.command.DispatchWebhookService
 import stayready.readiness.application.command.ExecuteCheckResult
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckResult
+import stayready.readiness.application.worker.WebhookDeliveryWorker
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -169,10 +170,10 @@ class ReservationCancellationTests {
         jdbc: JdbcTemplate,
     ) {
         val ledger = app.getBean(OperationLedger::class.java)
-        val cancel = app.getBean(CancelReservationService::class.java)
+        val cancel = app.getBean(CancelReservationCommandHandler::class.java)
         val tx = app.getBean(Transactions::class.java)
         val events = app.getBean(EventStore::class.java)
-        val dispatch = app.getBean(DispatchWebhookService::class.java)
+        val dispatch = app.getBean(WebhookDeliveryWorker::class.java)
         val command = Command("p", "A", "access-grant", 8, "1205", "{}", "c")
 
         fun status(key: String) = jdbc.queryForObject("SELECT status FROM operation WHERE operation_key=?", String::class.java, key)
@@ -191,10 +192,10 @@ class ReservationCancellationTests {
 
         fun proposals() = jdbc.queryForList("SELECT status FROM room_proposal ORDER BY status", String::class.java)
         val before = rows()
-        assertFalse(cancel.cancel("p", "A", 11))
+        assertFalse(cancel.execute(CancelReservationCommand("p", "A", 11)))
         assertFailsWith<IllegalStateException> {
             tx.write<Unit> {
-                assertTrue(cancel.cancel("p", "A", 13))
+                assertTrue(cancel.execute(CancelReservationCommand("p", "A", 13)))
                 assertEquals("cancelled", status(scheduled))
                 assertEquals("cancelled", stage())
                 assertEquals(listOf("approved", "invalidated"), proposals())
@@ -231,7 +232,7 @@ class ReservationCancellationTests {
         }
         assertNull(late.get(5, TimeUnit.SECONDS))
         assertTrue(dispatch.changeNext { error("cancelled") })
-        assertFalse(cancel.cancel("p", "A", 13))
+        assertFalse(cancel.execute(CancelReservationCommand("p", "A", 13)))
         assertEquals("cancelled", status(scheduled))
         assertEquals("cancelled", status(retry))
         assertNull(ledger.handoff(retry, now.plusSeconds(120)) { true })

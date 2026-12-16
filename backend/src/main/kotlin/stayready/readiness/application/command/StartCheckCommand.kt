@@ -1,5 +1,7 @@
 package stayready.readiness.application.command
 
+import java.time.Instant
+
 data class StartCheckCommand(
     val property: String,
     val reservation: String,
@@ -7,4 +9,5 @@ data class StartCheckCommand(
     val key: String? = null,
     val noticeId: String? = null,
     val assignmentVersion: Long? = null,
+    val requestedAt: Instant? = null,
 )

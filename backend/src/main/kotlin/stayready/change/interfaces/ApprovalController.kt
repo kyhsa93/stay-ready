@@ -10,9 +10,10 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.util.UriComponentsBuilder
 import stayready.change.application.command.ApproveRoomCommand
+import stayready.change.application.command.ApproveRoomCommandHandler
 import stayready.change.application.command.ApproveRoomResult
-import stayready.change.application.command.ApproveRoomService
-import stayready.change.application.query.ApprovalQuery
+import stayready.change.application.query.GetApprovalQuery
+import stayready.change.application.query.GetApprovalQueryHandler
 import stayready.change.domain.Refusal
 import stayready.platform.application.AccessScope
 import stayready.platform.application.ApiFailure
@@ -31,8 +32,8 @@ data class ApprovalResponse(
 @RestController
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ApprovalController(
-    private val records: ApprovalQuery,
-    private val approvals: ApproveRoomService,
+    private val records: GetApprovalQueryHandler,
+    private val approvals: ApproveRoomCommandHandler,
 ) {
     @GetMapping("/api/v1/properties/{propertyId}/room-changes/{changeId}/proposals/{proposalId}/approval")
     fun approval(
@@ -41,8 +42,7 @@ class ApprovalController(
         @PathVariable changeId: String,
         @PathVariable proposalId: String,
     ): ApprovalResponse {
-        scope.requireProperty(propertyId)
-        val record = records.find(propertyId, changeId, proposalId) ?: throw ApiFailure.missing()
+        val record = records.execute(GetApprovalQuery(scope, propertyId, changeId, proposalId))
         val href = changePath(propertyId, changeId).build().encode().toUriString()
         return ApprovalResponse(changeId, proposalId, record.room, record.expectedVersion, record.approvedAt, href)
     }

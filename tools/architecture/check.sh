@@ -13,7 +13,7 @@ download https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.17/slf4j-a
 unzip -q "$work/kotlin.zip" -d "$work"
 export PATH="$work/kotlinc/bin:$PATH"
 export CHECK_CP="$work/check.jar:$work/kotlinc/lib/*:$work/archunit.jar:$work/slf4j.jar"
-kotlinc tools/architecture/{harness,Verify.kt,RoleNames.kt,AggregateCommands.kt} -cp "$work/archunit.jar:$work/kotlinc/lib/kotlin-compiler.jar" -include-runtime -d "$work/check.jar"
+kotlinc tools/architecture/{harness,Verify.kt,RoleNames.kt,AggregateCommands.kt,HandlerRules.kt} -cp "$work/archunit.jar:$work/kotlinc/lib/kotlin-compiler.jar" -include-runtime -d "$work/check.jar"
 bash tools/architecture/test.sh
 if [[ ! -f backend/gradlew || ! -d backend/src/main/kotlin ]]; then
   echo 'backend/gradlew 및 backend/src/main/kotlin 경로를 확인하세요.' >&2
