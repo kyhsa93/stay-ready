@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 1 | 대기 | — | 사용자 시나리오와 인수 조건 정의 |
 | 2 | 대기 | — | docs/workflow.md 참고 |
-| 2T | 대기 | — | 시나리오별 인수 테스트 작성 및 사전 실행 |
+| 2T | 진행 | [#32](https://github.com/kyhsa93/stay-ready/issues/32) | 시나리오별 인수 테스트 작성 및 사전 실행 |
 | 3A | 대기 | — | docs/workflow.md 참고 |
 | 3B | 대기 | — | docs/workflow.md 참고 |
 | 3C | 대기 | — | docs/workflow.md 참고 |
