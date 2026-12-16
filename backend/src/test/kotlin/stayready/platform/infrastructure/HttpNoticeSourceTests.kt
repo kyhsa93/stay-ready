@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.mock.env.MockEnvironment
 import stayready.platform.application.NoticeRecord
 import stayready.platform.application.Snapshot
-import stayready.readiness.application.toNoticeObservation
+import stayready.readiness.application.query.toNoticeObservation
 import stayready.readiness.domain.AccessGrant
 import stayready.readiness.domain.Observation
 import stayready.readiness.domain.ReadinessEvidence

@@ -4,13 +4,13 @@ import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.mock.env.MockEnvironment
-import stayready.change.application.toInspection
+import stayready.change.application.query.toInspection
 import stayready.change.domain.Availability
 import stayready.change.domain.AvailableRoom
 import stayready.change.domain.CandidatePolicy
 import stayready.change.domain.CandidateSelection
 import stayready.change.domain.StayRequest
-import stayready.readiness.application.toObservation
+import stayready.readiness.application.query.toObservation
 import stayready.readiness.domain.Observation
 import stayready.readiness.domain.RoomCondition
 import tools.jackson.databind.json.JsonMapper

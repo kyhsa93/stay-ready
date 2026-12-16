@@ -6,10 +6,10 @@ import org.springframework.stereotype.Repository
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.BusinessDay
 import stayready.platform.application.Transactions
-import stayready.readiness.application.CurrentAssessment
-import stayready.readiness.application.StoredObservation
-import stayready.reporting.application.ArrivalDetail
-import stayready.reporting.application.ArrivalDetails
+import stayready.readiness.application.query.CurrentAssessment
+import stayready.readiness.application.query.StoredObservation
+import stayready.reporting.application.query.ArrivalDetail
+import stayready.reporting.application.query.ArrivalDetails
 import java.time.Clock
 
 @Repository

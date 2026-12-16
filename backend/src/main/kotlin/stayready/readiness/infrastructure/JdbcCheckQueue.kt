@@ -3,10 +3,10 @@ package stayready.readiness.infrastructure
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
-import stayready.readiness.application.CheckQueue
-import stayready.readiness.application.CheckTicket
-import stayready.readiness.application.CheckWork
-import stayready.readiness.application.CompletedCheck
+import stayready.readiness.application.command.CheckQueue
+import stayready.readiness.application.command.CheckTicket
+import stayready.readiness.application.command.CheckWork
+import stayready.readiness.application.command.CompletedCheck
 import tools.jackson.databind.json.JsonMapper
 import java.sql.Timestamp
 import java.time.ZoneId

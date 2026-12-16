@@ -18,8 +18,8 @@ import stayready.platform.infrastructure.HttpGrantSource
 import stayready.platform.infrastructure.HttpNoticeSource
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.platform.infrastructure.MySqlConfiguration
-import stayready.readiness.application.SourceRefresh
-import stayready.readiness.application.WebhookDispatch
+import stayready.readiness.application.command.SourceRefresh
+import stayready.readiness.application.command.WebhookDispatch
 import stayready.readiness.infrastructure.HttpPmsSource
 import stayready.readiness.infrastructure.JdbcCheckStore
 import stayready.readiness.infrastructure.JdbcImpactedArrivals

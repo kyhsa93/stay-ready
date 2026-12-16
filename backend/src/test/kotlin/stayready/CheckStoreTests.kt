@@ -7,9 +7,9 @@ import org.springframework.mock.env.MockEnvironment
 import org.testcontainers.mysql.MySQLContainer
 import stayready.platform.application.Transactions
 import stayready.platform.infrastructure.MySqlConfiguration
-import stayready.readiness.application.CheckAcceptance
-import stayready.readiness.application.CheckRequest
-import stayready.readiness.application.CheckResult
+import stayready.readiness.application.command.CheckAcceptance
+import stayready.readiness.application.command.CheckRequest
+import stayready.readiness.application.command.CheckResult
 import stayready.readiness.infrastructure.JdbcCheckStore
 import java.time.Instant
 import kotlin.test.assertEquals

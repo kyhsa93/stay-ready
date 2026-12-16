@@ -1,7 +1,7 @@
 package stayready.change.infrastructure
 
 import org.springframework.stereotype.Component
-import stayready.change.application.AvailabilitySource
+import stayready.change.application.query.AvailabilitySource
 import stayready.change.domain.Availability
 import stayready.change.domain.AvailableRoom
 import stayready.change.domain.StayRequest

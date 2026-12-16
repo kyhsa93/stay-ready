@@ -6,11 +6,11 @@ import org.springframework.stereotype.Component
 import stayready.delivery.application.HistoryEntry
 import stayready.delivery.application.ReservationHistory
 import stayready.platform.application.Transactions
-import stayready.readiness.application.CheckAcceptance
-import stayready.readiness.application.CheckRequest
-import stayready.readiness.application.CheckResult
-import stayready.readiness.application.CheckStore
-import stayready.readiness.application.CheckTicket
+import stayready.readiness.application.command.CheckAcceptance
+import stayready.readiness.application.command.CheckRequest
+import stayready.readiness.application.command.CheckResult
+import stayready.readiness.application.command.CheckStore
+import stayready.readiness.application.command.CheckTicket
 import stayready.readiness.domain.CheckBasis
 import java.sql.Timestamp
 import java.time.Instant

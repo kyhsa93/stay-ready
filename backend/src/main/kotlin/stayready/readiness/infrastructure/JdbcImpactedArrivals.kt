@@ -3,9 +3,9 @@ package stayready.readiness.infrastructure
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
-import stayready.readiness.application.ExternalFact
-import stayready.readiness.application.ImpactedArrivals
-import stayready.readiness.application.SourceRefresh
+import stayready.readiness.application.command.ExternalFact
+import stayready.readiness.application.command.ImpactedArrivals
+import stayready.readiness.application.command.SourceRefresh
 import java.time.LocalDate
 
 @Component
