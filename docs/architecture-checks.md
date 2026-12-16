@@ -6,7 +6,7 @@ PR과 main 푸시에서 **Kotlin Harness and ArchUnit**을 실행한다. 로컬�
 bash tools/architecture/check.sh
 ```
 
-검사 도구는 임시 디렉터리에 받아 SHA-256을 확인한다. 먼저 정상·위반 Kotlin 예제를 컴파일해 검사기 자체를 검증한다. 아직 backend/가 없으면 여기서 종료한다. backend/가 생기면 Gradle Wrapper로 `clean classes`를 실행한다. 래퍼나 소스 누락, 컴파일 오류, 도메인 클래스 부재 또는 규칙 위반은 실패로 처리한다.
+검사 도구는 임시 디렉터리에 받아 SHA-256을 확인한다. 먼저 정상·위반 Kotlin 예제를 컴파일해 검사기 자체를 검증한다. 아직 backend/가 없으면 여기서 종료한다. backend/가 생기면 Gradle Wrapper로 `clean classes`를 실행한다. 컴파일 결과가 stayready 패키지의 StayReadyApplication과 StayReadyApplicationKt 두 클래스뿐이면 서버 진입점만 검사하고 도메인 미검증을 출력한다. 클래스가 하나라도 추가되면 도메인 클래스가 필요하다. 이 예외를 제외하고 래퍼나 소스 누락, 컴파일 오류, 도메인 클래스 부재 또는 규칙 위반은 실패로 처리한다.
 
 ## 2단계 설계와 3A 구현
 

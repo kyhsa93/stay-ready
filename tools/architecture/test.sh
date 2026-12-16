@@ -35,3 +35,16 @@ for expected in domain-purity domain-layer application-layer interfaces-layer cr
   grep -Fq "$expected" result || { cat result; echo "누락된 규칙 $expected"; exit 1; }
 done
 echo '정상 예시와 위반 예시 검증 완료'
+
+mkdir bootstrap
+printf 'package stayready\nclass StayReadyApplication\nfun main() {}\n' > bootstrap/StayReadyApplication.kt
+kotlinc bootstrap -d bootstrap-classes
+java -cp "$CHECK_CP" VerifyKt bootstrap bootstrap-classes
+echo 'package stayready.rooms.application
+class FindRoom' > bootstrap/FindRoom.kt
+kotlinc bootstrap -d bootstrap-classes
+if java -cp "$CHECK_CP" VerifyKt bootstrap bootstrap-classes > result 2>&1; then
+  echo "도메인 없이 추가한 클래스가 통과했습니다." >&2
+  exit 1
+fi
+grep -Fq 'package-structure:' result
