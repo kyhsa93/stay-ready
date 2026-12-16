@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ ! -e src/app && ! -e app && ! -e pages && ! -e src/pages ]]; then
-  if [[ -d src ]] && [[ -n "$(find src -type f ! -path 'src/shared/api/generated/*' -print -quit)" ]]; then
+  if [[ -f src/shared/api/index.ts ]] && ! cmp -s src/shared/api/index.ts <(echo 'export type * as StayReady from "./generated/stayready/openapi";'); then
+    echo 'Only the contract type export is allowed before app setup.' >&2
+    exit 1
+  fi
+  if [[ -d src ]] && [[ -n "$(find src -type f ! -path 'src/shared/api/generated/*' ! -path 'src/shared/api/index.ts' -print -quit)" ]]; then
     echo 'Frontend sources exist without an app. Refusing to mix fixtures with real code.' >&2
     exit 1
   fi

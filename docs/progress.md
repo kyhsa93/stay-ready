@@ -22,4 +22,4 @@ CI 실행 범위 조정은 [#36](https://github.com/kyhsa93/stay-ready/issues/36
 
 전체 코드 주석 금지 CI 검사는 [#38](https://github.com/kyhsa93/stay-ready/issues/38)에서 완료했다.
 
-계약 타입의 자동 주석 제거는 [#115](https://github.com/kyhsa93/stay-ready/issues/115)에서 진행 중이다.
+계약 타입의 자동 주석 제거는 [#115](https://github.com/kyhsa93/stay-ready/issues/115)에서 완료했다.
