@@ -12,7 +12,6 @@ def test_evaluation_from_observations(env, c_ready_at, expected_on_time):
 
     run_id = "experiment"
     comparison = "exceptions"
-    # 실행기에 전달하는 입력에는 집계 결과나 사례 분류가 없다.
     samples = [
         {
             "reservationId": name,

@@ -5,13 +5,8 @@ import java.io.File
 
 private val FORBIDDEN_ANNOTATIONS = Regex("@Service|@Component|@Repository|@Controller|@RestController")
 
-// domain/ must not depend on any framework/ORM. JPA annotations(@Entity/@Embeddable, etc.) can't be
-// used without importing jakarta.persistence, so this import is used as the detection signal.
-// (Matching just the annotation string could falsely flag a mention inside a doc comment, so the
-// check is based on the import instead.)
 private val FORBIDDEN_PERSISTENCE_IMPORT = Regex("""import\s+jakarta\.persistence""")
 
-/** [4] domain/ purity — no dependency on frameworks like Spring/JPA */
 fun checkDomainPurity(rootPath: String): RuleResult {
     val root = File(rootPath)
     val result = RuleResult("domain-purity")

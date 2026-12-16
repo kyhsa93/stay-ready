@@ -54,7 +54,6 @@ def test_restart_incomplete_grant_scan(env, failure):
             (proposal["change_id"],),
         )
     )
-    # 승인과 배정은 완료됐다. 실패한 목록 스캔의 재시도만 정지한 상태다.
     env.control("app", "drain-runnable-work")
     assert not env.sql(
         "SELECT operation_key FROM operation WHERE kind IN "

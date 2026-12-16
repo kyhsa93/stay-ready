@@ -48,7 +48,6 @@ fun main(args: Array<String>) {
         }
     }
 
-    // Only import compiled production classes. External dependencies stay as stubs.
     ArchConfiguration.get().setResolveMissingDependenciesFromClassPath(false)
     val classes = ClassFileImporter().importPaths(args.drop(1).map { File(it).toPath() })
     val locations = classes.mapNotNull { it.location() }

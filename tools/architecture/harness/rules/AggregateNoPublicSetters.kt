@@ -9,16 +9,8 @@ private val LINE_COMMENT = Regex("""//[^\n]*""")
 private fun stripComments(content: String): String =
     content.replace(BLOCK_COMMENT, "").replace(LINE_COMMENT, "")
 
-// This repository's Aggregate/Entity idiom: `class X private constructor()` + a companion object
-// factory (create/reconstitute) + every var property is private set (tactical-ddd.md). A Value Object
-// is a `data class` + `val`(immutable), so it has no var to begin with and is not targeted — scoping
-// the check to only this class-declaration pattern avoids false positives on data class/enum/sealed
-// class etc.
 private val AGGREGATE_CLASS_DECL = Regex("""\bclass\s+(\w+)\s+private\s+constructor\s*\([^)]*\)\s*\{""")
 
-// Only catches property declarations(`var NAME: Type`) listed at the top level of the class body — var
-// must come at the very start of the line(ignoring whitespace), so a line already carrying a different
-// access modifier like `private val ...`, or local code inside a function, won't match.
 private val VAR_PROPERTY_LINE = Regex("""^\s*var\s+(\w+)\s*:""")
 
 private fun extractBalancedBody(code: String, openBraceIndex: Int): String? {
@@ -36,13 +28,6 @@ private fun extractBalancedBody(code: String, openBraceIndex: Int): String? {
     return null
 }
 
-/**
- * Truncates the body to just before `companion object` or the first `fun` declaration, to narrow
- * scanning to only the property-declaration section — since every Aggregate/Entity in this repository
- * (Account/Payment/Refund/Card/Credential/Transaction) follows the same
- * "properties listed → companion object → domain methods" order, this avoids falsely treating a local
- * variable inside a domain method as a property.
- */
 private fun propertyZone(body: String): String {
     val companionIdx = body.indexOf("companion object").let { if (it == -1) body.length else it }
     val funIdx = Regex("""\bfun\s+\w+\s*\(""").find(body)?.range?.first ?: body.length
@@ -50,12 +35,6 @@ private fun propertyZone(body: String): String {
     return body.substring(0, end)
 }
 
-/**
- * [R4] aggregate-no-public-setters — an Aggregate/Entity in domain/(the `class X private
- * constructor()` idiom) must have every `var` property as `private set`. A public setter would allow
- * external code to assign directly, bypassing domain methods, like `account.status = ...` — breaking
- * the principle that "state changes must only ever go through a domain method"(tactical-ddd.md).
- */
 fun checkAggregateNoPublicSetters(rootPath: String): RuleResult {
     val root = File(rootPath)
     val result = RuleResult("aggregate-no-public-setters")

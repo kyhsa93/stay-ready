@@ -136,3 +136,19 @@ gh issue view "$number" --json state,url
 - 취소 직후 지연된 예약 이벤트가 도착해도 안내를 재개하지 않는다.
 - 발송 성공 후 응답이 유실되면 처리 이력을 조회해 중복을 방지한다.
 - 정비 지연은 입실 2시간 및 30분 전 경계의 직전·정각·직후를 검사한다.
+
+## 코드 주석 금지
+
+**No comments**는 모든 PR과 main 푸시에서 변경 범위와 무관하게 Git 추적 파일 전체를 검사한다. 제품, 테스트, 도구, CI 설정에도 줄·블록·문서화 주석을 쓰지 않는다. 설명은 문서에 기록한다. 문자열 속 기호와 Python·Bash 첫 줄의 실행 지시문은 허용한다. Gradle 실행 스크립트 두 개는 배포본의 라이선스 고지를 유지하도록 파일 해시로 검사한다. 교체할 때 배포본을 확인하고 해시도 갱신한다.
+
+검사 언어와 문서·이미지 등 제외 형식은 [.github/comments/check.py](../.github/comments/check.py)에 있다. 미등록 파일 형식은 검사에 실패한다. 새 언어를 도입할 때 파서와 테스트를 함께 추가한다. 구문 분석기가 인식하는 주석을 검사하며 문자열에 삽입된 다른 언어의 코드까지 분석하지는 않는다. 워크플로의 run 명령은 Bash로 추가 검사한다.
+
+새 파일은 git add 후 저장소 루트에서 Python 3.14로 확인한다.
+
+```sh
+venv=$(mktemp -d)
+python3 -m venv "$venv"
+"$venv/bin/python" -m pip install --only-binary=:all: -r .github/comments/requirements.txt
+"$venv/bin/python" -B -m unittest discover -s .github/comments
+"$venv/bin/python" -B .github/comments/check.py
+```
