@@ -50,6 +50,10 @@ class JdbcCheckDetails(
                         { rs, _ -> rs.getString(1) to ConditionView(rs.getString(2), rs.getString(3), rs.getTimestamp(4)?.toInstant()) },
                         checkId,
                     ).toMap()
-            record.copy(conditions = conditions)
+            val evidence =
+                listOf("reservation", "assignment", "housekeeping", "access", "notice").associateWith { kind ->
+                    conditions[kind] ?: ConditionView("unknown", "source-unavailable", null)
+                }
+            record.copy(conditions = evidence)
         }
 }
