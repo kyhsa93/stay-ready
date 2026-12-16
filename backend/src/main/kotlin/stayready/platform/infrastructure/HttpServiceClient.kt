@@ -1,0 +1,70 @@
+package stayready.platform.infrastructure
+
+import org.springframework.core.env.Environment
+import org.springframework.stereotype.Component
+import stayready.platform.application.ServiceClient
+import stayready.platform.application.ServiceResponse
+import stayready.platform.application.fieldText
+import tools.jackson.databind.json.JsonMapper
+import java.io.IOException
+import java.net.URI
+import java.net.URLEncoder
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
+
+@Component
+class HttpServiceClient(
+    env: Environment,
+    mapper: JsonMapper,
+) : ServiceClient,
+    AutoCloseable {
+    private val urls = mapper.readTree(env.getProperty("E2E_URLS", "{}"))
+    private val worker = mapper.readTree(env.getProperty("E2E_TOKENS", "{}")).takeIf { it.has("worker") }?.fieldText("worker")
+    private val timeout = Duration.ofSeconds(5)
+    private val http =
+        HttpClient
+            .newBuilder()
+            .connectTimeout(timeout)
+            .version(HttpClient.Version.HTTP_1_1)
+            .build()
+
+    override fun exchange(
+        service: String,
+        propertyId: String,
+        path: List<String>,
+        query: Map<String, String>,
+        method: String,
+        body: String?,
+    ): ServiceResponse? {
+        val token = worker ?: return null
+        return try {
+            val base = urls.fieldText(service)
+            require(base.matches(Regex("http://127[.]0[.]0[.]1:[0-9]+")))
+            val route =
+                (listOf(propertyId) + path).joinToString("/") {
+                    require(it.isNotBlank() && it != "." && it != "..")
+                    encode(it)
+                }
+            val params = query.entries.joinToString("&") { (key, value) -> encode(key) + "=" + encode(value) }
+            val uri = URI.create("$base/api/v1/properties/$route" + if (params.isEmpty()) "" else "?$params")
+            val request = HttpRequest.newBuilder(uri).timeout(timeout).header("Authorization", "Bearer $token")
+            if (body != null) request.header("Content-Type", "application/json")
+            request.method(method, body?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody())
+            val response = http.send(request.build(), HttpResponse.BodyHandlers.ofString())
+            ServiceResponse(response.statusCode(), response.body())
+        } catch (_: IOException) {
+            null
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private fun encode(value: String) = URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")
+
+    override fun close() = http.close()
+}
