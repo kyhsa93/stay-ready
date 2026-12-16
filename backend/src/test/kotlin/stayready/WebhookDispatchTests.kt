@@ -7,8 +7,9 @@ import org.springframework.mock.env.MockEnvironment
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.testcontainers.mysql.MySQLContainer
 import stayready.delivery.application.Envelope
-import stayready.delivery.application.Receipt
 import stayready.delivery.application.Subscriber
+import stayready.delivery.application.query.ListPendingWebhooksQueryHandler
+import stayready.delivery.domain.Receipt
 import stayready.delivery.infrastructure.JdbcEventStore
 import stayready.platform.application.GrantPageSize
 import stayready.platform.application.HousekeepingRecord
@@ -131,11 +132,12 @@ class WebhookDispatchTests {
                 if (available) current else null
             }
         val mapper = JsonMapper()
-        val inbox = JdbcEventStore(jdbc, tx)
+        val inbox = JdbcEventStore(jdbc, tx, receiver(jdbc, tx))
 
         fun worker() =
             WebhookDeliveryWorker(
-                JdbcEventStore(jdbc, tx),
+                JdbcEventStore(jdbc, tx, receiver(jdbc, tx)),
+                ListPendingWebhooksQueryHandler(inbox),
                 ArrivalSourceEventHandler(
                     StartCheckCommandHandler(JdbcCheckStore(jdbc, tx) {}, Clock.fixed(now, ZoneOffset.UTC)),
                     JdbcImpactedArrivals(jdbc),
@@ -155,7 +157,7 @@ class WebhookDispatchTests {
                     String::class.java,
                 ).requireNoNulls()
         val first = event("same", 10)
-        assertEquals(Receipt.ACCEPTED, inbox.receive(first, now))
+        assertEquals(Receipt.ACCEPTED, receiver(jdbc, tx).receive(first, now))
         val dispatch = worker()
         val pending = inbox.pending(Subscriber.READINESS).single()
         Executors.newFixedThreadPool(2).use { pool ->
@@ -170,7 +172,7 @@ class WebhookDispatchTests {
             assertEquals(1, runs.count { it.get(10, TimeUnit.SECONDS) })
         }
         assertEquals(listOf("pA", "pB"), targets())
-        assertEquals(Receipt.REPLAY, inbox.receive(first, now))
+        assertEquals(Receipt.REPLAY, receiver(jdbc, tx).receive(first, now))
         assertFalse(inbox.consume(Subscriber.READINESS, pending, now) { error("duplicate") })
         assertFalse(worker().readinessNext())
         assertFailsWith<IllegalStateException> {
@@ -181,13 +183,13 @@ class WebhookDispatchTests {
         }
         assertTrue(worker().changeNext { assertEquals("same", it.event.eventId) })
         assertFalse(dispatch.changeNext { error("duplicate") })
-        inbox.receive(event("old", 9), now)
+        receiver(jdbc, tx).receive(event("old", 9), now)
         assertTrue(dispatch.readinessNext())
         assertTrue(dispatch.changeNext { error("stale") })
         assertEquals(listOf("pA", "pB"), targets())
-        inbox.receive(event("missing", null), now)
+        receiver(jdbc, tx).receive(event("missing", null), now)
         assertFalse(dispatch.readinessNext())
-        inbox.receive(event("same", 1, "pms", "ReservationChanged"), now)
+        receiver(jdbc, tx).receive(event("same", 1, "pms", "ReservationChanged"), now)
         assertTrue(dispatch.readinessNext())
         assertEquals(listOf("pA", "pA", "pB"), targets())
         assertTrue(dispatch.changeNext { assertEquals("pms", it.event.producer) })
@@ -203,7 +205,7 @@ class WebhookDispatchTests {
             "access" to "AccessGrantRevoked",
             "messaging" to "GuestNoticeDispatched",
         )) {
-            inbox.receive(event(type, 2, producer, type), now)
+            receiver(jdbc, tx).receive(event(type, 2, producer, type), now)
             assertTrue(dispatch.readinessNext())
             assertTrue(dispatch.changeNext { assertEquals(type, it.event.eventType) })
         }

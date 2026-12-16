@@ -5,8 +5,6 @@ import java.time.Instant
 import java.time.LocalDate
 
 interface ExternalInbox {
-    fun pending(subscriber: Subscriber): List<Envelope>
-
     fun consume(
         subscriber: Subscriber,
         event: Envelope,

@@ -10,8 +10,6 @@ data class Envelope(
     val json: String,
 )
 
-enum class Receipt { ACCEPTED, REPLAY, CONFLICT }
-
 enum class Subscriber(
     val id: String,
 ) {
@@ -25,11 +23,6 @@ interface EventStore {
         now: Instant,
         change: () -> Unit,
     )
-
-    fun receive(
-        event: Envelope,
-        now: Instant,
-    ): Receipt
 
     fun relayNext(now: Instant): Boolean
 

@@ -6,7 +6,8 @@ import org.springframework.context.ApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.mysql.MySQLContainer
 import stayready.delivery.application.Envelope
-import stayready.delivery.application.EventStore
+import stayready.delivery.application.command.ReceiveWebhookCommand
+import stayready.delivery.application.command.ReceiveWebhookCommandHandler
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.Outcome
@@ -172,7 +173,7 @@ class ReservationCancellationTests {
         val ledger = app.getBean(OperationLedger::class.java)
         val cancel = app.getBean(CancelReservationCommandHandler::class.java)
         val tx = app.getBean(Transactions::class.java)
-        val events = app.getBean(EventStore::class.java)
+        val events = app.getBean(ReceiveWebhookCommandHandler::class.java)
         val dispatch = app.getBean(WebhookDeliveryWorker::class.java)
         val command = Command("p", "A", "access-grant", 8, "1205", "{}", "c")
 
@@ -220,7 +221,7 @@ class ReservationCancellationTests {
                 "ReservationCancelled",
                 """{"sourceId":"A","sourceVersion":13,"data":{"reservationId":"A","reservationVersion":13,"status":"cancelled"}}""",
             )
-        events.receive(envelope, now)
+        events.execute(ReceiveWebhookCommand(envelope, now))
         val gate = CountDownLatch(1)
         val late =
             CompletableFuture.supplyAsync {

@@ -1,16 +1,18 @@
 package stayready.delivery.infrastructure
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
-import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 import stayready.delivery.application.Envelope
 import stayready.delivery.application.EventStore
 import stayready.delivery.application.ExternalInbox
 import stayready.delivery.application.HistoricalWebhook
-import stayready.delivery.application.Receipt
 import stayready.delivery.application.Subscriber
+import stayready.delivery.application.command.ReceiveWebhookCommand
+import stayready.delivery.application.command.ReceiveWebhookCommandHandler
 import stayready.delivery.application.event.HistoricalWebhookEvent
+import stayready.delivery.application.query.PendingWebhookReadPort
+import stayready.delivery.domain.Receipt
 import stayready.platform.application.BusinessDay
 import stayready.platform.application.Transactions
 import java.sql.Timestamp
@@ -22,8 +24,10 @@ import java.time.LocalDate
 class JdbcEventStore(
     private val jdbc: JdbcTemplate,
     private val tx: Transactions,
+    private val receiver: ReceiveWebhookCommandHandler,
     private val history: List<HistoricalWebhook> = emptyList(),
 ) : EventStore,
+    PendingWebhookReadPort,
     ExternalInbox {
     override fun publish(
         event: Envelope,
@@ -48,38 +52,6 @@ class JdbcEventStore(
         }
     }
 
-    override fun receive(
-        event: Envelope,
-        now: Instant,
-    ): Receipt =
-        tx.write {
-            try {
-                jdbc.update(
-                    "INSERT INTO event_inbox (producer,event_id,property_id,event_type,envelope_json,received_at) VALUES (?,?,?,?,?,?)",
-                    event.producer,
-                    event.eventId,
-                    event.propertyId,
-                    event.eventType,
-                    event.json,
-                    Timestamp.from(now),
-                )
-                Receipt.ACCEPTED
-            } catch (_: DuplicateKeyException) {
-                val equal =
-                    jdbc.queryForObject(
-                        "SELECT property_id=? AND event_type=? AND envelope_json=CAST(? " +
-                            "AS JSON) FROM event_inbox WHERE producer=? AND event_id=? FOR SHARE",
-                        Boolean::class.java,
-                        event.propertyId,
-                        event.eventType,
-                        event.json,
-                        event.producer,
-                        event.eventId,
-                    )
-                if (equal == true) Receipt.REPLAY else Receipt.CONFLICT
-            }
-        }
-
     override fun relayNext(now: Instant): Boolean =
         tx.write {
             val event =
@@ -89,7 +61,7 @@ class JdbcEventStore(
                         "ORDER BY next_attempt_at,producer,event_id LIMIT 1 FOR UPDATE SKIP LOCKED",
                     Timestamp.from(now),
                 ) ?: return@write false
-            check(receive(event, now) != Receipt.CONFLICT)
+            check(receiver.execute(ReceiveWebhookCommand(event, now)) != Receipt.CONFLICT)
             jdbc.update(
                 "UPDATE event_outbox SET delivered_at=?, delivery_attempts=delivery_attempts+1 WHERE producer=? AND event_id=?",
                 Timestamp.from(now),
