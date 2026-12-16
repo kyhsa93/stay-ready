@@ -20,9 +20,7 @@ import stayready.platform.application.VirtualClock
 import stayready.platform.infrastructure.HttpNoticeSource
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.platform.infrastructure.MySqlConfiguration
-import stayready.readiness.application.command.StartCheckCommandHandler
 import stayready.readiness.application.event.ScheduleRecheckEventHandler
-import stayready.readiness.infrastructure.JdbcCheckStore
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
 import java.time.Duration
@@ -138,7 +136,7 @@ class OperationExecutorTests {
                 ledger.completeHandler,
                 tx,
                 clock,
-                listOf(ScheduleRecheckEventHandler(StartCheckCommandHandler(JdbcCheckStore(jdbc, tx) {}, clock), mapper)),
+                listOf(ScheduleRecheckEventHandler(ReadinessFixture(jdbc, tx) {}.starter(clock), mapper)),
             )
         val probe =
             object : DispatchControl {

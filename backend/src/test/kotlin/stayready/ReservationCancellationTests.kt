@@ -14,11 +14,11 @@ import stayready.dispatch.application.Outcome
 import stayready.platform.application.Transactions
 import stayready.readiness.application.command.CancelReservationCommand
 import stayready.readiness.application.command.CancelReservationCommandHandler
-import stayready.readiness.application.command.CheckStore
 import stayready.readiness.application.command.ExecuteCheckResult
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckResult
 import stayready.readiness.application.worker.WebhookDeliveryWorker
+import stayready.readiness.domain.ReadinessCaseRepository
 import stayready.reporting.application.HistoryProjection
 import stayready.reporting.application.HistoryRow
 import java.time.Instant
@@ -83,8 +83,11 @@ class ReservationCancellationTests {
         )
         jdbc.execute("CREATE TABLE property(property_id VARCHAR(10) PRIMARY KEY,time_zone VARCHAR(30))")
         jdbc.update("INSERT INTO property VALUES('p','Asia/Seoul')")
-        jdbc.execute("CREATE TABLE readiness_problem(property_id VARCHAR(10),reservation_id VARCHAR(10),closed_at DATETIME(6))")
-        jdbc.update("INSERT INTO readiness_problem VALUES ('p','A',NULL)")
+        jdbc.execute(
+            "CREATE TABLE readiness_problem(property_id VARCHAR(10),reservation_id VARCHAR(10),closed_at DATETIME(6)," +
+                "problem_id VARCHAR(128),target_key VARCHAR(128),reason_code VARCHAR(64),opened_at DATETIME(6))",
+        )
+        jdbc.update("INSERT INTO readiness_problem VALUES ('p','A',NULL,'id','1205','fault',NOW())")
         jdbc.execute(
             "CREATE TABLE change_case(change_id VARCHAR(10),property_id VARCHAR(10),reservation_id VARCHAR(10),stage VARCHAR(30)," +
                 "blocked_reason VARCHAR(30),row_version BIGINT,updated_at DATETIME(6))",
@@ -146,7 +149,11 @@ class ReservationCancellationTests {
         val approval = HistoryRow("p", "A", now, "approval", "approved", changeId = "c")
         val writes = List(2) { CompletableFuture.supplyAsync { history.record(approval) } }
         assertEquals(1, writes.count { it.get(5, TimeUnit.SECONDS) })
-        val store = app.getBean(CheckStore::class.java)
+        val store =
+            ReadinessFixture(
+                app.getBean(ReadinessCaseRepository::class.java),
+                app.getBean(stayready.platform.application.Transactions::class.java),
+            )
         val ticket = (store.start(StartCheckCommand("p", "A", "event"), now) as StartCheckResult.Started).ticket
         val verdict = ExecuteCheckResult.Verdict("not-ready", "urgent", "inspection-incomplete")
         assertFailsWith<IllegalStateException> { store.finish(ticket, now, verdict) { error("rollback") } }

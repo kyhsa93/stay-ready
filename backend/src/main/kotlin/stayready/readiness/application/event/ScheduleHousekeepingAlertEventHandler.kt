@@ -8,6 +8,8 @@ import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
 import stayready.readiness.application.command.CheckEffect
 import stayready.readiness.application.command.HousekeepingDelays
+import stayready.readiness.application.command.ReviseHousekeepingProblemsCommand
+import stayready.readiness.application.command.ReviseHousekeepingProblemsCommandHandler
 import tools.jackson.databind.json.JsonMapper
 
 @Component
@@ -17,31 +19,22 @@ class ScheduleHousekeepingAlertEventHandler(
     private val operations: OperationLedger,
     private val events: EventStore,
     private val mapper: JsonMapper,
+    private val revise: ReviseHousekeepingProblemsCommandHandler,
 ) : CheckEffect {
     override fun handle(event: CheckCompletedEvent) {
+        val problem = revise.execute(ReviseHousekeepingProblemsCommand(event)) ?: return
         val ticket = event.work.ticket
-        val conditions = event.assessment.conditions
-        val assignment = conditions.getValue("assignment")
-        if (assignment.status == "unknown") return
-        val housekeeping = conditions.getValue("housekeeping")
-        if (assignment.status != "met" || housekeeping.status == "met") {
-            delays.resolve(ticket, event.at)
-            return
-        }
-        if (housekeeping.status != "unmet") return
-        val booking = event.evidence.reservation?.value ?: return
-        val version = booking.assignmentVersion ?: return
-        val room = event.evidence.housekeeping?.value ?: return
-        delays.resolve(ticket, event.at, version)
-        val problem = delays.open(ticket, version, event.at)
+        val booking = requireNotNull(event.evidence.reservation).value
+        val version = requireNotNull(booking.assignmentVersion)
+        val room = requireNotNull(event.evidence.housekeeping).value
         val priority = event.advice.priority
         if (priority == "normal" || room.assigneeId.isNullOrBlank()) return
-        val target = "$problem:$priority"
+        val target = "${problem.id}:$priority"
         val details =
             mapOf(
                 "reservationId" to ticket.reservation,
                 "roomId" to room.roomId,
-                "problemId" to problem,
+                "problemId" to problem.id,
                 "priority" to priority,
             )
         val body = mapper.writeValueAsString(details + ("checkInAt" to booking.checkInAt.toString()))

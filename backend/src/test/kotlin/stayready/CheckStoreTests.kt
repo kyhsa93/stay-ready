@@ -10,7 +10,6 @@ import stayready.platform.infrastructure.MySqlConfiguration
 import stayready.readiness.application.command.ExecuteCheckResult
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckResult
-import stayready.readiness.infrastructure.JdbcCheckStore
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -48,7 +47,7 @@ class CheckStoreTests {
                 jdbc.execute("ALTER TABLE arrival ADD check_in_date DATE DEFAULT '2026-12-16'")
                 jdbc.execute("CREATE TABLE property(property_id VARCHAR(10),time_zone VARCHAR(40))")
                 jdbc.update("INSERT INTO property VALUES ('p','Asia/Seoul')")
-                val store = JdbcCheckStore(jdbc, tx) {}
+                val store = ReadinessFixture(jdbc, tx) {}
                 val now = Instant.parse("2026-12-16T06:00:00Z")
 
                 fun manual(key: String) = store.start(StartCheckCommand("p", "A", "manual", key), now)
