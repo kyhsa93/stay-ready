@@ -1,3 +1,7 @@
+import json
+from concurrent.futures import ThreadPoolExecutor
+
+from tests.e2e.test_services import COMMANDS, P, assert_effect
 import requests
 
 from simulator.runtime import Runtime, running
@@ -55,3 +59,48 @@ def test_grants(env):
         runtime.snapshots["access"].expire(first["snapshotId"])
         assert get(cursor=cursor).status_code == 409
         assert env.snapshot("mock_access_grant") == before
+
+
+def test_revoke(env):
+    seed(env)
+    env.sql(
+        """INSERT INTO mock_access_grant(property_id,grant_id,reservation_id,assignment_version,room_id,prepare_key,prepared_at,source_version)
+        VALUES ('p1','other','A',7,'1203','other',UTC_TIMESTAMP(),1)"""
+    )
+    _, path, body, _ = COMMANDS[2]
+    url = env.urls["access"] + P + path
+    headers = {"Authorization": "Bearer " + env.tokens["worker"]}
+
+    def put(target=url, **changes):
+        return requests.put(
+            target, json=dict(body, **changes), headers=headers, timeout=4
+        )
+
+    with running(Runtime(env.variables)):
+        tables = ("mock_access_grant", "event_outbox", "mock_command_receipt")
+        before = env.snapshot(*tables)
+        for change in (
+            dict(roomId="1205"),
+            dict(reservationId="B"),
+            dict(assignmentVersion=8),
+            dict(grantId="missing"),
+        ):
+            assert put(**change).status_code == 409
+        assert put(url.replace("/p1/", "/p2/")).status_code == 409
+        assert env.snapshot(*tables) == before
+        with ThreadPoolExecutor(2) as pool:
+            responses = list(pool.map(put, [url, url]))
+        assert sorted(r.status_code for r in responses) == [200, 201]
+        assert responses[0].json() == responses[1].json()
+        assert_effect(env, "access", path, 0)
+        assert put(url + "-duplicate").status_code == 409
+        assert (
+            requests.get(url, headers=headers, timeout=3).json() == responses[0].json()
+        )
+        assert env.sql(
+            "SELECT grant_id FROM mock_access_grant WHERE revoked_at IS NULL"
+        ) == [dict(grant_id="other")]
+        (event,) = env.sql("SELECT envelope_json FROM event_outbox")
+        data = json.loads(event["envelope_json"])
+        assert data["sourceVersion"] == 2 and data["sourceId"] == "g-old"
+        assert data["data"] == dict(body, operationKey="k2")
