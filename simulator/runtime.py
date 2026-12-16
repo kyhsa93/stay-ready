@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import pymysql
 
-from .access import grants, revoke
+from .access import grants, prepare, revoke
 from .commands import command
 from .messaging import notices
 from .housekeeping import condition
@@ -38,7 +38,11 @@ class Runtime:
             json.loads(env.get("SIM_PROPERTIES", '["p1","p2"]'))
         )
         self.seed = env.get("SIM_SEED", "stayready")
-        self.effects = {"assignment-changes": assign, "access-revocations": revoke}
+        self.effects = {
+            "assignment-changes": assign,
+            "access-revocations": revoke,
+            "access-grants": prepare,
+        }
         self.delivery = Delivery(self)
         self.snapshots = {name: Snapshots() for name in SERVICES}
         self.random = {name: Random(f"{self.seed}:{name}") for name in SERVICES}

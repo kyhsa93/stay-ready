@@ -104,3 +104,60 @@ def test_revoke(env):
         data = json.loads(event["envelope_json"])
         assert data["sourceVersion"] == 2 and data["sourceId"] == "g-old"
         assert data["data"] == dict(body, operationKey="k2")
+
+
+def test_prepare(env):
+    seed(env, 8)
+    _, path, body, _ = COMMANDS[3]
+    url = env.urls["access"] + P + path
+    headers = {"Authorization": "Bearer " + env.tokens["worker"]}
+
+    def put(target=url, **changes):
+        return requests.put(
+            target, json=dict(body, **changes), headers=headers, timeout=4
+        )
+
+    with running(Runtime(env.variables)):
+        tables = ("mock_access_grant", "mock_command_receipt", "event_outbox")
+        before = env.snapshot(*tables)
+        for invalid in (
+            dict(assignmentVersion=9),
+            dict(roomId="1203"),
+            dict(reservationId="B"),
+            dict(checkOutDate="2026-12-19"),
+        ):
+            assert put(**invalid).status_code == 409
+        env.sql("UPDATE mock_reservation SET status='cancelled'")
+        assert put().status_code == 409
+        env.sql("UPDATE mock_reservation SET status='confirmed'")
+        env.sql("DELETE FROM mock_assignment")
+        assert put().status_code == 409
+        env.sql(
+            """INSERT INTO mock_assignment(property_id,reservation_id,room_id,starts_on,ends_on,origin)
+            VALUES ('p1','A','1205','2026-12-16','2026-12-17','import')"""
+        )
+        assert put().status_code == 409
+        assert env.snapshot(*tables) == before
+        env.sql(
+            """INSERT INTO mock_assignment(property_id,reservation_id,room_id,starts_on,ends_on,origin)
+            VALUES ('p1','A','1205','2026-12-17','2026-12-18','import')"""
+        )
+        with ThreadPoolExecutor(2) as pool:
+            pair = list(pool.map(put, [url, url]))
+        assert sorted(r.status_code for r in pair) == [200, 201]
+        assert pair[0].json() == pair[1].json()
+        assert_effect(env, "access", path, 0)
+        assert put(url + "-dup").status_code == 409
+        (event,) = env.sql("SELECT envelope_json FROM event_outbox")
+        grant_id = pair[0].json()["grantId"]
+        envelope = json.loads(event["envelope_json"])
+        assert envelope["sourceId"] == grant_id
+        assert envelope["data"] == dict(
+            grantId=grant_id,
+            reservationId="A",
+            roomId="1205",
+            assignmentVersion=8,
+            operationKey="k3",
+        )
+        (receipt,) = env.sql("SELECT request_json FROM mock_command_receipt")
+        assert json.loads(receipt["request_json"])["checkOutDate"] == "2026-12-18"
