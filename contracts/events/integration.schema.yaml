@@ -1,0 +1,182 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  AssignmentProblemIdentified:
+    type: object
+    properties:
+      eventType:
+        const: AssignmentProblemIdentified
+      producer:
+        const: readiness
+      data:
+        type: object
+        properties:
+          reservationId:
+            type: string
+            minLength: 1
+          reservationVersion:
+            type: integer
+            minimum: 0
+          problemId:
+            type: string
+            minLength: 1
+          roomId:
+            anyOf:
+              - type: string
+                minLength: 1
+              - type: "null"
+          checkInDate:
+            type: string
+            format: date
+          checkOutDate:
+            type: string
+            format: date
+          reasonCode:
+            type: string
+            minLength: 1
+          observedAt:
+            type: string
+            format: date-time
+        required:
+          - reservationId
+          - reservationVersion
+          - problemId
+          - roomId
+          - checkInDate
+          - checkOutDate
+          - reasonCode
+          - observedAt
+        additionalProperties: false
+    required:
+      - eventType
+      - producer
+      - data
+  ReadinessCheckCompleted:
+    type: object
+    properties:
+      eventType:
+        const: ReadinessCheckCompleted
+      producer:
+        const: readiness
+      data:
+        type: object
+        properties:
+          reservationId:
+            type: string
+            minLength: 1
+          checkId:
+            type: string
+            minLength: 1
+          assignmentVersion:
+            type: integer
+            minimum: 0
+          noticeId:
+            type: string
+            minLength: 1
+          readiness:
+            type: string
+            enum:
+              - ready
+              - not-ready
+              - excluded
+          reasonCodes:
+            type: array
+            items:
+              type: string
+              minLength: 1
+          checkGeneration:
+            type: integer
+            minimum: 1
+          checkedAt:
+            type: string
+            format: date-time
+        required:
+          - reservationId
+          - checkId
+          - assignmentVersion
+          - noticeId
+          - readiness
+          - reasonCodes
+          - checkGeneration
+          - checkedAt
+        additionalProperties: false
+    required:
+      - eventType
+      - producer
+      - data
+oneOf:
+  - allOf:
+      - type: object
+        properties:
+          eventId:
+            type: string
+            minLength: 1
+          eventType:
+            type: string
+            minLength: 1
+          schemaVersion:
+            const: 1
+          producer:
+            type: string
+            minLength: 1
+          propertyId:
+            type: string
+            minLength: 1
+          sourceId:
+            type: string
+            minLength: 1
+          sourceVersion:
+            type: integer
+            minimum: 0
+          occurredAt:
+            type: string
+            format: date-time
+          data:
+            type: object
+          causationId:
+            type: string
+            minLength: 1
+          changeId:
+            type: string
+            minLength: 1
+        required:
+          - eventId
+          - eventType
+          - schemaVersion
+          - producer
+          - propertyId
+          - sourceId
+          - sourceVersion
+          - occurredAt
+          - data
+        additionalProperties: false
+      - oneOf:
+          - $ref: "#/$defs/AssignmentProblemIdentified"
+          - $ref: "#/$defs/ReadinessCheckCompleted"
+  - $ref: ../stayready/openapi.yaml#/components/schemas/pmsEvent
+  - $ref: ../stayready/openapi.yaml#/components/schemas/accessEvent
+  - $ref: ../stayready/openapi.yaml#/components/schemas/messagingEvent
+  - $ref: ../stayready/openapi.yaml#/components/schemas/housekeepingEvent
+properties:
+  occurredAt:
+    type: string
+    format: date-time
+    pattern: ([Zz]|[+-][0-9]{2}:[0-9]{2})$
+  data:
+    type: object
+    properties:
+      observedAt:
+        type: string
+        format: date-time
+        pattern: ([Zz]|[+-][0-9]{2}:[0-9]{2})$
+      checkedAt:
+        type: string
+        format: date-time
+        pattern: ([Zz]|[+-][0-9]{2}:[0-9]{2})$
+      checkInAt:
+        type: string
+        format: date-time
+        pattern: ([Zz]|[+-][0-9]{2}:[0-9]{2})$
+      dispatchedAt:
+        type: string
+        format: date-time
+        pattern: ([Zz]|[+-][0-9]{2}:[0-9]{2})$

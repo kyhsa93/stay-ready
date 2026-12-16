@@ -1,0 +1,441 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$defs:
+  ReadinessAssessmentChanged:
+    type: object
+    properties:
+      eventType:
+        const: ReadinessAssessmentChanged
+      producer:
+        const: readiness
+      data:
+        type: object
+        properties:
+          reservationId:
+            type: string
+            minLength: 1
+          reservationVersion:
+            type: integer
+            minimum: 0
+          previous:
+            type: object
+            properties:
+              readiness:
+                type: string
+                enum:
+                  - ready
+                  - not-ready
+                  - excluded
+              priority:
+                type: string
+                enum:
+                  - normal
+                  - watch
+                  - urgent
+              reasonCodes:
+                type: array
+                items:
+                  type: string
+                  minLength: 1
+            required:
+              - readiness
+              - priority
+              - reasonCodes
+            additionalProperties: false
+          current:
+            type: object
+            properties:
+              readiness:
+                type: string
+                enum:
+                  - ready
+                  - not-ready
+                  - excluded
+              priority:
+                type: string
+                enum:
+                  - normal
+                  - watch
+                  - urgent
+              reasonCodes:
+                type: array
+                items:
+                  type: string
+                  minLength: 1
+            required:
+              - readiness
+              - priority
+              - reasonCodes
+            additionalProperties: false
+          observedAt:
+            type: string
+            format: date-time
+        required:
+          - reservationId
+          - reservationVersion
+          - previous
+          - current
+          - observedAt
+        additionalProperties: false
+    required:
+      - eventType
+      - producer
+      - data
+  AssignmentProblemDetected:
+    type: object
+    properties:
+      eventType:
+        const: AssignmentProblemDetected
+      producer:
+        const: readiness
+      data:
+        type: object
+        properties:
+          reservationId:
+            type: string
+            minLength: 1
+          reservationVersion:
+            type: integer
+            minimum: 0
+          problemId:
+            type: string
+            minLength: 1
+          roomId:
+            anyOf:
+              - type: string
+                minLength: 1
+              - type: "null"
+          checkInDate:
+            type: string
+            format: date
+          checkOutDate:
+            type: string
+            format: date
+          reasonCode:
+            type: string
+            minLength: 1
+          observedAt:
+            type: string
+            format: date-time
+        required:
+          - reservationId
+          - reservationVersion
+          - problemId
+          - roomId
+          - checkInDate
+          - checkOutDate
+          - reasonCode
+          - observedAt
+        additionalProperties: false
+    required:
+      - eventType
+      - producer
+      - data
+  HousekeepingAlertBecameDue:
+    type: object
+    properties:
+      eventType:
+        const: HousekeepingAlertBecameDue
+      producer:
+        const: readiness
+      data:
+        type: object
+        properties:
+          reservationId:
+            type: string
+            minLength: 1
+          reservationVersion:
+            type: integer
+            minimum: 0
+          problemId:
+            type: string
+            minLength: 1
+          roomId:
+            type: string
+            minLength: 1
+          priority:
+            type: string
+            enum:
+              - watch
+              - urgent
+          operationKey:
+            type: string
+            minLength: 1
+        required:
+          - reservationId
+          - reservationVersion
+          - problemId
+          - roomId
+          - priority
+          - operationKey
+        additionalProperties: false
+    required:
+      - eventType
+      - producer
+      - data
+  RoomChangeProposed:
+    type: object
+    properties:
+      eventType:
+        const: RoomChangeProposed
+      producer:
+        const: room-change
+      data:
+        type: object
+        properties:
+          reservationId:
+            type: string
+            minLength: 1
+          reservationVersion:
+            type: integer
+            minimum: 0
+          changeId:
+            type: string
+            minLength: 1
+          proposalId:
+            type: string
+            minLength: 1
+          roomId:
+            type: string
+            minLength: 1
+        required:
+          - reservationId
+          - reservationVersion
+          - changeId
+          - proposalId
+          - roomId
+        additionalProperties: false
+    required:
+      - eventType
+      - producer
+      - data
+  RoomChangeApproved:
+    type: object
+    properties:
+      eventType:
+        const: RoomChangeApproved
+      producer:
+        const: room-change
+      data:
+        type: object
+        properties:
+          reservationId:
+            type: string
+            minLength: 1
+          reservationVersion:
+            type: integer
+            minimum: 0
+          changeId:
+            type: string
+            minLength: 1
+          proposalId:
+            type: string
+            minLength: 1
+          roomId:
+            type: string
+            minLength: 1
+          approvedBy:
+            type: string
+            minLength: 1
+        required:
+          - reservationId
+          - reservationVersion
+          - changeId
+          - proposalId
+          - roomId
+          - approvedBy
+        additionalProperties: false
+    required:
+      - eventType
+      - producer
+      - data
+  RoomProposalInvalidated:
+    type: object
+    properties:
+      eventType:
+        const: RoomProposalInvalidated
+      producer:
+        const: room-change
+      data:
+        type: object
+        properties:
+          reservationId:
+            type: string
+            minLength: 1
+          reservationVersion:
+            type: integer
+            minimum: 0
+          changeId:
+            type: string
+            minLength: 1
+          proposalId:
+            type: string
+            minLength: 1
+          roomId:
+            type: string
+            minLength: 1
+          reasonCode:
+            type: string
+            minLength: 1
+        required:
+          - reservationId
+          - reservationVersion
+          - changeId
+          - proposalId
+          - roomId
+          - reasonCode
+        additionalProperties: false
+    required:
+      - eventType
+      - producer
+      - data
+  OperationOutcomeRecorded:
+    type: object
+    properties:
+      eventType:
+        const: OperationOutcomeRecorded
+      producer:
+        type: string
+        enum:
+          - readiness
+          - room-change
+      data:
+        type: object
+        properties:
+          reservationId:
+            type: string
+            minLength: 1
+          operationKey:
+            type: string
+            minLength: 1
+          status:
+            type: string
+            enum:
+              - succeeded
+              - transient-failure
+              - permanent-failure
+              - unknown
+        required:
+          - reservationId
+          - operationKey
+          - status
+        additionalProperties: false
+    required:
+      - eventType
+      - producer
+      - data
+  PendingOperationsCancelled:
+    type: object
+    properties:
+      eventType:
+        const: PendingOperationsCancelled
+      producer:
+        type: string
+        enum:
+          - readiness
+          - room-change
+      data:
+        type: object
+        properties:
+          reservationId:
+            type: string
+            minLength: 1
+          reservationVersion:
+            type: integer
+            minimum: 0
+          operationKeys:
+            type: array
+            items:
+              type: string
+              minLength: 1
+            uniqueItems: true
+          reasonCode:
+            type: string
+            minLength: 1
+        required:
+          - reservationId
+          - reservationVersion
+          - operationKeys
+          - reasonCode
+        additionalProperties: false
+    required:
+      - eventType
+      - producer
+      - data
+allOf:
+  - type: object
+    properties:
+      eventId:
+        type: string
+        minLength: 1
+      eventType:
+        type: string
+        minLength: 1
+      schemaVersion:
+        const: 1
+      producer:
+        type: string
+        minLength: 1
+      propertyId:
+        type: string
+        minLength: 1
+      sourceId:
+        type: string
+        minLength: 1
+      sourceVersion:
+        type: integer
+        minimum: 0
+      occurredAt:
+        type: string
+        format: date-time
+      data:
+        type: object
+      causationId:
+        type: string
+        minLength: 1
+      changeId:
+        type: string
+        minLength: 1
+    required:
+      - eventId
+      - eventType
+      - schemaVersion
+      - producer
+      - propertyId
+      - sourceId
+      - sourceVersion
+      - occurredAt
+      - data
+    additionalProperties: false
+  - oneOf:
+      - $ref: "#/$defs/ReadinessAssessmentChanged"
+      - $ref: "#/$defs/AssignmentProblemDetected"
+      - $ref: "#/$defs/HousekeepingAlertBecameDue"
+      - $ref: "#/$defs/RoomChangeProposed"
+      - $ref: "#/$defs/RoomChangeApproved"
+      - $ref: "#/$defs/RoomProposalInvalidated"
+      - $ref: "#/$defs/OperationOutcomeRecorded"
+      - $ref: "#/$defs/PendingOperationsCancelled"
+properties:
+  occurredAt:
+    type: string
+    format: date-time
+    pattern: ([Zz]|[+-][0-9]{2}:[0-9]{2})$
+  data:
+    type: object
+    properties:
+      observedAt:
+        type: string
+        format: date-time
+        pattern: ([Zz]|[+-][0-9]{2}:[0-9]{2})$
+      checkedAt:
+        type: string
+        format: date-time
+        pattern: ([Zz]|[+-][0-9]{2}:[0-9]{2})$
+      checkInAt:
+        type: string
+        format: date-time
+        pattern: ([Zz]|[+-][0-9]{2}:[0-9]{2})$
+      dispatchedAt:
+        type: string
+        format: date-time
+        pattern: ([Zz]|[+-][0-9]{2}:[0-9]{2})$
