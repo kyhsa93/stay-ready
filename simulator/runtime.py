@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import pymysql
 
 from .commands import command
+from .housekeeping import condition
 from .outbox import Delivery
 from .paging import Snapshots
 from .pms import arrivals, available_rooms, reservation
@@ -67,6 +68,10 @@ def error(status, code, message):
 
 
 def dispatch(runtime, service, request):
+    if service == "housekeeping" and request.command == "GET":
+        match = re.fullmatch(r"rooms/([^/]+)/condition", request.resource)
+        if match:
+            return condition(runtime, request.property_id, match[1])
     if service == "pms" and request.command == "GET":
         if request.resource == "reservations":
             return arrivals(runtime, request)
