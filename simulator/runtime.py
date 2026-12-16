@@ -11,6 +11,7 @@ import pymysql
 
 from .access import grants, prepare, revoke
 from .commands import command
+from .control import Control
 from .messaging import notices, send_notice
 from .housekeeping import alert, condition
 from .outbox import Delivery
@@ -39,6 +40,11 @@ class Runtime:
         )
         self.seed = env.get("SIM_SEED", "stayready")
         self.command_failures = {}
+        self.controls = (
+            {s: Control(s) for s in SERVICES}
+            if env.get("E2E_CONTROL_ENABLED") == "1"
+            else {}
+        )
         self.effects = {
             "assignment-changes": assign,
             "access-revocations": revoke,
@@ -123,6 +129,11 @@ class Handler(BaseHTTPRequestHandler):
             return error(401, "authentication-required", "인증이 필요합니다")
         if token != runtime.tokens["worker"]:
             return error(403, "access-denied", "서비스 접근을 거부했습니다")
+        control = runtime.controls.get(self.server.service)
+        if self.command == "POST":
+            if self.path == "/__control" and control:
+                return control.handle(runtime, self)
+            return error(404, "not-found", "제어 경로가 없습니다")
         match = re.fullmatch(
             r"/api/v1/properties/([^/]+)/(.+)", urlsplit(self.path).path
         )
@@ -131,6 +142,8 @@ class Handler(BaseHTTPRequestHandler):
         self.property_id, self.resource = match.groups()
         if self.property_id not in runtime.properties:
             return error(403, "access-denied", "지점 접근을 거부했습니다")
+        if control:
+            return control.dispatch(runtime, self)
         return self.server.dispatch(runtime, self.server.service, self)
 
     def do_GET(self):
@@ -140,6 +153,9 @@ class Handler(BaseHTTPRequestHandler):
             status, data, headers = error(
                 503, "source-unavailable", "데이터를 확인할 수 없습니다"
             )
+        if getattr(self, "drop", False):
+            self.close_connection = True
+            return
         body = json.dumps(data, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -150,6 +166,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     do_PUT = do_GET
+    do_POST = do_GET
 
 
 @contextmanager
@@ -175,4 +192,6 @@ def running(runtime, route=dispatch):
             stack.callback(thread.join)
             stack.callback(server.shutdown)
         stack.enter_context(runtime.delivery.running())
+        for control in runtime.controls.values():
+            stack.callback(control.close)
         yield servers
