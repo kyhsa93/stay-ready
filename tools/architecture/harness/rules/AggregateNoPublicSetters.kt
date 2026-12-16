@@ -11,7 +11,7 @@ private fun stripComments(content: String): String =
 
 private val AGGREGATE_CLASS_DECL = Regex("""\bclass\s+(\w+)\s+private\s+constructor\s*\([^)]*\)\s*\{""")
 
-private val VAR_PROPERTY_LINE = Regex("""^\s*var\s+(\w+)\s*:""")
+private val VAR_PROPERTY_LINE = Regex("""^\s*var\s+(\w+)\s*[:=]""")
 
 private fun extractBalancedBody(code: String, openBraceIndex: Int): String? {
     if (code.getOrNull(openBraceIndex) != '{') return null

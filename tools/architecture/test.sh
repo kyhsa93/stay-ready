@@ -23,6 +23,21 @@ class Controller(val store: sample.rooms.infrastructure.RoomStore)' > bad/sample
 echo 'package sample.rooms.domain
 annotation class Service
 @Service class BadService' > bad/sample/rooms/domain/BadService.kt
+rmdir good/sample/reservations/domain
+mkdir -p good/sample/rooms/application/{command,query} good/test bad/src/main/resources
+printf 'package sample.rooms.application.command\nclass CreateRoom\n' > good/sample/rooms/application/command/CreateRoom.kt
+printf 'package sample.rooms.application.query\nclass RoomView\n' > good/sample/rooms/application/query/RoomView.kt
+printf 'package sample.rooms.infrastructure\nclass RoomStore\n' > good/sample/rooms/infrastructure/RoomStore.kt
+printf 'package sample.rooms.interfaces\nclass NotificationE2ETest\n' > good/test/NotificationE2ETest.kt
+printf 'spring.jpa.hibernate.ddl-auto=validate\nspring.jpa.hibernate.ddl-auto=update\n' > bad/src/main/resources/application.properties
+printf 'package sample.bypass\nclass Bypass\n' > bad/Bypass.kt
+mkdir -p bad/src/main/kotlin/stayready/one/domain bad/src/main/kotlin/stayready/two/domain
+printf 'package stayready.one.domain\nimport stayready.two.domain.Other\nclass One\n' > bad/src/main/kotlin/stayready/one/domain/One.kt
+printf 'package stayready.two.domain\nclass Other\n' > bad/src/main/kotlin/stayready/two/domain/Other.kt
+printf 'package sample.rooms.domain\nclass First private constructor(val next: Second)\n' > bad/sample/rooms/domain/First.kt
+printf 'package sample.rooms.domain\nclass Second private constructor() {\nvar amount = 0\n}\n' > bad/sample/rooms/domain/Second.kt
+printf 'package sample.rooms.domain\ninterface LostRepository\n' > bad/sample/rooms/domain/LostRepository.kt
+printf 'package sample.rooms.application\nclass BadSql(val connection: java.sql.Connection)\n' > bad/sample/rooms/application/BadSql.kt
 for sample in good bad; do
   kotlinc "$sample" -d "$sample-classes"
 done
@@ -31,20 +46,7 @@ if java -cp "$CHECK_CP" VerifyKt bad bad-classes > result 2>&1; then
   echo "위반 예시가 통과했습니다." >&2
   exit 1
 fi
-for expected in domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle; do
-  grep -Fq "$expected" result || { cat result; echo "누락된 규칙 $expected"; exit 1; }
+for expected in domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
+  grep -q "^$expected:" result || { cat result; echo "누락된 규칙 $expected"; exit 1; }
 done
 echo '정상 예시와 위반 예시 검증 완료'
-
-mkdir bootstrap
-printf 'package stayready\nclass StayReadyApplication\nfun main() {}\n' > bootstrap/StayReadyApplication.kt
-kotlinc bootstrap -d bootstrap-classes
-java -cp "$CHECK_CP" VerifyKt bootstrap bootstrap-classes
-echo 'package stayready.rooms.application
-class FindRoom' > bootstrap/FindRoom.kt
-kotlinc bootstrap -d bootstrap-classes
-if java -cp "$CHECK_CP" VerifyKt bootstrap bootstrap-classes > result 2>&1; then
-  echo "도메인 없이 추가한 클래스가 통과했습니다." >&2
-  exit 1
-fi
-grep -Fq 'package-structure:' result

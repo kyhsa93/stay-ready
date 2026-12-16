@@ -11,9 +11,42 @@ import java.io.File
 import kotlin.system.exitProcess
 
 private val sourceRules: List<Rule> = listOf(
-    ::checkFileNaming, ::checkDomainPurity, ::checkControllerPlacement,
-    ::checkRepositoryAnnotation, ::checkServiceAnnotation, ::checkAggregateNoPublicSetters,
-    ::checkCqrsPattern, ::checkNoLoggingInDomain,
+    ::checkAggregateIdFormat,
+    ::checkAggregateNoPublicSetters,
+    ::checkControllerPlacement,
+    ::checkCqrsPattern,
+    ::checkDockerfileConventions,
+    ::checkDomainLayerIsolation,
+    ::checkDomainPurity,
+    ::checkErrorResponseSchema,
+    ::checkEventPlacement,
+    ::checkFileNaming,
+    ::checkInterfaceNoInfrastructure,
+    ::checkNoCrossAggregateReference,
+    ::checkNoCrossBcDomainImport,
+    ::checkNoCrossBcRepositoryInApplication,
+    ::checkNoDirectEnvAccessOutsideConfig,
+    ::checkNoEventPublisherInCommand,
+    ::checkNoGenericResponseKeys,
+    ::checkNoLoggingInDomain,
+    ::checkNoOrmAutosyncInProdConfig,
+    ::checkNoSilentCatch,
+    ::checkNotificationE2eTest,
+    ::checkOpenApiOperationDocumented,
+    ::checkOutboxNoSyncDrain,
+    ::checkPackageStructure,
+    ::checkQueryHandlerNoRawAggregate,
+    ::checkRateLimitWired,
+    ::checkRepositoryAnnotation,
+    ::checkRepositoryNaming,
+    ::checkSchedulerInInfrastructureOnly,
+    ::checkSealedException,
+    ::checkServiceAnnotation,
+    ::checkSharedInfra,
+    ::checkSoftDeleteFilter,
+    ::checkTransactionBoundary,
+    ::checkTypedErrorsOnly,
+    ::checkUtcTimestampSource,
 )
 
 private val forbidden = mapOf(
@@ -41,8 +74,20 @@ private object Contexts : SliceAssignment {
 fun main(args: Array<String>) {
     val sources = File(args.first()).absolutePath
     val errors = sortedSetOf<String>()
+    require(sourceRules.size == 36)
+    val project = File(sources)
+    val kotlin = File(project, "src/main/kotlin")
+    for (file in harness.collectKtFiles(kotlin)) {
+        val expected = file.parentFile.relativeTo(kotlin).path.replace(File.separatorChar, '.')
+        if (file.useLines { lines -> lines.firstOrNull { it.startsWith("package ") }?.trim() } != "package $expected") {
+            errors.add("package-path: ${file.relativeTo(kotlin)}")
+        }
+    }
+    val sections = mutableSetOf<String>()
     for (rule in sourceRules) {
         val result = rule(sources)
+        require(sections.add(result.section))
+        println("${result.section} PASS=${result.count(Kind.PASS)} FAIL=${result.count(Kind.FAIL)} SKIP=${result.count(Kind.SKIP)}")
         for (finding in result.findings.filter { it.kind == Kind.FAIL }) {
             errors.add("${result.section}: ${finding.name} ${finding.reason}")
         }
@@ -51,12 +96,31 @@ fun main(args: Array<String>) {
     ArchConfiguration.get().setResolveMissingDependenciesFromClassPath(false)
     val classes = ClassFileImporter().importPaths(args.drop(1).map { File(it).toPath() })
     val locations = classes.mapNotNull { it.location() }
-    val bootstrapOnly = classes.map { it.name }.toSet() ==
-        setOf("stayready.StayReadyApplication", "stayready.StayReadyApplicationKt")
-    if (bootstrapOnly) {
-        println("서버 진입점만 존재합니다. 도메인 구현은 아직 검증되지 않았습니다.")
-    } else if (locations.none { it.layer == "domain" }) {
+    val entrypoints = setOf("stayready.StayReadyApplication", "stayready.StayReadyApplicationKt")
+    for (origin in classes) {
+        if (origin.name !in entrypoints && (origin.location() == null || origin.packageName.split('.').getOrNull(2) !in forbidden)) {
+            errors.add("unclassified: ${origin.name}")
+        }
+    }
+    if (locations.none { it.layer == "domain" }) {
         errors.add("package-structure: <context>.domain 패키지의 컴파일된 클래스가 없습니다.")
+    }
+    val entities = classes.filter { it.isAnnotatedWith("jakarta.persistence.Entity") }
+    val repositories = classes.filter { it.isInterface && it.location()?.layer == "domain" && it.simpleName.endsWith("Repository") }
+    if (project.name == "backend") {
+        if (entities.isEmpty() || repositories.isEmpty()) errors.add("jpa: 운영 엔티티 또는 도메인 저장소 누락")
+        if (!classes.map { it.name }.containsAll(entrypoints)) errors.add("bootstrap: 서버 진입점 누락")
+    }
+    for (repository in repositories) {
+        val implementations = classes.filter { !it.isInterface && repository in it.allRawInterfaces }
+        val adapter = implementations.singleOrNull()
+        if (adapter == null || !adapter.isAnnotatedWith("org.springframework.stereotype.Repository") ||
+            adapter.packageName != repository.location()!!.context + ".infrastructure.persistence") {
+            errors.add("repository-adapter: ${repository.name}")
+        }
+    }
+    for (entity in entities) {
+        if (entity.packageName.split('.').drop(2).take(2) != listOf("infrastructure", "persistence")) errors.add("entity-placement: ${entity.name}")
     }
     for (origin in classes) {
         val from = origin.location() ?: continue
@@ -67,6 +131,10 @@ fun main(args: Array<String>) {
             if (from.layer == "domain" && listOf("org.springframework.", "jakarta.persistence.",
                     "javax.persistence.", "org.hibernate.").any { target.name.startsWith(it) }) {
                 errors.add("domain-framework: $edge")
+            }
+            if (from.layer != "infrastructure" && listOf("java.sql.", "javax.sql.", "org.springframework.jdbc.",
+                    "jakarta.persistence.", "org.hibernate.", "org.springframework.orm.").any { target.name.startsWith(it) }) {
+                errors.add("persistence-boundary: $edge")
             }
             if (to == null || target !in classes) continue
             if (to.layer in forbidden.getValue(from.layer)) errors.add("${from.layer}-layer: $edge")

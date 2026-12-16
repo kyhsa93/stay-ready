@@ -15,10 +15,6 @@ export PATH="$work/kotlinc/bin:$PATH"
 export CHECK_CP="$work/check.jar:$work/archunit.jar:$work/slf4j.jar"
 kotlinc tools/architecture/{harness,Verify.kt} -cp "$work/archunit.jar" -include-runtime -d "$work/check.jar"
 bash tools/architecture/test.sh
-if [[ ! -d backend ]]; then
-  echo 'backend/가 없어 예제만 검증했습니다.'
-  exit 0
-fi
 if [[ ! -f backend/gradlew || ! -d backend/src/main/kotlin ]]; then
   echo 'backend/gradlew 및 backend/src/main/kotlin 경로를 확인하세요.' >&2
   exit 1
@@ -26,4 +22,4 @@ fi
 (cd backend && bash gradlew --no-daemon clean classes)
 classes=(backend/build/classes/kotlin/main)
 if [[ -d backend/build/classes/java/main ]]; then classes+=(backend/build/classes/java/main); fi
-java -cp "$CHECK_CP" VerifyKt backend/src/main/kotlin "${classes[@]}"
+java -cp "$CHECK_CP" VerifyKt backend "${classes[@]}"
