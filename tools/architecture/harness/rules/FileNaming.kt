@@ -5,7 +5,6 @@ import java.io.File
 
 private val PASCAL_CASE = Regex("^[A-Z][A-Za-z0-9]*$")
 
-/** [1] Checks that file names are PascalCase */
 fun checkFileNaming(rootPath: String): RuleResult {
     val root = File(rootPath)
     val result = RuleResult("file-naming")

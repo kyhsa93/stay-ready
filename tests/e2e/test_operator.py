@@ -457,7 +457,6 @@ def test_u11_evaluation(env):
         ("B", None),
     }
     metrics = data["comparisons"][0]["metrics"]
-    # Accept keyed metrics or named metric records. Compare all five named values.
     if isinstance(metrics, list):
         metrics = {m["metric"]: m for m in metrics}
     assert set(metrics) == set(expected)

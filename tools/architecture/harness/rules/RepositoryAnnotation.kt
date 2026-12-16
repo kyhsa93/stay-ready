@@ -3,7 +3,6 @@ package harness.rules
 import harness.*
 import java.io.File
 
-/** [2] @Repository — allowed only in infrastructure/ */
 fun checkRepositoryAnnotation(rootPath: String): RuleResult {
     val root = File(rootPath)
     val result = RuleResult("repository-annotation")

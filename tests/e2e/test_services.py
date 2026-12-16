@@ -230,7 +230,6 @@ def command_snapshot(env, table):
             )
         )
     state = env.snapshot(*tables, "event_outbox")
-    # 배달 횟수와 시각은 정상적인 비동기 전달 중에도 바뀐다.
     fields = (
         "producer",
         "event_id",

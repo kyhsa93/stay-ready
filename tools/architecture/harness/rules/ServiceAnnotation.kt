@@ -3,7 +3,6 @@ package harness.rules
 import harness.*
 import java.io.File
 
-/** [3] @Service — allowed only in application/ */
 fun checkServiceAnnotation(rootPath: String): RuleResult {
     val root = File(rootPath)
     val result = RuleResult("service-annotation")

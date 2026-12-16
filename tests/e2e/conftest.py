@@ -91,7 +91,6 @@ class Environment:
         self.process = None
         self.start_lock = threading.Lock()
         self.tokens = {actor: secrets.token_urlsafe(24) for actor in ACTORS}
-        # Reserve distinct ephemeral addresses together; release before launch.
         sockets = []
         try:
             self.urls = {}

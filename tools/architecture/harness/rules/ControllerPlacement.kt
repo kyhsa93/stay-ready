@@ -5,7 +5,6 @@ import java.io.File
 
 private val REST_CONTROLLER = Regex("@RestController\\b")
 
-/** [5] @RestController — allowed only in interfaces/ */
 fun checkControllerPlacement(rootPath: String): RuleResult {
     val root = File(rootPath)
     val result = RuleResult("controller-placement")
