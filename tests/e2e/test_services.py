@@ -334,6 +334,7 @@ def test_retry_rejected_without_side_effect(
 ):
     import json
 
+    failure = {"reasonCode": "invalid-target"} if prior == "failed" else None
     seed(env)
     env.sql(
         """INSERT INTO mock_command_receipt(service,property_id,operation_key,request_json,status,retryable,result_json,updated_at)
@@ -344,11 +345,7 @@ def test_retry_rejected_without_side_effect(
             json.dumps(body),
             prior,
             retryable,
-            (
-                json.dumps({"reasonCode": "permanent-failure"})
-                if prior == "failed"
-                else None
-            ),
+            json.dumps(failure) if failure else None,
         ),
     )
     before = env.snapshot(table, "mock_command_receipt", "event_outbox")
@@ -356,8 +353,10 @@ def test_retry_rejected_without_side_effect(
     assert lookup.status_code == 200
     data = command_body(lookup, path)
     assert data["status"] == prior and data["lastAttemptNo"] == 0
-    if prior == "failed":
-        assert data["reasonCode"] == "invalid-target" and data["retryable"] is False
+    if failure:
+        assert (
+            data["reasonCode"] == failure["reasonCode"] and data["retryable"] is False
+        )
     response = env.request(
         service, "PUT", P + path + "/retry-attempts/1", actor="worker"
     )
