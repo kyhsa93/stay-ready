@@ -71,7 +71,7 @@ def db_sql(config, statement, params=()):
     ) as conn:
         with conn.cursor() as cursor:
             cursor.execute(statement, params if params else None)
-            return cursor.fetchall() if cursor.description else []
+            return list(cursor.fetchall()) if cursor.description else []
 
 
 def until(check, timeout=15):
