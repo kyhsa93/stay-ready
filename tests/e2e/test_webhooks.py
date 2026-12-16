@@ -456,6 +456,11 @@ def seed_approved_change(env):
             "(%s,'p1','A','change',%s,%s,%s,%s,'in-flight',UTC_TIMESTAMP(),UTC_TIMESTAMP())",
             (key, kind, version, target, json.dumps(request)),
         )
+        env.sql(
+            "INSERT INTO operation_attempt(operation_key,attempt_no,status,scheduled_at,handed_off_at) "
+            "VALUES (%s,0,'in-flight',UTC_TIMESTAMP(),UTC_TIMESTAMP())",
+            (key,),
+        )
 
 
 @pytest.mark.parametrize("first", ["pms", "access"])
@@ -621,3 +626,8 @@ def test_webhook_seed_integrity(env):
         "SELECT notice_id FROM mock_guest_notice WHERE property_id='p1' "
         "AND status='succeeded'"
     ) == [{"notice_id": "n-old"}]
+    assert env.sql(
+        "SELECT operation_key FROM operation_attempt WHERE attempt_no=0 "
+        "AND status='in-flight' AND handed_off_at IS NOT NULL AND finished_at IS NULL "
+        "ORDER BY operation_key"
+    ) == [{"operation_key": "k-pms"}, {"operation_key": "k-revoke"}]
