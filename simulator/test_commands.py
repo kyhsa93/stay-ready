@@ -28,6 +28,23 @@ def test_receipts(env):
                 == 403
             )
             assert put({}).status_code == 400
+            if service == "housekeeping":
+                tables = (
+                    "mock_command_receipt",
+                    "mock_housekeeping_alert",
+                    "event_outbox",
+                )
+                before = env.snapshot(*tables)
+                for invalid in (
+                    "20261216T1600+09:00",
+                    "2026-12-16T16:00+09:00",
+                    "16:00:00+09:00",
+                    "2026-02-30T16:00:00Z",
+                    "2026-12-16T16:00:00",
+                    "2026-12-16T16:00:00+09:60",
+                ):
+                    assert put(dict(body, checkInAt=invalid)).status_code == 400
+                    assert env.snapshot(*tables) == before
             with ThreadPoolExecutor(2) as pool:
                 pair = list(pool.map(put, [body, body]))
             assert sorted(r.status_code for r in pair) == [200, 201]

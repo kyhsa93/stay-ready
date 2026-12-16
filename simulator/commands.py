@@ -51,7 +51,12 @@ def read_body(request, fields):
         raise ValueError
     if "priority" in body and (
         body["priority"] not in ("watch", "urgent")
-        or datetime.fromisoformat(body["checkInAt"]).utcoffset() is None
+        or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-5][0-9]:[0-5][0-9]"
+            r"(?:\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])",
+            body["checkInAt"],
+        )
+        or datetime.fromisoformat(body["checkInAt"].upper()).utcoffset() is None
     ):
         raise ValueError
     return body
