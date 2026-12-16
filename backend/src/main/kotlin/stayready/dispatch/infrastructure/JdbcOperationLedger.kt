@@ -12,7 +12,7 @@ import stayready.dispatch.application.DispatchWork
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.OperationRecovery
 import stayready.dispatch.application.Outcome
-import stayready.dispatch.application.query.ScheduledOperations
+import stayready.dispatch.application.query.ScheduledOperationQuery
 import stayready.dispatch.domain.OperationBasis
 import stayready.dispatch.domain.RecoveryPolicy
 import stayready.platform.application.Transactions
@@ -29,7 +29,7 @@ class JdbcOperationLedger(
     private val history: ReservationHistory? = null,
 ) : OperationLedger,
     OperationRecovery,
-    ScheduledOperations {
+    ScheduledOperationQuery {
     override fun lockKeys(
         property: String,
         reservation: String,

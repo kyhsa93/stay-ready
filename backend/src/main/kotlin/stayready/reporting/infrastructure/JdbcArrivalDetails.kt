@@ -8,8 +8,8 @@ import stayready.platform.application.BusinessDay
 import stayready.platform.application.Transactions
 import stayready.readiness.application.query.CurrentAssessment
 import stayready.readiness.application.query.StoredObservation
-import stayready.reporting.application.query.ArrivalDetail
-import stayready.reporting.application.query.ArrivalDetails
+import stayready.reporting.application.query.ArrivalQuery
+import stayready.reporting.application.query.GetArrivalResult
 import java.time.Clock
 
 @Repository
@@ -18,11 +18,11 @@ class JdbcArrivalDetails(
     private val jdbc: JdbcTemplate,
     private val tx: Transactions,
     private val clock: Clock,
-) : ArrivalDetails {
+) : ArrivalQuery {
     override fun find(
         propertyId: String,
         reservationId: String,
-    ): ArrivalDetail =
+    ): GetArrivalResult =
         tx.snapshot {
             val now = clock.instant()
             val zone =
@@ -66,7 +66,7 @@ class JdbcArrivalDetails(
                         val checkIn = rs.getTimestamp(2).toInstant()
                         val result =
                             CurrentAssessment.from(observations, rs.getString(5) == "ready", room != null, checkIn, now, change?.second)
-                        ArrivalDetail(
+                        GetArrivalResult(
                             reservationId,
                             room,
                             checkIn,

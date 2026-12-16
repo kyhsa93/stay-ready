@@ -6,11 +6,11 @@ import org.junit.jupiter.api.Test
 import org.springframework.mock.env.MockEnvironment
 import stayready.change.domain.AvailableRoom
 import stayready.change.domain.StayRequest
-import stayready.change.infrastructure.HttpAvailabilitySource
+import stayready.change.infrastructure.AvailabilityAdapterImpl
 import stayready.platform.application.Snapshot
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.readiness.application.query.Arrival
-import stayready.readiness.application.query.ReservationResult
+import stayready.readiness.application.query.GetReservationResult
 import stayready.readiness.domain.RoomPeriod
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
@@ -50,7 +50,7 @@ class HttpPmsSourceTests {
                 .withProperty("E2E_TOKENS", """{"worker":"token"}"""),
             mapper,
         )
-    private val pms = HttpPmsSource(client, mapper)
+    private val pms = PmsAdapterImpl(client, mapper)
     private val day = LocalDate.parse("2026-12-16")
     private val time = Instant.parse("2026-12-16T06:00:00Z")
     private val metadata = """"sourceVersion":3,"observedAt":"$time""""
@@ -87,7 +87,7 @@ class HttpPmsSourceTests {
     fun s02PreservesPartialAssignmentAndOverlap() {
         val segment = """{"roomId":"101","startsOn":"$day","endsOn":"2026-12-17"}"""
         replies.add(200 to """{$metadata,$arrival,"assignmentVersion":2,"assignments":[$segment],"overlaps":[$segment]}""")
-        val result = assertIs<ReservationResult.Found>(pms.reservation("p1", "A")).observation
+        val result = assertIs<GetReservationResult.Found>(pms.reservation("p1", "A")).observation
         assertEquals("/api/v1/properties/p1/reservations/A", requests.single())
         assertEquals(3L, result.sourceVersion)
         assertEquals(time, result.observedAt)
@@ -100,21 +100,21 @@ class HttpPmsSourceTests {
     fun s02UnassignedIsDistinctFromMissingAndUnknown() {
         val empty = """{$metadata,$arrival,"assignmentVersion":null,"assignments":[],"overlaps":[]}"""
         replies.add(200 to empty)
-        val found = assertIs<ReservationResult.Found>(pms.reservation("p1", "A")).observation
+        val found = assertIs<GetReservationResult.Found>(pms.reservation("p1", "A")).observation
         assertNull(found.value.assignmentVersion)
         assertEquals(emptyList(), found.value.assignments)
         replies.add(404 to "{}")
-        assertEquals(ReservationResult.Missing, pms.reservation("p1", "A"))
+        assertEquals(GetReservationResult.Missing, pms.reservation("p1", "A"))
         val failures = listOf(503 to "{}", 200 to "{", 200 to empty.replace("overlaps", "missing"), 200 to empty.replace("\"A\"", "\"B\""))
         for (reply in failures) {
             replies.add(reply)
-            assertEquals(ReservationResult.Unknown, pms.reservation("p1", "A"))
+            assertEquals(GetReservationResult.Unknown, pms.reservation("p1", "A"))
         }
     }
 
     @Test
     fun s03AvailabilityUsesFullRequestedPeriodAndDiscardsIncompleteReads() {
-        val source = HttpAvailabilitySource(client, mapper)
+        val source = AvailabilityAdapterImpl(client, mapper)
         val stay = StayRequest("p2", "G +", day, day.plusDays(2), null)
         val room = """{"roomId":"101","grade":"G +"}"""
         repeat(2) {

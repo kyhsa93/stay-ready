@@ -5,19 +5,6 @@ import stayready.readiness.domain.Condition
 import stayready.readiness.domain.ResponsePolicy
 import java.time.Instant
 
-data class StoredObservation(
-    val status: String,
-    val reasonCode: String?,
-    val observedAt: Instant,
-    val lastConfirmedAt: Instant?,
-)
-
-data class ConditionView(
-    val status: String,
-    val reasonCode: String?,
-    val lastConfirmedAt: Instant?,
-)
-
 data class CurrentAssessment(
     val readiness: String,
     val priority: String,

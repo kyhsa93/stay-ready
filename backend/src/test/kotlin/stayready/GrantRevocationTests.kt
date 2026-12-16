@@ -8,13 +8,13 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.testcontainers.mysql.MySQLContainer
-import stayready.change.application.command.GrantRevocations
-import stayready.change.application.command.RevocationStatus
-import stayready.change.application.query.GrantReviews
+import stayready.change.application.command.RevokeGrantsResult
+import stayready.change.application.command.RevokeGrantsService
+import stayready.change.application.query.GetGrantReviewsService
 import stayready.change.infrastructure.JdbcChangeIntake
 import stayready.change.infrastructure.JdbcRevocationQuery
-import stayready.dispatch.application.command.OperationExecutor
-import stayready.dispatch.application.command.OperationResults
+import stayready.dispatch.application.command.ExecuteOperationService
+import stayready.dispatch.application.command.RecordOperationService
 import stayready.dispatch.infrastructure.HttpCommandGateway
 import stayready.dispatch.infrastructure.JdbcOperationLedger
 import stayready.platform.application.GrantPageSize
@@ -100,18 +100,18 @@ class GrantRevocationTests {
         val mapper = JsonMapper()
         val ledger = JdbcOperationLedger(jdbc, tx, JdbcReservationHistory(jdbc, tx))
         val reviews =
-            GrantReviews(
+            GetGrantReviewsService(
                 JdbcChangeIntake(jdbc),
                 JdbcRevocationQuery(jdbc),
                 HttpGrantSource(client, mapper, GrantPageSize().apply { limit = 1 }),
                 clock,
             )
-        val revoke = GrantRevocations(reviews, ledger, tx, clock, mapper)
+        val revoke = RevokeGrantsService(reviews, ledger, tx, clock, mapper)
         val worker =
-            OperationExecutor(
+            ExecuteOperationService(
                 ledger,
                 HttpCommandGateway(client, mapper),
-                OperationResults(ledger, tx, clock),
+                RecordOperationService(ledger, tx, clock),
                 HttpNoticeSource(client, mapper),
                 clock,
                 mapper,
@@ -152,7 +152,7 @@ class GrantRevocationTests {
 
         fun count() = jdbc.queryForObject("SELECT COUNT(*) FROM operation", Int::class.java)
         outage()
-        assertEquals(RevocationStatus.UNKNOWN, revoke.review("c"))
+        assertEquals(RevokeGrantsResult.UNKNOWN, revoke.review("c"))
         assertEquals(0, count())
         assertEquals(4, calls.size)
         page(old)
@@ -172,14 +172,14 @@ class GrantRevocationTests {
         both()
         dispatch("g")
         both()
-        assertEquals(RevocationStatus.WAITING, revoke.review("c"))
+        assertEquals(RevokeGrantsResult.WAITING, revoke.review("c"))
         page()
-        assertEquals(RevocationStatus.CLEAR, revoke.review("c") { error("approval required") })
+        assertEquals(RevokeGrantsResult.CLEAR, revoke.review("c") { error("approval required") })
         jdbc.update("UPDATE arrival SET assignment_version=8,room_id='1205'")
         jdbc.update("UPDATE change_case SET stage='awaiting-confirmations',confirmed_assignment_version=8")
         jdbc.update("INSERT INTO room_proposal VALUES('c','1205','approved')")
         outage()
-        assertEquals(RevocationStatus.UNKNOWN, revoke.review("c") { error("partial") })
+        assertEquals(RevokeGrantsResult.UNKNOWN, revoke.review("c") { error("partial") })
         both()
         assertTrue(revoke.runNext())
         assertEquals(2, count())
@@ -188,7 +188,7 @@ class GrantRevocationTests {
         page(current, "\"next\"")
         page(older.replace("active", "revoked"))
         assertEquals(
-            RevocationStatus.ADVANCED,
+            RevokeGrantsResult.ADVANCED,
             revoke.review("c") {
                 assertTrue(TransactionSynchronizationManager.isActualTransactionActive())
                 it.version == 8L
@@ -196,11 +196,11 @@ class GrantRevocationTests {
         )
         page(current)
         clock.advance(Duration.ofSeconds(120))
-        assertEquals(RevocationStatus.UNKNOWN, revoke.review("c") { error("expired") })
+        assertEquals(RevokeGrantsResult.UNKNOWN, revoke.review("c") { error("expired") })
         page()
-        assertEquals(RevocationStatus.CLEAR, revoke.review("c"))
+        assertEquals(RevokeGrantsResult.CLEAR, revoke.review("c"))
         jdbc.update("UPDATE arrival SET reservation_status='cancelled'")
-        assertEquals(RevocationStatus.STALE, revoke.review("c"))
+        assertEquals(RevokeGrantsResult.STALE, revoke.review("c"))
         assertTrue(replies.isEmpty())
     }
 

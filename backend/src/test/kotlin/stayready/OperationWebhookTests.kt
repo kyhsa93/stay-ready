@@ -9,8 +9,8 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.mysql.MySQLContainer
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
-import stayready.dispatch.application.command.OperationExecutor
-import stayready.readiness.application.command.OperationWebhooks
+import stayready.dispatch.application.command.ExecuteOperationService
+import stayready.readiness.application.command.ProcessOperationWebhookService
 import java.net.InetSocketAddress
 import java.net.URI
 import java.net.http.HttpClient
@@ -109,8 +109,8 @@ class OperationWebhookTests {
         id: String,
     ) {
         val ledger = app.getBean(OperationLedger::class.java)
-        val worker = app.getBean(OperationExecutor::class.java)
-        val hooks = app.getBean(OperationWebhooks::class.java)
+        val worker = app.getBean(ExecuteOperationService::class.java)
+        val hooks = app.getBean(ProcessOperationWebhookService::class.java)
         val port = requireNotNull(app.webServer).port
         val url = URI.create("http://127.0.0.1:$port/api/v1/webhooks/access")
         val payload =

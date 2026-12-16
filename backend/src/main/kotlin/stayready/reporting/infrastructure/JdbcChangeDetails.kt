@@ -5,21 +5,21 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.Transactions
-import stayready.reporting.application.query.ChangeDetail
-import stayready.reporting.application.query.ChangeDetails
 import stayready.reporting.application.query.ChangeOperation
 import stayready.reporting.application.query.ChangeProposal
+import stayready.reporting.application.query.GetRoomChangeResult
+import stayready.reporting.application.query.RoomChangeQuery
 
 @Repository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class JdbcChangeDetails(
     private val jdbc: JdbcTemplate,
     private val tx: Transactions,
-) : ChangeDetails {
+) : RoomChangeQuery {
     override fun find(
         propertyId: String,
         changeId: String,
-    ): ChangeDetail =
+    ): GetRoomChangeResult =
         tx.snapshot {
             val (reservation, stage, reason) =
                 jdbc
@@ -45,6 +45,6 @@ class JdbcChangeDetails(
                     reservation,
                     changeId,
                 )
-            ChangeDetail(reservation, stage, reason, proposals, operations)
+            GetRoomChangeResult(reservation, stage, reason, proposals, operations)
         }
 }

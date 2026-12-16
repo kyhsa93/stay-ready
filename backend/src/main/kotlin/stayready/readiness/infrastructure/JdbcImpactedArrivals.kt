@@ -4,15 +4,15 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 import stayready.readiness.application.command.ExternalFact
-import stayready.readiness.application.command.ImpactedArrivals
-import stayready.readiness.application.command.SourceRefresh
+import stayready.readiness.application.command.RefreshSourceResult
+import stayready.readiness.application.query.ImpactedArrivalQuery
 import java.time.LocalDate
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class JdbcImpactedArrivals(
     private val jdbc: JdbcTemplate,
-) : ImpactedArrivals {
+) : ImpactedArrivalQuery {
     override fun lockTargets(
         fact: ExternalFact,
         day: LocalDate,
@@ -29,7 +29,7 @@ class JdbcImpactedArrivals(
                     fact.sourceId,
                 ).requireNoNulls()
         }
-        if (fact.event.producer == "pms" && fact.refresh == SourceRefresh.Versioned) {
+        if (fact.event.producer == "pms" && fact.refresh == RefreshSourceResult.Versioned) {
             return jdbc
                 .queryForList(
                     "SELECT reservation_id FROM arrival WHERE property_id=? AND reservation_id=? AND reservation_status='confirmed' " +
