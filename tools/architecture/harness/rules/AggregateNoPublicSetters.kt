@@ -9,11 +9,22 @@ private val LINE_COMMENT = Regex("""//[^\n]*""")
 private fun stripComments(content: String): String =
     content.replace(BLOCK_COMMENT, "").replace(LINE_COMMENT, "")
 
-private val AGGREGATE_CLASS_DECL = Regex("""\bclass\s+(\w+)\s+private\s+constructor\s*\([^)]*\)\s*\{""")
+private val AGGREGATE_CLASS_DECL = Regex("""\bclass\s+(\w+)\s+private\s+constructor\s*\(""")
 
 private val VAR_PROPERTY_LINE = Regex("""^\s*var\s+(\w+)\s*[:=]""")
 
-private fun extractBalancedBody(code: String, openBraceIndex: Int): String? {
+private fun extractBalancedBody(code: String, openParenIndex: Int): String? {
+    var parentheses = 0
+    var openBraceIndex = -1
+    for (i in openParenIndex until code.length) {
+        when (code[i]) {
+            '(' -> parentheses++
+            ')' -> if (--parentheses == 0) {
+                openBraceIndex = (i + 1 until code.length).firstOrNull { !code[it].isWhitespace() } ?: return null
+                break
+            }
+        }
+    }
     if (code.getOrNull(openBraceIndex) != '{') return null
     var depth = 0
     for (i in openBraceIndex until code.length) {
