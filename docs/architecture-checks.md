@@ -33,6 +33,20 @@ StayReady에 맞춰 아래 항목을 조정했다.
 - 도메인에서 생성하는 UUID와 타입 추론을 쓴 가변 속성도 검사한다. 스키마 자동 변경 설정은 YAML, properties와 Kotlin 설정에서 확인한다. 환경 변수로 주입한 설정이나 런타임 동작은 정적 검사 범위 밖이다.
 - 검사기 회귀 예제는 계층 역전, 미분류 클래스, 컨텍스트 간 직접 참조·순환, CQRS 누락과 스키마 자동 변경을 포함한다.
 
+## CQRS 참조 방향
+
+`application/command`와 `application/query`는 서로의 서비스, 포트, 값 타입, 확장 함수를 직접 참조할 수 없다. `domain`과 `application/query` 사이의 직접 참조도 양방향으로 금지한다. 같은 컨텍스트와 다른 컨텍스트 및 각각의 하위 패키지에 적용한다.
+
+| 출발 패키지 | 직접 참조할 수 없는 패키지 |
+|---|---|
+| application/command | application/query |
+| application/query | application/command, domain |
+| domain | application 전체, infrastructure, interfaces |
+
+Kotlin 구문 트리로 별칭과 와일드카드를 포함한 import를 확인하고 ArchUnit으로 컴파일된 타입 의존성을 검사한다. 타입 별칭처럼 바이트코드에 남지 않는 전체 경로 참조도 Kotlin 구문 트리에서 검사한다. 기존 조회의 쓰기 저장소 참조 금지 규칙도 유지한다.
+
+명령 실행에 필요한 잠금과 원본 확인은 명령 측 포트로 표현한다. 공용 규칙은 도메인에 두고 외부 원본은 어댑터 계약을 통해 사용한다. 중간 객체를 만들어 금지된 호출을 우회하는지, 실행 시 동적으로 연결되는 의존이 있는지는 리뷰에서 확인한다.
+
 ## Kotlin 역할별 이름
 
 [플레이북 Kotlin 명명 규칙](https://github.com/kyhsa93/backend-service-playbook/blob/08f93ab971d883608176016f3d692d068d460bb5/implementations/kotlin-springboot/docs/conventions.md)의 1·2절을 따른다. 원본 36개 규칙과 별도로 Kotlin 컴파일러의 구문 트리에서 application/command, query, event, adapter 아래의 비공개가 아닌 최상위 클래스와 인터페이스를 읽는다. 각 선언과 같은 이름의 파일을 사용한다. 중첩 타입과 파일 전용 private 선언은 제외한다.

@@ -1,11 +1,14 @@
 import com.intellij.openapi.util.Disposer
+import com.intellij.psi.util.PsiTreeUtil
 import harness.collectKtFiles
 import org.jetbrains.kotlin.cli.jvm.compiler.EnvironmentConfigFiles
 import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtClass
+import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtPsiFactory
+import org.jetbrains.kotlin.psi.KtUserType
 import java.io.File
 
 private val useCase = Regex("[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*(Service|Command|Result)")
@@ -31,7 +34,25 @@ private fun KtClass.violation(area: String, name: String): String? {
     }
 }
 
-fun verifyRoleNames(root: File, errors: MutableSet<String>) {
+fun cqrsViolation(source: String, target: String): String? {
+    fun role(path: String): String? {
+        val parts = path.split('.')
+        return when (parts.getOrNull(2)) {
+            "domain" -> "domain"
+            "application" -> parts.getOrNull(3)
+            else -> null
+        }
+    }
+    return when (role(source) to role(target)) {
+        "command" to "query" -> "command-to-query"
+        "query" to "command" -> "query-to-command"
+        "domain" to "query" -> "domain-to-query"
+        "query" to "domain" -> "query-to-domain"
+        else -> null
+    }
+}
+
+fun verifyApplicationSources(root: File, errors: MutableSet<String>) {
     val disposable = Disposer.newDisposable()
     try {
         val environment = KotlinCoreEnvironment.createForProduction(
@@ -41,8 +62,27 @@ fun verifyRoleNames(root: File, errors: MutableSet<String>) {
         var count = 0
         for (file in collectKtFiles(root)) {
             val area = file.invariantSeparatorsPath.substringAfter("/application/", "").substringBefore('/')
-            if (area !in setOf("command", "query", "event", "adapter")) continue
             val parsed = factory.createFile(file.name, file.readText())
+            val source = parsed.packageFqName.asString()
+            for (directive in parsed.importDirectives) {
+                val target = directive.importedFqName?.asString() ?: continue
+                cqrsViolation(source, target)?.let {
+                    errors.add("$it-import: ${file.relativeTo(root)} ${directive.text}")
+                }
+            }
+            val references = PsiTreeUtil.findChildrenOfAnyType(
+                parsed, KtUserType::class.java, KtDotQualifiedExpression::class.java
+            )
+            val firstDeclaration = parsed.declarations.firstOrNull()?.textRange?.startOffset ?: continue
+            for (reference in references) {
+                if (reference.parent is KtUserType || reference.parent is KtDotQualifiedExpression) continue
+                if (reference.textOffset < firstDeclaration) continue
+                val target = reference.text.substringBefore('(').substringBefore('<').replace("`", "")
+                cqrsViolation(source, target)?.let {
+                    errors.add("$it-qualified: ${file.relativeTo(root)} $target")
+                }
+            }
+            if (area !in setOf("command", "query", "event", "adapter")) continue
             for (type in parsed.declarations.filterIsInstance<KtClass>()) {
                 if (type.hasModifier(KtTokens.PRIVATE_KEYWORD)) continue
                 val name = type.name ?: continue
