@@ -130,6 +130,9 @@ fun main(args: Array<String>) {
     }
     for (origin in classes) {
         val from = origin.location() ?: continue
+        if (from.layer == "domain" && (origin.simpleName.endsWith("Query") ||
+                "query" in origin.packageName.split('.').drop(3))
+        ) errors.add("domain-query-class: ${origin.name}")
         if (from.layer == "domain" && origin.constructors.any { JavaModifier.PRIVATE in it.modifiers }) {
             for (method in origin.methods) {
                 if (JavaModifier.PUBLIC in method.modifiers && method.name.matches(Regex("set[A-Z].*")) &&

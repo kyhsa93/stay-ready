@@ -76,6 +76,8 @@ printf 'package sample.rooms.application.query\nclass ListRoomsQueryHandler { fu
 printf 'package sample.rooms.application.query\ninterface StayReadPort\n' > bad/sample/rooms/application/query/StayReadPort.kt
 printf 'package sample.rooms.interfaces\nclass ReadController(val port: sample.rooms.application.query.StayReadPort)\n' > bad/sample/rooms/interfaces/ReadController.kt
 printf 'package sample.rooms.application.event\nannotation class EventListener\nclass LegacyEventHandler { @EventListener fun execute(event: RoomClosedEvent) = event.id }\n' > bad/sample/rooms/application/event/LegacyEventHandler.kt
+mkdir -p bad/sample/rooms/domain/nested
+printf 'package sample.rooms.domain.nested\ndata class FindRoomQuery(val id: String)\ninterface BookingQuery\nobject Sample { object InnerQuery }\ntypealias AliasQuery = String\n' > bad/sample/rooms/domain/nested/Lookups.kt
 for sample in good bad; do
   kotlinc "$sample" -d "$sample-classes"
 done
@@ -91,4 +93,8 @@ grep -Fq 'query-to-command: sample.reservations.application.query.GetBookingServ
 grep -Fq 'handler-entry: sample.rooms.application.event.RoomClosedEventHandler.handle(Event)' result
 grep -Fq 'handler-entry: sample.rooms.application.command.OpenRoomCommandHandler.execute(Command)' result
 grep -Fq 'handler-input: sample.rooms.application.query.ListRoomsQueryHandler.execute(int)' result
+for name in FindRoomQuery BookingQuery InnerQuery AliasQuery; do
+  grep -Fq "domain-query: sample/rooms/domain/nested/Lookups.kt $name" result || { cat result; exit 1; }
+done
+grep -Fq 'domain-query-class: sample.rooms.domain.nested.FindRoomQuery' result
 echo '정상 예시와 위반 예시 검증 완료'
