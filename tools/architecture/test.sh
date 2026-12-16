@@ -51,6 +51,13 @@ printf 'package sample.rooms.application.event\nclass CancelRoomChanges\ndata cl
 printf 'package sample.rooms.application.command\nsealed interface CheckResult\n' > bad/sample/rooms/application/command/CheckResult.kt
 printf 'package sample.rooms.application.adapter\ninterface BookingAdapter\n' > good/sample/rooms/application/adapter/BookingAdapter.kt
 printf 'package sample.rooms.application.adapter\ninterface BookingSource\n' > bad/sample/rooms/application/adapter/BookingSource.kt
+mkdir -p bad/sample/rooms/application/{query/view,command/write} bad/sample/reservations/application/query
+printf 'package sample.rooms.application.command.write\nimport sample.rooms.application.query.view.GetRoomService as View\nclass CreateRoomService(val view: View)\n' > bad/sample/rooms/application/command/write/CreateRoomService.kt
+printf 'package sample.rooms.application.query.view\nimport sample.rooms.application.command.write.*\nclass GetRoomService(val write: CreateRoomService)\n' > bad/sample/rooms/application/query/view/GetRoomService.kt
+printf 'package sample.reservations.application.query\nclass GetBookingService(val write: sample.rooms.application.command.write.CreateRoomService)\n' > bad/sample/reservations/application/query/GetBookingService.kt
+printf 'package sample.rooms.domain\nimport sample.rooms.application.query.view.GetRoomService as Reader\nclass RoomPolicy(val reader: Reader)\n' > bad/sample/rooms/domain/RoomPolicy.kt
+printf 'package sample.rooms.application.query.view\nimport sample.rooms.domain.RoomPolicy\nclass GetPolicyService(val policy: RoomPolicy)\n' > bad/sample/rooms/application/query/view/GetPolicyService.kt
+printf 'package sample.rooms.application.command.write\ntypealias Forbidden = sample.rooms.application.query.view.GetRoomService\n' > bad/sample/rooms/application/command/write/Forbidden.kt
 for sample in good bad; do
   kotlinc "$sample" -d "$sample-classes"
 done
@@ -59,7 +66,8 @@ if java -cp "$CHECK_CP" VerifyKt bad bad-classes > result 2>&1; then
   echo "위반 예시가 통과했습니다." >&2
   exit 1
 fi
-for expected in adapter-name service-name command-name query-name handler-name event-name result-name role-file domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
+for expected in command-to-query-qualified domain-to-query-import query-to-domain-import domain-to-query query-to-domain command-to-query-import query-to-command-import command-to-query query-to-command adapter-name service-name command-name query-name handler-name event-name result-name role-file domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
   grep -q "^$expected:" result || { cat result; echo "누락된 규칙 $expected"; exit 1; }
 done
+grep -Fq 'query-to-command: sample.reservations.application.query.GetBookingService -> sample.rooms.application.command.write.CreateRoomService' result
 echo '정상 예시와 위반 예시 검증 완료'

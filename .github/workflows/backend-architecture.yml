@@ -28,4 +28,5 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: bash tools/architecture/check.sh
+      - name: CQRS 경계와 Kotlin Harness 및 ArchUnit 검증
+        run: bash tools/architecture/check.sh

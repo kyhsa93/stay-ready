@@ -77,7 +77,7 @@ fun main(args: Array<String>) {
     val errors = sortedSetOf<String>()
     require(sourceRules.size == 36)
     val project = File(sources)
-    verifyRoleNames(project, errors)
+    verifyApplicationSources(project, errors)
     val kotlin = File(project, "src/main/kotlin")
     for (file in harness.collectKtFiles(kotlin)) {
         val expected = file.parentFile.relativeTo(kotlin).path.replace(File.separatorChar, '.')
@@ -147,6 +147,7 @@ fun main(args: Array<String>) {
                 errors.add("persistence-boundary: $edge")
             }
             if (to == null || target !in classes) continue
+            cqrsViolation(origin.packageName, target.packageName)?.let { errors.add("$it: $edge") }
             if (to.layer in forbidden.getValue(from.layer)) errors.add("${from.layer}-layer: $edge")
             if (from.context != to.context && to.layer in setOf("domain", "infrastructure")) {
                 errors.add("cross-context: $edge")
@@ -157,6 +158,8 @@ fun main(args: Array<String>) {
         val cycles = slices().assignedFrom(Contexts).should().beFreeOfCycles().evaluate(classes)
         if (cycles.hasViolation()) errors.add("context-cycle: ${cycles.failureReport}")
     }
+    val boundaryErrors = errors.count { it.substringBefore(':').contains("-to-") }
+    println("CQRS 직접 참조 검사 (command ↔ query, domain ↔ query) 위반 $boundaryErrors")
     println("Harness ${sourceRules.size}개 규칙, ArchUnit ${classes.size}개 클래스, 계층 분류 ${locations.size}개")
     errors.forEach(System.err::println)
     if (errors.isNotEmpty()) exitProcess(1)
