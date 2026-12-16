@@ -7,6 +7,7 @@ import org.springframework.mock.env.MockEnvironment
 import org.testcontainers.mysql.MySQLContainer
 import stayready.platform.application.Transactions
 import stayready.platform.application.VirtualClock
+import stayready.platform.application.bus.CommandBus
 import stayready.platform.infrastructure.MySqlConfiguration
 import stayready.reporting.application.command.RunEvaluationCommand
 import stayready.reporting.application.command.RunEvaluationCommandHandler
@@ -147,7 +148,7 @@ class RunEvaluationTests {
                 context.refresh()
                 val jdbc = context.getBean(JdbcTemplate::class.java)
                 val tx = context.getBean(Transactions::class.java)
-                val handler = RunEvaluationCommandHandler(EvaluationRunRepositoryImpl(jdbc), tx, VirtualClock(arrival))
+                val handler = commandBusOf(RunEvaluationCommandHandler(EvaluationRunRepositoryImpl(jdbc), tx, VirtualClock(arrival)))
                 tables(jdbc)
                 exercise(jdbc, handler)
             }
@@ -182,7 +183,7 @@ class RunEvaluationTests {
 
     private fun exercise(
         jdbc: JdbcTemplate,
-        handler: RunEvaluationCommandHandler,
+        handler: CommandBus,
     ) {
         val first = sample("A", -600, 30)
         val rows =

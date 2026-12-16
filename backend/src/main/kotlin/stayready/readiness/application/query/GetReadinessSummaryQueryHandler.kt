@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.BusinessDay
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.QueryHandler
 import java.time.Clock
 
 @Component
@@ -13,8 +14,8 @@ class GetReadinessSummaryQueryHandler(
     private val arrivals: DailyArrivalReadPort,
     private val tx: Transactions,
     private val clock: Clock,
-) {
-    fun execute(query: GetReadinessSummaryQuery): GetReadinessSummaryResult {
+) : QueryHandler<GetReadinessSummaryQuery, GetReadinessSummaryResult> {
+    override fun execute(query: GetReadinessSummaryQuery): GetReadinessSummaryResult {
         val propertyId = query.propertyId
         query.scope.requireProperty(propertyId)
         return tx.snapshot {

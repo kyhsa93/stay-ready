@@ -1,6 +1,7 @@
 package stayready.readiness.application.query
 
 import stayready.platform.application.AccessScope
+import stayready.platform.application.bus.Query
 
 data class ListArrivalsQuery(
     val scope: AccessScope,
@@ -9,4 +10,4 @@ data class ListArrivalsQuery(
     val readiness: String?,
     val cursor: String?,
     val limit: Int,
-)
+) : Query<ListArrivalsResult>

@@ -6,6 +6,7 @@ import stayready.change.domain.RoomChangeRepository
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandHandler
 import tools.jackson.databind.json.JsonMapper
 
 @Component
@@ -16,8 +17,8 @@ class PrepareRoomAccessCommandHandler(
     private val access: AccessPreparationState,
     private val ledger: OperationLedger,
     private val mapper: JsonMapper,
-) {
-    fun execute(command: PrepareRoomAccessCommand): Boolean {
+) : CommandHandler<PrepareRoomAccessCommand, Boolean> {
+    override fun execute(command: PrepareRoomAccessCommand): Boolean {
         val (review, at) = command
         if (review.alreadyIssued) return false
         return tx.withArrivalLock(review.property, review.reservation) {

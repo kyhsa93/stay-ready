@@ -18,7 +18,6 @@ import stayready.change.infrastructure.JdbcRevocationState
 import stayready.dispatch.application.command.ExecuteOperationCommand
 import stayready.dispatch.application.command.ExecuteOperationCommandHandler
 import stayready.dispatch.application.command.RecordOperationCommandHandler
-import stayready.dispatch.application.event.OperationTransitionedEvent
 import stayready.dispatch.infrastructure.HttpCommandGateway
 import stayready.platform.application.GrantPageSize
 import stayready.platform.application.Transactions
@@ -27,10 +26,7 @@ import stayready.platform.infrastructure.HttpGrantSource
 import stayready.platform.infrastructure.HttpNoticeSource
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.platform.infrastructure.MySqlConfiguration
-import stayready.readiness.application.event.CheckConcludedEvent
-import stayready.reporting.application.event.CheckConcludedEventHandler
 import stayready.reporting.application.event.OperationTransitionedEventHandler
-import stayready.reporting.application.event.RoomChangeSavedEventHandler
 import stayready.reporting.infrastructure.JdbcReservationHistory
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
@@ -106,9 +102,7 @@ class GrantRevocationTests {
     ) {
         val mapper = JsonMapper()
         val ledger =
-            operationLedger(jdbc, tx) {
-                OperationTransitionedEventHandler(JdbcReservationHistory(jdbc, tx)).handle(it as OperationTransitionedEvent)
-            }
+            operationLedger(jdbc, tx, eventBusOf(OperationTransitionedEventHandler(JdbcReservationHistory(jdbc, tx))))
         val reviews =
             GrantReviewSources(
                 JdbcChangeIntake(jdbc),
@@ -116,16 +110,18 @@ class GrantRevocationTests {
                 HttpGrantSource(client, mapper, GrantPageSize().apply { limit = 1 }),
                 clock,
             )
-        val revoke = GrantReviewWorker(reviews, RevokeGrantsCommandHandler(reviews, ledger.scheduleHandler, tx, clock, mapper), tx)
+        val revoke = GrantReviewWorker(reviews, commandBusOf(RevokeGrantsCommandHandler(reviews, ledger.bus, tx, clock, mapper)), tx)
         val worker =
-            ExecuteOperationCommandHandler(
-                ledger,
-                HttpCommandGateway(client, mapper),
-                RecordOperationCommandHandler(ledger, ledger.completeHandler, tx, clock),
-                HttpNoticeSource(client, mapper),
-                clock,
-                mapper,
-                listOf(RevocationGuard(reviews, clock, mapper)),
+            commandBusOf(
+                ExecuteOperationCommandHandler(
+                    ledger,
+                    HttpCommandGateway(client, mapper),
+                    commandBusOf(RecordOperationCommandHandler(ledger, ledger.bus, tx, clock, eventBusOf())),
+                    HttpNoticeSource(client, mapper),
+                    clock,
+                    mapper,
+                    listOf(RevocationGuard(reviews, clock, mapper)),
+                ),
             )
         val old = """{"grantId":"g","assignmentVersion":7,"roomId":"1203","status":"active"}"""
         val older = """{"grantId":"h","assignmentVersion":6,"roomId":"1202","status":"active"}"""

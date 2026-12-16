@@ -4,6 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandHandler
 import stayready.readiness.domain.Batch
 import stayready.readiness.domain.BatchDecision
 import stayready.readiness.domain.BatchRepository
@@ -15,8 +16,8 @@ class ScheduleBatchCommandHandler(
     private val tx: Transactions,
     private val schedule: BatchRepository,
     private val clock: Clock,
-) {
-    fun execute(command: ScheduleBatchCommand): Boolean =
+) : CommandHandler<ScheduleBatchCommand, Boolean> {
+    override fun execute(command: ScheduleBatchCommand): Boolean =
         tx.write {
             val (property, id, date) = command
             val zone = schedule.lockTimeZone(property) ?: throw ApiFailure.missing()

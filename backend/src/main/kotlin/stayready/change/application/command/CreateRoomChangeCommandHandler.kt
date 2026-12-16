@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component
 import stayready.change.domain.RoomChange
 import stayready.change.domain.RoomChangeRepository
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandHandler
 import java.time.Clock
 
 @Component
@@ -14,8 +15,8 @@ class CreateRoomChangeCommandHandler(
     private val changes: RoomChangeRepository,
     private val tx: Transactions,
     private val clock: Clock,
-) {
-    fun execute(command: CreateRoomChangeCommand) {
+) : CommandHandler<CreateRoomChangeCommand, Unit> {
+    override fun execute(command: CreateRoomChangeCommand) {
         tx.withArrivalLock(command.property, command.reservation) {
             val now = clock.instant()
             if (changes.existsRoomChangeByProblemId(command.property, command.reservation, command.problemId) ||

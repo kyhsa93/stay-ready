@@ -1,5 +1,5 @@
 package stayready
-import org.springframework.context.ApplicationEventPublisher
+
 import org.springframework.jdbc.core.JdbcTemplate
 import stayready.dispatch.application.OperationCoordinator
 import stayready.dispatch.application.command.CancelOperationsCommandHandler
@@ -12,22 +12,30 @@ import stayready.dispatch.application.command.RetryOperationCommandHandler
 import stayready.dispatch.application.command.ScheduleOperationCommandHandler
 import stayready.dispatch.infrastructure.persistence.OperationRepositoryImpl
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandBus
+import stayready.platform.application.bus.EventBus
 
 internal fun operationLedger(
     jdbc: JdbcTemplate,
     tx: Transactions,
-    events: ApplicationEventPublisher,
-): OperationCoordinator {
+    events: EventBus,
+): OperationFixture {
     val operations = OperationRepositoryImpl(jdbc, events)
-    return OperationCoordinator(
-        operations,
-        tx,
-        ScheduleOperationCommandHandler(operations, tx, RefreshOperationCommandHandler(operations, tx)),
-        CompleteOperationCommandHandler(operations, tx),
-        CancelOperationsCommandHandler(operations, tx),
-        RetryOperationCommandHandler(operations, tx),
-        HandoffOperationCommandHandler(operations, tx),
-        ResubmitOperationCommandHandler(operations, tx),
-        ClaimOperationCommandHandler(operations, tx),
-    )
+    val commands =
+        commandBusOf(
+            ScheduleOperationCommandHandler(operations, tx, commandBusOf(RefreshOperationCommandHandler(operations, tx))),
+            CompleteOperationCommandHandler(operations, tx),
+            CancelOperationsCommandHandler(operations, tx),
+            RetryOperationCommandHandler(operations, tx),
+            HandoffOperationCommandHandler(operations, tx),
+            ResubmitOperationCommandHandler(operations, tx),
+            ClaimOperationCommandHandler(operations, tx),
+        )
+    return OperationFixture(OperationCoordinator(operations, tx, commands), commands)
 }
+
+internal class OperationFixture(
+    coordinator: OperationCoordinator,
+    val bus: CommandBus,
+) : stayready.dispatch.application.OperationLedger by coordinator,
+    stayready.dispatch.application.OperationRecovery by coordinator

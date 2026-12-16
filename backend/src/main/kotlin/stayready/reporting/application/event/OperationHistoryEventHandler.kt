@@ -1,23 +1,22 @@
 package stayready.reporting.application.event
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
-import org.springframework.context.event.EventListener
 import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component
 import stayready.delivery.application.event.PendingOperationsCancelledEvent
+import stayready.platform.application.bus.EventHandler
 import stayready.reporting.application.HistoryProjection
 import stayready.reporting.application.HistoryRow
 import stayready.reporting.application.command.CancelledOperationLock
 
+@Order(3)
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class OperationHistoryEventHandler(
     private val cancelled: CancelledOperationLock,
     private val history: HistoryProjection,
-) {
-    @Order(3)
-    @EventListener
-    fun handle(event: PendingOperationsCancelledEvent) {
+) : EventHandler<PendingOperationsCancelledEvent> {
+    override fun handle(event: PendingOperationsCancelledEvent) {
         val reservation = event.reservation
         for (key in event.operationKeys) {
             history.record(

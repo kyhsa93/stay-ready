@@ -2,6 +2,7 @@ package stayready.dispatch.application.event
 
 import stayready.dispatch.application.Attempt
 import stayready.dispatch.application.Outcome
+import stayready.platform.application.bus.Event
 import java.time.Instant
 
 data class OperationRecordedEvent(
@@ -9,4 +10,4 @@ data class OperationRecordedEvent(
     val outcome: Outcome,
     val at: Instant,
     val accepted: Boolean,
-)
+) : Event

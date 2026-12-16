@@ -3,6 +3,8 @@ package stayready.readiness.application.command
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandBus
+import stayready.platform.application.bus.CommandHandler
 import stayready.readiness.domain.BatchArrival
 import stayready.readiness.domain.BatchArrivalRepository
 import stayready.readiness.domain.BatchRepository
@@ -13,11 +15,11 @@ import java.time.Clock
 class RegisterBatchArrivalCommandHandler(
     private val batches: BatchRepository,
     private val arrivals: BatchArrivalRepository,
-    private val start: StartCheckCommandHandler,
+    private val commandBus: CommandBus,
     private val tx: Transactions,
     private val clock: Clock,
-) {
-    fun execute(command: RegisterBatchArrivalCommand): StartCheckResult =
+) : CommandHandler<RegisterBatchArrivalCommand, StartCheckResult> {
+    override fun execute(command: RegisterBatchArrivalCommand): StartCheckResult =
         tx.write {
             val batch = batches.lockBatch(command.propertyId, command.checkId) ?: return@write StartCheckResult.Ineligible
             val source = command.arrival
@@ -33,6 +35,6 @@ class RegisterBatchArrivalCommandHandler(
                     clock.instant(),
                 ) ?: return@write StartCheckResult.Ineligible
             arrivals.saveBatchArrival(arrival)
-            start.execute(StartCheckCommand(command.propertyId, source.id, "scheduled", batchId = command.checkId))
+            commandBus.execute(StartCheckCommand(command.propertyId, source.id, "scheduled", batchId = command.checkId))
         }
 }

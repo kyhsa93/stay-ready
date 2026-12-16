@@ -10,14 +10,15 @@ import stayready.delivery.domain.WebhookReceipt
 import stayready.delivery.domain.WebhookReceiptRepository
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandHandler
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ReceiveWebhookCommandHandler(
     private val receipts: WebhookReceiptRepository,
     private val tx: Transactions,
-) {
-    fun execute(command: ReceiveWebhookCommand): Receipt =
+) : CommandHandler<ReceiveWebhookCommand, Receipt> {
+    override fun execute(command: ReceiveWebhookCommand): Receipt =
         try {
             tx.write {
                 val event = command.event

@@ -15,12 +15,15 @@ import stayready.platform.application.GrantPageSize
 import stayready.platform.application.HousekeepingRecord
 import stayready.platform.application.HousekeepingSource
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.EventHandler
 import stayready.platform.infrastructure.HttpGrantSource
 import stayready.platform.infrastructure.HttpNoticeSource
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.platform.infrastructure.MySqlConfiguration
 import stayready.readiness.application.command.RefreshSourceResult
 import stayready.readiness.application.event.ArrivalSourceEventHandler
+import stayready.readiness.application.event.CancellationDetectedEvent
+import stayready.readiness.application.event.ExternalFactEvent
 import stayready.readiness.application.worker.WebhookDeliveryWorker
 import stayready.readiness.infrastructure.JdbcImpactedArrivals
 import stayready.readiness.infrastructure.PmsAdapterImpl
@@ -130,15 +133,27 @@ class WebhookDispatchTests {
                 if (available) current else null
             }
         val mapper = JsonMapper()
-        val inbox = JdbcEventStore(jdbc, tx, receiver(jdbc, tx))
+        val inbox = JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf())
 
-        fun worker() =
+        val cancellations = mutableListOf<CancellationDetectedEvent>()
+
+        fun worker(observe: (ExternalFactEvent) -> Unit = {}) =
             WebhookDeliveryWorker(
-                JdbcEventStore(jdbc, tx, receiver(jdbc, tx)),
-                ListPendingWebhooksQueryHandler(inbox),
-                ArrivalSourceEventHandler(
-                    ReadinessFixture(jdbc, tx) {}.starter(Clock.fixed(now, ZoneOffset.UTC)),
-                    JdbcImpactedArrivals(jdbc),
+                JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf()),
+                queryBusOf(ListPendingWebhooksQueryHandler(inbox)),
+                eventBusOf(
+                    object : EventHandler<ExternalFactEvent> {
+                        override fun handle(event: ExternalFactEvent) = observe(event)
+                    },
+                    object : EventHandler<CancellationDetectedEvent> {
+                        override fun handle(event: CancellationDetectedEvent) {
+                            cancellations.add(event)
+                        }
+                    },
+                    ArrivalSourceEventHandler(
+                        ReadinessFixture(jdbc, tx, eventBusOf()).starter(Clock.fixed(now, ZoneOffset.UTC)),
+                        JdbcImpactedArrivals(jdbc),
+                    ),
                 ),
                 Clock.fixed(now, ZoneOffset.UTC),
                 mapper,
@@ -174,26 +189,26 @@ class WebhookDispatchTests {
         assertFalse(inbox.consume(Subscriber.READINESS, pending, now) { error("duplicate") })
         assertFalse(worker().readinessNext())
         assertFailsWith<IllegalStateException> {
-            dispatch.changeNext {
+            worker {
                 jdbc.update("UPDATE arrival SET room_id=NULL")
                 error("interrupted")
-            }
+            }.changeNext()
         }
-        assertTrue(worker().changeNext { assertEquals("same", it.event.eventId) })
-        assertFalse(dispatch.changeNext { error("duplicate") })
+        assertTrue(worker { assertEquals("same", it.event.eventId) }.changeNext())
+        assertFalse(worker { error("duplicate") }.changeNext())
         receiver(jdbc, tx).receive(event("old", 9), now)
         assertTrue(dispatch.readinessNext())
-        assertTrue(dispatch.changeNext { error("stale") })
+        assertTrue(worker { error("stale") }.changeNext())
         assertEquals(listOf("pA", "pB"), targets())
         receiver(jdbc, tx).receive(event("missing", null), now)
         assertFalse(dispatch.readinessNext())
         receiver(jdbc, tx).receive(event("same", 1, "pms", "ReservationChanged"), now)
         assertTrue(dispatch.readinessNext())
         assertEquals(listOf("pA", "pA", "pB"), targets())
-        assertTrue(dispatch.changeNext { assertEquals("pms", it.event.producer) })
+        assertTrue(worker { assertEquals("pms", it.event.producer) }.changeNext())
         available = true
         assertTrue(worker().readinessNext())
-        assertTrue(worker().changeNext { assertEquals(RefreshSourceResult.Room(current), it.refresh) })
+        assertTrue(worker { assertEquals(RefreshSourceResult.Room(current), it.refresh) }.changeNext())
         assertEquals(listOf("pA", "pA", "pA", "pB", "pB"), targets())
         assertEquals(8, jdbc.queryForObject("SELECT COUNT(*) FROM subscriber_receipt", Int::class.java))
         for ((producer, type) in listOf(
@@ -205,8 +220,13 @@ class WebhookDispatchTests {
         )) {
             receiver(jdbc, tx).receive(event(type, 2, producer, type), now)
             assertTrue(dispatch.readinessNext())
-            assertTrue(dispatch.changeNext { assertEquals(type, it.event.eventType) })
+            if (type == "ReservationCancelled") {
+                assertTrue(worker { error("cancelled event reached operations") }.changeNext())
+                assertEquals(List(2) { CancellationDetectedEvent("p", "A", 13) }, cancellations)
+            } else {
+                assertTrue(worker { assertEquals(type, it.event.eventType) }.changeNext())
+            }
         }
-        assertEquals(10, targets().size)
+        assertEquals(9, targets().size)
     }
 }

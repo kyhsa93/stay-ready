@@ -6,6 +6,9 @@ import stayready.platform.application.GrantSource
 import stayready.platform.application.HousekeepingSource
 import stayready.platform.application.NoticeSource
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandBus
+import stayready.platform.application.bus.CommandHandler
+import stayready.platform.application.bus.EventBus
 import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.adapter.PmsAdapter
 import stayready.readiness.application.event.CheckCompletedEvent
@@ -22,23 +25,22 @@ import java.util.concurrent.TimeUnit
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ExecuteCheckCommandHandler(
     private val queue: CheckQueue,
-    private val finish: FinishCheckCommandHandler,
+    private val commandBus: CommandBus,
     private val tx: Transactions,
     private val clock: Clock,
     private val pms: PmsAdapter,
     private val housekeeping: HousekeepingSource,
     private val grants: GrantSource,
     private val notices: NoticeSource,
-    private val effects: List<CheckEffect> = emptyList(),
+    private val eventBus: EventBus,
     private val controls: List<CheckControl> = emptyList(),
-    private val cancellations: List<CancellationEffect> = emptyList(),
-) {
+) : CommandHandler<ExecuteCheckCommand, Boolean> {
     private val policy = ReadinessPolicy()
     private val running = ConcurrentHashMap.newKeySet<String>()
 
     private fun runNext(): Boolean = queue.pending().any(::run)
 
-    fun execute(command: ExecuteCheckCommand): Boolean = command.id?.let(::run) ?: runNext()
+    override fun execute(command: ExecuteCheckCommand): Boolean = command.id?.let(::run) ?: runNext()
 
     private fun run(id: String): Boolean {
         if (!running.add(id)) return false
@@ -74,7 +76,7 @@ class ExecuteCheckCommandHandler(
         work: CheckWork,
         reason: String,
     ) {
-        finish.execute(FinishCheckCommand(work.ticket, clock.instant(), ExecuteCheckResult.Failed(reason)))
+        commandBus.execute(FinishCheckCommand(work.ticket, clock.instant(), ExecuteCheckResult.Failed(reason)))
     }
 
     private fun collect(work: CheckWork): ReadinessEvidence {
@@ -143,18 +145,8 @@ class ExecuteCheckCommandHandler(
             val reason = advice.reasonCodes.joinToString(",").ifBlank { assessment.conditions.getValue("reservation").reasonCode }
             val findings = CheckFindings(work.noticeId, work.zone, evidence, assessment)
             val result = ExecuteCheckResult.Verdict(assessment.readiness, advice.priority, reason)
-            if (finish.execute(FinishCheckCommand(ticket, now, result, findings))) {
-                when {
-                    assessment.conditions.getValue("reservation").reasonCode == "cancelled" -> {
-                        cancellations.forEach {
-                            it.handle(completed)
-                        }
-                    }
-
-                    assessment.readiness != "excluded" -> {
-                        effects.forEach { it.handle(completed) }
-                    }
-                }
+            if (commandBus.execute(FinishCheckCommand(ticket, now, result, findings))) {
+                if (completed.cancelled || assessment.readiness != "excluded") eventBus.publish(completed)
             }
         }
     }

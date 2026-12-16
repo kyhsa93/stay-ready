@@ -4,13 +4,13 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.change.application.command.AccessPreparationState
 import stayready.change.application.command.ScheduleChangeNoticeCommand
-import stayready.change.application.command.ScheduleChangeNoticeCommandHandler
+import stayready.platform.application.bus.CommandBus
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ChangeNoticeWorker(
-    private val schedule: ScheduleChangeNoticeCommandHandler,
+    private val commandBus: CommandBus,
     private val access: AccessPreparationState,
 ) {
-    fun runNext() = access.prepared().any { schedule.execute(ScheduleChangeNoticeCommand(it)) }
+    fun runNext() = access.prepared().any { commandBus.execute(ScheduleChangeNoticeCommand(it)) }
 }

@@ -5,6 +5,10 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp"/{good,bad}/sample/{rooms,reservations}/{domain,application,interfaces,infrastructure}
 mkdir -p "$tmp/docs/e2e"
 cp docs/e2e/openapi.yaml "$tmp/docs/e2e/"
+for sample in good bad; do
+  mkdir -p "$tmp/$sample/stayready/platform/application"
+  cp -R backend/src/main/kotlin/stayready/platform/application/bus "$tmp/$sample/stayready/platform/application/"
+done
 cd "$tmp"
 echo 'package sample.rooms.domain
 class Room private constructor(val ids: List<String> = emptyList()) {
@@ -55,27 +59,31 @@ KT
 cat > good/sample/rooms/application/command/CreateRoomCommandHandler.kt <<'KT'
 package sample.rooms.application.command
 import sample.rooms.domain.*
-class CreateRoomCommandHandler(val repository: RoomRepository) {
-    fun execute(command: CreateRoomCommand) = repository.saveRoom(Room.create())
+class CreateRoomCommandHandler(val repository: RoomRepository) : stayready.platform.application.bus.CommandHandler<CreateRoomCommand, Unit> {
+    override fun execute(command: CreateRoomCommand) = repository.saveRoom(Room.create())
 }
 KT
-printf 'package sample.rooms.application.command\ndata class CloseRoomCommand(val id: String)\n' > good/sample/rooms/application/command/CloseRoomCommand.kt
+printf 'package sample.rooms.application.command\ndata class CloseRoomCommand(val id: String) : stayready.platform.application.bus.Command<Unit>\n' > good/sample/rooms/application/command/CloseRoomCommand.kt
 cat > good/sample/rooms/application/command/CloseRoomCommandHandler.kt <<'KT'
 package sample.rooms.application.command
 import sample.rooms.domain.*
-class CloseRoomCommandHandler(val repository: RoomRepository) {
-    fun execute(command: CloseRoomCommand) {
+class CloseRoomCommandHandler(val repository: RoomRepository) : stayready.platform.application.bus.CommandHandler<CloseRoomCommand, Unit> {
+    override fun execute(command: CloseRoomCommand) {
         val room = repository.findRoom(command.id)
         room.close()
         repository.saveRoom(room)
     }
 }
 KT
-printf 'package sample.rooms.application.command\ndata class ExecuteRoomCommand(val id: String)\n' > good/sample/rooms/application/command/ExecuteRoomCommand.kt
+printf 'package sample.rooms.application.command\ndata class ExecuteRoomCommand(val id: String) : stayready.platform.application.bus.Command<Unit>\n' > good/sample/rooms/application/command/ExecuteRoomCommand.kt
 cat > good/sample/rooms/application/command/ExecuteRoomCommandHandler.kt <<'KT'
 package sample.rooms.application.command
-class ExecuteRoomCommandHandler(private val closer: CloseRoomCommandHandler) {
-    fun execute(command: ExecuteRoomCommand) = closer.execute(CloseRoomCommand(command.id))
+import stayready.platform.application.bus.*
+class ExecuteRoomCommandHandler(private val bus: CommandBus) : CommandHandler<ExecuteRoomCommand, Unit> {
+    override fun execute(command: ExecuteRoomCommand) {
+        val close = CloseRoomCommand(command.id)
+        bus.execute(close)
+    }
 }
 KT
 cp good/sample/rooms/domain/RoomRepository.kt bad/sample/rooms/domain/
@@ -84,8 +92,8 @@ cp good/sample/rooms/application/command/CloseRoomCommand.kt bad/sample/rooms/ap
 cat > bad/sample/rooms/application/command/CloseRoomCommandHandler.kt <<'KT'
 package sample.rooms.application.command
 import sample.rooms.domain.*
-class CloseRoomCommandHandler(val repository: RoomRepository) {
-    fun execute(command: CloseRoomCommand) {
+class CloseRoomCommandHandler(val repository: RoomRepository) : stayready.platform.application.bus.CommandHandler<CloseRoomCommand, Unit> {
+    override fun execute(command: CloseRoomCommand) {
         val room = repository.findRoom(command.id)
         repository.saveRoom(room)
         room.close()
@@ -94,7 +102,7 @@ class CloseRoomCommandHandler(val repository: RoomRepository) {
 }
 KT
 printf 'package sample.rooms.application\nimport sample.rooms.domain.*\nclass Writer { fun write(repo: RoomRepository, room: Room) = repo.saveRoom(room) }\n' > bad/sample/rooms/application/Writer.kt
-printf 'package sample.rooms.application.query\nclass GetRoomQueryHandler { fun execute(query: GetRoomQuery) = query.id }\n' > good/sample/rooms/application/query/GetRoomQueryHandler.kt
+printf 'package sample.rooms.application.query\nclass GetRoomQueryHandler : stayready.platform.application.bus.QueryHandler<GetRoomQuery, String> { override fun execute(query: GetRoomQuery) = query.id }\n' > good/sample/rooms/application/query/GetRoomQueryHandler.kt
 printf 'package sample.rooms.infrastructure\nclass RoomStore\n' > good/sample/rooms/infrastructure/RoomStore.kt
 printf 'package sample.rooms.interfaces\nclass NotificationE2ETest\n' > good/test/NotificationE2ETest.kt
 printf 'spring.jpa.hibernate.ddl-auto=validate\nspring.jpa.hibernate.ddl-auto=update\n' > bad/src/main/resources/application.properties
@@ -107,8 +115,8 @@ printf 'package sample.rooms.domain\nclass Second private constructor(val ids: L
 printf 'package sample.rooms.domain\ninterface LostRepository\n' > bad/sample/rooms/domain/LostRepository.kt
 printf 'package sample.rooms.application\nclass BadSql(val connection: java.sql.Connection)\n' > bad/sample/rooms/application/BadSql.kt
 mkdir -p {good,bad}/sample/rooms/application/{command,query,event,adapter}
-printf 'package sample.rooms.application.event\nclass RoomCreatedEventHandler { fun handle(event: RoomCreatedEvent) = event.id }\n' > good/sample/rooms/application/event/RoomCreatedEventHandler.kt
-printf 'package sample.rooms.application.command\ndata class CreateRoomCommand(val id: String)\n' > good/sample/rooms/application/command/CreateRoomCommand.kt
+printf 'package sample.rooms.application.event\nclass RoomCreatedEventHandler : stayready.platform.application.bus.EventHandler<RoomCreatedEvent> { override fun handle(event: RoomCreatedEvent) = Unit }\n' > good/sample/rooms/application/event/RoomCreatedEventHandler.kt
+printf 'package sample.rooms.application.command\ndata class CreateRoomCommand(val id: String) : stayready.platform.application.bus.Command<Unit>\n' > good/sample/rooms/application/command/CreateRoomCommand.kt
 printf 'package sample.rooms.application.query\ninterface RoomReadPort\n' > good/sample/rooms/application/query/RoomReadPort.kt
 printf 'package sample.rooms.application.command\nclass ApproveRoom\ndata class ApprovalRequest(val id: String)\n' > bad/sample/rooms/application/command/ApproveRoom.kt
 printf 'package sample.rooms.application.query\nclass CandidateLookup\ninterface PropertyListing\n' > bad/sample/rooms/application/query/Other.kt
@@ -127,8 +135,8 @@ printf 'package sample.rooms.domain\nclass Stay private constructor() { fun begi
 printf 'package sample.rooms.application.command\ndata class ChangeStayCommand(val stay: sample.rooms.domain.Stay)\n' > bad/sample/rooms/application/command/ChangeStayCommand.kt
 printf 'package sample.rooms.application.command\nclass ChangeStayCommandHandler { fun execute(command: ChangeStayCommand) { command.stay.begin(); command.stay.end() } }\n' > bad/sample/rooms/application/command/ChangeStayCommandHandler.kt
 printf 'package sample.rooms.application.command\nclass BypassStayCommandHandler { fun bypass(stay: sample.rooms.domain.Stay) { stay.abandon() } }\n' > bad/sample/rooms/application/command/BypassStayCommandHandler.kt
-printf 'package sample.rooms.application.query\ndata class GetRoomQuery(val id: String)\n' > good/sample/rooms/application/query/GetRoomQuery.kt
-printf 'package sample.rooms.application.event\ndata class RoomCreatedEvent(val id: String)\n' > good/sample/rooms/application/event/RoomCreatedEvent.kt
+printf 'package sample.rooms.application.query\ndata class GetRoomQuery(val id: String) : stayready.platform.application.bus.Query<String>\n' > good/sample/rooms/application/query/GetRoomQuery.kt
+printf 'package sample.rooms.application.event\ndata class RoomCreatedEvent(val id: String) : stayready.platform.application.bus.Event\n' > good/sample/rooms/application/event/RoomCreatedEvent.kt
 printf 'package sample.rooms.application.event\ndata class RoomClosedEvent(val id: String)\n' > bad/sample/rooms/application/event/RoomClosedEvent.kt
 printf 'package sample.rooms.application.event\nclass RoomClosedEventHandler { fun execute(event: RoomClosedEvent) = event.id }\n' > bad/sample/rooms/application/event/RoomClosedEventHandler.kt
 printf 'package sample.rooms.application.command\ndata class OpenRoomCommand(var id: String)\n' > bad/sample/rooms/application/command/OpenRoomCommand.kt
@@ -149,6 +157,35 @@ class LocalController {
 }
 KT
 cp good/sample/rooms/interfaces/LocalController.kt bad/sample/rooms/interfaces/
+printf 'package sample.rooms.application.event\nimport stayready.platform.application.bus.Event\ndata class RoomVacatedEvent(val id: String) : Event\n' > good/sample/rooms/application/event/RoomVacatedEvent.kt
+printf 'package sample.rooms.application.event\nimport stayready.platform.application.bus.EventHandler\nclass NotifyRoomEventHandler : EventHandler<RoomCreatedEvent> { override fun handle(event: RoomCreatedEvent) = Unit }\n' > good/sample/rooms/application/event/NotifyRoomEventHandler.kt
+cat > bad/sample/rooms/application/command/Cycle.kt <<'KT'
+package sample.rooms.application.command
+import stayready.platform.application.bus.*
+data class BeginRoomCommand(val id: String) : Command<Unit>
+data class EndRoomCommand(val id: String) : Command<Unit>
+class BeginRoomCommandHandler(val bus: CommandBus, val read: QueryBus) : CommandHandler<BeginRoomCommand, Unit> {
+    override fun execute(command: BeginRoomCommand) = bus.execute(EndRoomCommand(command.id))
+}
+class EndRoomCommandHandler(val bus: CommandBus) : CommandHandler<EndRoomCommand, Unit> {
+    override fun execute(command: EndRoomCommand) = bus.execute(BeginRoomCommand(command.id))
+}
+class DuplicateRoomCommandHandler : CommandHandler<EndRoomCommand, Unit> {
+    override fun execute(command: EndRoomCommand) = Unit
+}
+KT
+printf 'package sample.rooms.application\nclass InvalidMessage : stayready.platform.application.bus.Command<String>\n' > bad/sample/rooms/application/InvalidMessage.kt
+printf 'package sample.rooms.application.query\nimport stayready.platform.application.bus.Query\ndata class FindSiteQuery(val id: String) : Query<String>\n' > bad/sample/rooms/application/query/FindSiteQuery.kt
+cat > bad/sample/rooms/interfaces/DirectController.kt <<'KT'
+package sample.rooms.interfaces
+import sample.rooms.application.command.*
+import stayready.platform.application.bus.CommandHandler
+class DirectController(val direct: EndRoomCommandHandler, val generic: CommandHandler<EndRoomCommand, Unit>) {
+    fun run() = generic.execute(EndRoomCommand("test"))
+}
+KT
+printf 'package sample.rooms.domain\nclass BadBus(val bus: stayready.platform.application.bus.EventBus)\n' > bad/sample/rooms/domain/BadBus.kt
+printf 'package sample.rooms.application.query\ninterface BadReadPort { fun bus(): stayready.platform.application.bus.CommandBus }\n' > bad/sample/rooms/application/query/BadReadPort.kt
 cat > bad/sample/rooms/infrastructure/DirectWriter.kt <<'KT'
 package sample.rooms.infrastructure
 class DirectWriter {
@@ -166,7 +203,8 @@ if java -cp "$CHECK_CP" VerifyKt bad bad-classes > result 2>&1; then
   exit 1
 fi
 grep -Fq 'command-save: sample.rooms.application.command.CloseRoomCommandHandler -> sample.rooms.domain.Room.close' result || { cat result; exit 1; }
-for expected in direct-write direct-sql command-write-order repository-write command-load command-save command-domain openapi-operation-documented read-port-bypass event-listener handler-entry handler-input unhandled-message mutable-message aggregate-missing command-bypass aggregate-command shared-command command-to-query-qualified domain-to-query-import query-to-domain-import domain-to-query query-to-domain command-to-query-import query-to-command-import command-to-query query-to-command adapter-name service-name command-name query-name handler-name event-name result-name role-file domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
+grep -Fq 'unhandled-message: sample.rooms.application.query.FindSiteQuery' result || { cat result; exit 1; }
+for expected in message-location message-contract handler-contract handler-result duplicate-handler command-cycle handler-reference handler-call handler-injection domain-bus command-query-bus query-command-bus direct-write direct-sql command-write-order repository-write command-load command-save command-domain openapi-operation-documented read-port-bypass event-listener handler-entry handler-input unhandled-message mutable-message aggregate-missing command-bypass aggregate-command shared-command command-to-query-qualified domain-to-query-import query-to-domain-import domain-to-query query-to-domain command-to-query-import query-to-command-import command-to-query query-to-command adapter-name service-name command-name query-name handler-name event-name result-name role-file domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
   grep -q "^$expected:" result || { cat result; echo "누락된 규칙 $expected"; exit 1; }
 done
 grep -Fq 'query-to-command: sample.reservations.application.query.GetBookingService -> sample.rooms.application.command.write.CreateRoomCommandHandler' result

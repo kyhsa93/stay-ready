@@ -3,14 +3,15 @@ package stayready.reporting.application.query
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.platform.application.ApiFailure
+import stayready.platform.application.bus.QueryHandler
 import java.util.Base64
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ListPropertiesQueryHandler(
     private val port: PropertyReadPort,
-) {
-    fun execute(query: ListPropertiesQuery): ListPropertiesResult {
+) : QueryHandler<ListPropertiesQuery, ListPropertiesResult> {
+    override fun execute(query: ListPropertiesQuery): ListPropertiesResult {
         val (scope, cursor, limit) = query
         if (limit !in 1..100) throw ApiFailure(400, "invalid-parameter", "limit은 1부터 100까지입니다.")
         val rows = port.allowed(scope)

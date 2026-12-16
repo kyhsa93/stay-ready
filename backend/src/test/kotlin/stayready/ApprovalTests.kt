@@ -16,10 +16,10 @@ import stayready.change.application.worker.ChangeNoticeWorker
 import stayready.change.application.worker.ProposalRefreshWorker
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.command.ExecuteOperationCommand
-import stayready.dispatch.application.command.ExecuteOperationCommandHandler
 import stayready.dispatch.application.support.GuestNoticeFactory
 import stayready.platform.application.Transactions
 import stayready.platform.application.VirtualClock
+import stayready.platform.application.bus.CommandBus
 import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.adapter.PmsAdapter
 import stayready.readiness.application.command.CheckTicket
@@ -153,7 +153,7 @@ class ApprovalTests {
     fun u10B02Tc32() =
         fixture { app, jdbc, client, base ->
             assignmentSchema(jdbc)
-            val worker = app.getBean(ExecuteOperationCommandHandler::class.java)
+            val worker = app.getBean(CommandBus::class.java)
             val candidates = app.getBean(ProposalRefreshWorker::class.java)
 
             fun approve(
@@ -231,7 +231,7 @@ class ApprovalTests {
     fun recoveryAfterProjection() =
         fixture { app, jdbc, client, base ->
             assignmentSchema(jdbc)
-            val worker = app.getBean(ExecuteOperationCommandHandler::class.java)
+            val worker = app.getBean(CommandBus::class.java)
             mode = "assigned"
             for ((change, id) in listOf("c1" to "q1", "c2" to "q5")) {
                 val request =
@@ -270,7 +270,7 @@ class ApprovalTests {
             assignmentSchema(jdbc)
             val grants = app.getBean(AccessPreparationWorker::class.java)
             val access = app.getBean(AccessPreparationState::class.java)
-            val worker = app.getBean(ExecuteOperationCommandHandler::class.java)
+            val worker = app.getBean(CommandBus::class.java)
             val clock = app.getBean(VirtualClock::class.java)
             val requests = ConcurrentLinkedQueue<String>()
             val gets = AtomicInteger()
@@ -379,7 +379,7 @@ class ApprovalTests {
         existing: Boolean,
     ) {
         val dispatch = app.getBean(ChangeNoticeWorker::class.java)
-        val worker = app.getBean(ExecuteOperationCommandHandler::class.java)
+        val worker = app.getBean(CommandBus::class.java)
         val requests = ConcurrentLinkedQueue<String>()
         val path = "/api/v1/properties/p1"
         val page = """{"snapshotId":"s","sourceVersion":1,"observedAt":"$now","nextCursor":null,"items":["""
@@ -464,7 +464,13 @@ class ApprovalTests {
         assertEquals("notice-missing", assessment.conditions.getValue("notice").reasonCode)
         val check = CheckCompletedEvent(work, at, evidence, assessment, ResponsePolicy.recommend(assessment, work.checkInAt, at))
         app.getBean(Transactions::class.java).withArrivalLock("p1", "A") {
-            app.getBean(RecoverMissingNoticeEventHandler::class.java).handle(check)
+            eventBusOf(
+                RecoverMissingNoticeEventHandler(
+                    app.getBean(OperationLedger::class.java),
+                    app.getBean(GuestNoticeFactory::class.java),
+                    app.getBean(stayready.readiness.application.command.NoticeState::class.java),
+                ),
+            ).publish(check)
         }
     }
 

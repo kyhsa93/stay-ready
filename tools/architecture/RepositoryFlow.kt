@@ -1,11 +1,12 @@
 import com.tngtech.archunit.core.domain.JavaClass
 import org.jetbrains.org.objectweb.asm.ClassReader
 import org.jetbrains.org.objectweb.asm.Handle
+import org.jetbrains.org.objectweb.asm.Opcodes
 import org.jetbrains.org.objectweb.asm.tree.ClassNode
 import org.jetbrains.org.objectweb.asm.tree.InvokeDynamicInsnNode
 import org.jetbrains.org.objectweb.asm.tree.MethodInsnNode
 
-private data class Call(val owner: String, val name: String, val desc: String) {
+private data class Call(val owner: String, val name: String, val desc: String, val command: String? = null) {
     val key get() = "$owner.$name"
 }
 
@@ -27,10 +28,11 @@ private fun execution(handler: JavaClass): List<Call> {
             return
         }
         if (!active.add(call)) return
-        val method = node.methods.singleOrNull { it.name == call.name && it.desc == call.desc }
-        for (insn in method?.instructions?.toArray().orEmpty()) {
+        val method = node.methods.singleOrNull { it.name == call.name && it.desc == call.desc } ?: return
+        val targets = commandTargets(node.name, method)
+        for (insn in method.instructions) {
             when (insn) {
-                is MethodInsnNode -> visit(Call(insn.owner.replace('/', '.'), insn.name, insn.desc))
+                is MethodInsnNode -> visit(Call(insn.owner.replace('/', '.'), insn.name, insn.desc, targets[insn]))
                 is InvokeDynamicInsnNode -> for (handle in insn.bsmArgs.filterIsInstance<Handle>()) {
                     visit(Call(handle.owner.replace('/', '.'), handle.name, handle.desc))
                 }
@@ -38,7 +40,7 @@ private fun execution(handler: JavaClass): List<Call> {
         }
         active.remove(call)
     }
-    for (method in node.methods.filter { it.name == "execute" }) visit(Call(handler.name, method.name, method.desc))
+    for (method in node.methods.filter { it.name == "execute" && it.access and Opcodes.ACC_BRIDGE == 0 }) visit(Call(handler.name, method.name, method.desc))
     return calls
 }
 
@@ -48,11 +50,19 @@ fun verifyRepositoryFlow(classes: Collection<JavaClass>, actions: Set<String>, e
     val handlers = classes.filter { ".application.command." in it.name && it.simpleName.endsWith("CommandHandler") }
     val traces = handlers.associate { it.name to execution(it) }
     val writers = traces.filterValues { calls -> calls.any { it.key in actions } }.keys
+    val delegation = traces.mapValues { (name, calls) ->
+        calls.mapNotNull { it.command }.mapNotNull { message ->
+            val target = message + "Handler"
+            if (target !in traces) errors.add("command-target: $name -> $message")
+            target.takeIf { it in traces }
+        }.toSet()
+    }
+    rejectCycles(delegation, errors)
     val verified = writers.toMutableSet()
     do {
         val previous = verified.size
-        for ((name, calls) in traces) {
-            if (calls.any { it.owner in verified && it.name == "execute" }) verified.add(name)
+        for ((name, targets) in delegation) {
+            if (targets.any { it in verified }) verified.add(name)
         }
     } while (previous != verified.size)
     for (handler in handlers) {

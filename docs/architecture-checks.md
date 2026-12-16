@@ -35,7 +35,7 @@ StayReady에 맞춰 아래 항목을 조정했다.
 
 ## Aggregate 동작별 명령
 
-상태를 변경하는 각 공개 동작과 생성 팩토리는 고유한 `XCommand` 데이터 클래스와 같은 컨텍스트의 `XCommandHandler.execute(command: XCommand)`에 대응한다. 예를 들어 `RoomChange.approve`의 입력은 `ApproveRoomCommand`다. 외부 작업 원장에 저장하는 메시지는 이 명령을 대신하지 않는다. 이벤트 처리기는 해당 명령을 만들어 명령 핸들러에 전달한다. 도메인이 application 타입을 참조하지 않도록 핸들러가 명령에서 필요한 값과 검증 근거를 추출한다.
+상태를 변경하는 각 공개 동작과 생성 팩토리는 고유한 `XCommand` 데이터 클래스와 같은 컨텍스트의 `XCommandHandler.execute(command: XCommand)`에 대응한다. 예를 들어 `RoomChange.approve`의 입력은 `ApproveRoomCommand`다. 외부 작업 원장에 저장하는 메시지는 이 명령을 대신하지 않는다. 이벤트 처리기는 해당 명령을 만들어 CommandBus에 전달한다. 도메인이 application 타입을 참조하지 않도록 핸들러가 명령에서 필요한 값과 검증 근거를 추출한다.
 
 Kotlin 구문 트리에서 domain의 private 주 생성자 클래스와 그 companion의 공개 함수를 찾는다. 읽기 전용 값은 프로퍼티로 표현하고 저장소 복원은 internal로 제한한다. ArchUnit은 실제 호출 클래스와 공개 execute의 인자 타입을 검사한다. 동작 누락, 명령 공유, 공개 메서드의 직접 우회 호출, 이름이 같은 동작의 오버로드는 실패한다. 명령의 내용이 의도에 맞는지, 비공개 보조 메서드의 실행 경로와 트랜잭션이 적절한지는 리뷰한다.
 
@@ -52,11 +52,27 @@ Kotlin 구문 트리에서 domain의 private 주 생성자 클래스와 그 comp
 | delivery | WebhookReceipt | 최초 접수와 재전송·충돌 판단 |
 | reporting | EvaluationRun | 평가 입력과 실행 결과 |
 
-권한 회수 대상 조율, 외부 명령 실행과 결과 전달, 원본 조회가 필요한 준비 검사처럼 다른 명령을 호출하는 처리기는 실제 쓰기를 전용 명령 처리기에 위임한다. 예를 들어 `ExecuteCheckCommandHandler`는 원본 근거를 수집하고 `FinishCheckCommandHandler`가 잠금 조회, `ReadinessCase.finish`, 저장을 담당한다.
+권한 회수 대상 조율, 외부 명령 실행과 결과 전달, 원본 조회가 필요한 준비 검사처럼 다른 명령을 호출하는 처리기는 실제 쓰기를 전용 명령 처리기에 위임한다. 예를 들어 `ExecuteCheckCommandHandler`는 원본 근거를 수집해 CommandBus로 FinishCheckCommand를 보내고 `FinishCheckCommandHandler`가 잠금 조회, `ReadinessCase.finish`, 저장을 담당한다.
 
 예약 이력은 여러 컨텍스트의 사실을 모은 조회 모델이다. `RoomChange`가 보유한 변경 사실은 저장 시 `RoomChangeSavedEvent`로 발행한다. reporting의 이벤트 처리기는 작업 전이와 검사 결론을 포함해 같은 트랜잭션에서 조회 모델에 반영한다. 조회 모델 기록이 실패하면 업무 변경도 롤백한다.
 
+### 동기식 메시지 전달
+
+`platform.application.bus`에 정의한 세 인터페이스를 주입한다. Spring 등록과 타입별 처리기 탐색은 `platform.infrastructure.bus`가 담당한다.
+
+| 호출 | 입력 | 처리기 | 결과 |
+| --- | --- | --- | --- |
+| `commandBus.execute(command)` | `Command<R>` | `CommandHandler<C, R>` 하나 | R |
+| `queryBus.execute(query)` | `Query<R>` | `QueryHandler<Q, R>` 하나 | R |
+| `eventBus.publish(event)` | `Event` | `EventHandler<E>` 0개 이상 | Unit |
+
+Spring 빈 초기화 시 활성 처리기를 실제 메시지 클래스별로 등록한다. 같은 명령이나 조회에 처리기가 중복되면 등록에 실패한다. 비활성 프로필 등으로 등록되지 않은 명령이나 조회를 실행하면 호출 시 실패한다. 이벤트는 구독자가 없으면 종료하고 여러 명이면 Spring의 `@Order` 순서로 호출한다. 처리기는 호출 스레드의 트랜잭션에 참여한다. 예외가 발생하면 다음 구독자를 호출하지 않고 호출자에게 전파한다. 외부 전송의 영속화와 재시도는 기존 아웃박스가 담당한다.
+
 ### CI가 검사하는 범위
+
+`HandlerRules.kt`와 `BusRules.kt`는 메시지와 처리기의 제네릭 계약, 명령·조회별 처리기의 유일성, 구체 처리기 직접 참조를 검사한다. 버스 구현 밖에서 처리기 인터페이스를 주입하거나 직접 호출할 수 없다. 명령에서 QueryBus, 조회에서 CommandBus, 도메인에서 모든 버스 의존을 금지한다. Spring 이벤트 발행자와 리스너를 통한 우회도 검사한다.
+
+CommandBus에 전달하는 명령의 구체 타입을 바이트코드에서 추적한다. 타입을 확인할 수 없는 위임과 명령 간 순환은 실패한다. 별도 협력 객체나 이벤트를 거치는 경로까지 정적으로 추적하지는 않는다. 실행 중에는 같은 스레드의 호출이 끝나기 전에 같은 메시지 타입이 다시 들어오면 순환으로 거부한다. 다른 스레드로 넘어가는 경로는 이 검사의 범위 밖이다.
 
 `RepositoryFlow.kt`는 컴파일된 `execute`에서 같은 클래스의 보조 메서드와 JVM 람다 호출을 따라간다. 다음 위반을 발견하면 `bash tools/architecture/check.sh`가 실패한다.
 
@@ -96,7 +112,7 @@ Kotlin 구문 트리로 별칭과 와일드카드를 포함한 import를 확인�
 
 명령과 조회는 같은 패키지에서 입력 타입 이름에 Handler를 붙인다. 이벤트는 처리 목적에 따라 여러 구독자가 같은 사건을 받을 수 있다. 이벤트 처리기 이름은 EventHandler로 끝내며 진입점은 handle이다. 취소 이벤트처럼 실행 순서가 중요한 구독은 순서와 트랜잭션을 유지한다.
 
-명령·조회·이벤트 입력은 불변 데이터로 전달한다. 조회 요청과 데이터 접근 포트를 구분해 읽기 포트에는 ReadPort를 붙인다. 유스케이스 결과는 Result, 외부 어댑터 포트는 Adapter로 끝낸다. 컨트롤러는 해당 요청 객체를 구성해 핸들러를 호출한다. 중계, 실행 주기, 잠금과 같은 기술 지원 기능은 처리 진입점과 분리한다.
+명령·조회·이벤트 입력은 불변 데이터로 전달한다. 조회 요청과 데이터 접근 포트를 구분해 읽기 포트에는 ReadPort를 붙인다. 유스케이스 결과는 Result, 외부 어댑터 포트는 Adapter로 끝낸다. 컨트롤러는 요청 객체를 구성해 해당 버스에 전달한다. 중계, 실행 주기, 잠금과 같은 기술 지원 기능은 처리 진입점과 분리한다.
 
 플레이북의 36개 규칙에 더해 Kotlin 구문 트리에서 파일과 타입 이름, 공개 함수의 이름과 인자 수, 변경 가능한 입력과 수신 대상 누락을 확인한다. ArchUnit은 실제 컴파일된 메서드의 인자 타입을 확인한다. 호출 의도와 이벤트 시제, 런타임 연결, 입력 객체가 담은 컬렉션의 불변성은 리뷰와 회귀 테스트에서 확인한다.
 

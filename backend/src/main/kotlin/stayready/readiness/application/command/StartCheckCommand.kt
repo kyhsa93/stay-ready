@@ -1,5 +1,6 @@
 package stayready.readiness.application.command
 
+import stayready.platform.application.bus.Command
 import java.time.Instant
 
 data class StartCheckCommand(
@@ -11,4 +12,4 @@ data class StartCheckCommand(
     val assignmentVersion: Long? = null,
     val requestedAt: Instant? = null,
     val batchId: String? = null,
-)
+) : Command<StartCheckResult>

@@ -4,6 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.change.domain.RoomChangeRepository
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandHandler
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
@@ -11,8 +12,8 @@ class VerifyAssignmentCommandHandler(
     private val changes: RoomChangeRepository,
     private val tx: Transactions,
     private val assignments: AssignmentState,
-) {
-    fun execute(command: VerifyAssignmentCommand) {
+) : CommandHandler<VerifyAssignmentCommand, Unit> {
+    override fun execute(command: VerifyAssignmentCommand) {
         tx.withArrivalLock(command.property, command.reservation) {
             for (change in changes.findRoomChanges(command.property, command.reservation)) {
                 val proposal = change.proposals.singleOrNull { it.status == "approved" } ?: continue

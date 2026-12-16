@@ -4,6 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.QueryHandler
 import java.util.Base64
 
 @Component
@@ -11,8 +12,8 @@ import java.util.Base64
 class ListHistoryQueryHandler(
     private val history: HistoryReadPort,
     private val tx: Transactions,
-) {
-    fun execute(query: ListHistoryQuery): ListHistoryResult {
+) : QueryHandler<ListHistoryQuery, ListHistoryResult> {
+    override fun execute(query: ListHistoryQuery): ListHistoryResult {
         val (scope, property, reservation, cursor, limit) = query
         scope.requireProperty(property)
         if (limit !in 1..100) throw ApiFailure(400, "invalid-parameter", "limit은 1부터 100까지입니다.")

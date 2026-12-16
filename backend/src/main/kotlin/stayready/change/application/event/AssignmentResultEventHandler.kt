@@ -3,11 +3,11 @@ package stayready.change.application.event
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.change.application.command.ResolveAssignmentCommand
-import stayready.change.application.command.ResolveAssignmentCommandHandler
 import stayready.change.application.guard.AssignmentGuard
 import stayready.change.domain.AssignmentResult
-import stayready.dispatch.application.OperationEffect
 import stayready.dispatch.application.event.OperationRecordedEvent
+import stayready.platform.application.bus.CommandBus
+import stayready.platform.application.bus.EventHandler
 import stayready.platform.application.fieldText
 import stayready.platform.application.version
 import tools.jackson.databind.json.JsonMapper
@@ -15,10 +15,10 @@ import tools.jackson.databind.json.JsonMapper
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class AssignmentResultEventHandler(
-    private val resolve: ResolveAssignmentCommandHandler,
+    private val commandBus: CommandBus,
     private val guard: AssignmentGuard,
     private val mapper: JsonMapper,
-) : OperationEffect {
+) : EventHandler<OperationRecordedEvent> {
     override fun handle(event: OperationRecordedEvent) {
         val (attempt, outcome, at) = event
         val command = attempt.command
@@ -45,7 +45,7 @@ class AssignmentResultEventHandler(
                     AssignmentResult.Held(outcome.reason ?: "permanent-failure")
                 }
             }
-        resolve.execute(
+        commandBus.execute(
             ResolveAssignmentCommand(change.property, change.reservation, change.id, proposal.id, result, attempt.key, outcome.reason, at),
         )
     }

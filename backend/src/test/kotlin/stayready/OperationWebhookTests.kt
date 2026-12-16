@@ -10,7 +10,7 @@ import org.testcontainers.mysql.MySQLContainer
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.command.ExecuteOperationCommand
-import stayready.dispatch.application.command.ExecuteOperationCommandHandler
+import stayready.platform.application.bus.CommandBus
 import stayready.readiness.application.worker.OperationConfirmationWorker
 import java.net.InetSocketAddress
 import java.net.URI
@@ -136,7 +136,7 @@ class OperationWebhookTests {
         id: String,
     ) {
         val ledger = app.getBean(OperationLedger::class.java)
-        val worker = app.getBean(ExecuteOperationCommandHandler::class.java)
+        val worker = app.getBean(CommandBus::class.java)
         val hooks = app.getBean(OperationConfirmationWorker::class.java)
         val port = requireNotNull(app.webServer).port
         val url = URI.create("http://127.0.0.1:$port/api/v1/webhooks/access")

@@ -1,5 +1,6 @@
 package stayready.change.application.event
 
+import stayready.platform.application.bus.Event
 import java.time.Instant
 
 data class ReadinessCheckCompletedEvent(
@@ -12,4 +13,4 @@ data class ReadinessCheckCompletedEvent(
     val readiness: String,
     val reasonCodes: List<String>,
     val checkedAt: Instant,
-)
+) : Event

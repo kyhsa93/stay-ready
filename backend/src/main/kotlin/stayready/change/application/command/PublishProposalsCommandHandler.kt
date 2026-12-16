@@ -4,6 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.change.domain.RoomChangeRepository
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandHandler
 import java.time.Clock
 
 @Component
@@ -13,8 +14,8 @@ class PublishProposalsCommandHandler(
     private val changes: RoomChangeRepository,
     private val tx: Transactions,
     private val clock: Clock,
-) {
-    fun execute(command: PublishProposalsCommand): Boolean {
+) : CommandHandler<PublishProposalsCommand, Boolean> {
+    override fun execute(command: PublishProposalsCommand): Boolean {
         val (basis, evidence) = command
         require(evidence.request == basis.request)
         val property = basis.request.propertyId

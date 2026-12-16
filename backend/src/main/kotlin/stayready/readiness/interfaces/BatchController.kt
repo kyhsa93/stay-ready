@@ -11,10 +11,10 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.util.UriComponentsBuilder
 import stayready.platform.application.AccessScope
 import stayready.platform.application.ApiFailure
+import stayready.platform.application.bus.CommandBus
+import stayready.platform.application.bus.QueryBus
 import stayready.readiness.application.command.ScheduleBatchCommand
-import stayready.readiness.application.command.ScheduleBatchCommandHandler
 import stayready.readiness.application.query.GetBatchQuery
-import stayready.readiness.application.query.GetBatchQueryHandler
 import stayready.readiness.application.query.GetBatchResult
 import tools.jackson.databind.JsonNode
 import java.time.LocalDate
@@ -23,15 +23,15 @@ import java.time.format.DateTimeParseException
 @RestController
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class BatchController(
-    private val schedules: ScheduleBatchCommandHandler,
-    private val records: GetBatchQueryHandler,
+    private val commandBus: CommandBus,
+    private val queryBus: QueryBus,
 ) {
     @GetMapping("/api/v1/properties/{propertyId}/readiness-checks/{checkId}")
     fun batch(
         @RequestAttribute("accessScope") scope: AccessScope,
         @PathVariable propertyId: String,
         @PathVariable checkId: String,
-    ) = records.execute(GetBatchQuery(scope, propertyId, checkId))
+    ) = queryBus.execute(GetBatchQuery(scope, propertyId, checkId))
 
     @PutMapping("/api/v1/properties/{propertyId}/readiness-checks/{checkId}")
     fun schedule(
@@ -55,8 +55,8 @@ class BatchController(
             } catch (_: DateTimeParseException) {
                 throw ApiFailure(400, "invalid-parameter", "localDate는 유효한 날짜여야 합니다.")
             }
-        val created = schedules.execute(ScheduleBatchCommand(propertyId, checkId, date))
-        val record = records.execute(GetBatchQuery(scope, propertyId, checkId))
+        val created = commandBus.execute(ScheduleBatchCommand(propertyId, checkId, date))
+        val record = queryBus.execute(GetBatchQuery(scope, propertyId, checkId))
         val location =
             UriComponentsBuilder
                 .fromPath("/api/v1/properties")

@@ -6,20 +6,20 @@ import stayready.delivery.application.Envelope
 import stayready.delivery.application.ExternalInbox
 import stayready.delivery.application.Subscriber
 import stayready.delivery.application.query.ListPendingWebhooksQuery
-import stayready.delivery.application.query.ListPendingWebhooksQueryHandler
 import stayready.platform.application.GrantSource
 import stayready.platform.application.HousekeepingSource
 import stayready.platform.application.NoticeSource
 import stayready.platform.application.Snapshot
+import stayready.platform.application.bus.EventBus
+import stayready.platform.application.bus.QueryBus
 import stayready.platform.application.fieldText
 import stayready.platform.application.version
 import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.adapter.PmsAdapter
 import stayready.readiness.application.command.RefreshSourceResult
 import stayready.readiness.application.event.ArrivalSourceEvent
-import stayready.readiness.application.event.ArrivalSourceEventHandler
+import stayready.readiness.application.event.CancellationDetectedEvent
 import stayready.readiness.application.event.ExternalFactEvent
-import stayready.readiness.application.event.ReservationCancellationEventHandler
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.LocalDate
@@ -28,36 +28,58 @@ import java.time.LocalDate
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class WebhookDeliveryWorker(
     private val inbox: ExternalInbox,
-    private val pending: ListPendingWebhooksQueryHandler,
-    private val source: ArrivalSourceEventHandler,
+    private val queryBus: QueryBus,
+    private val eventBus: EventBus,
     private val clock: Clock,
     private val mapper: JsonMapper,
     private val pms: PmsAdapter,
     private val housekeeping: HousekeepingSource,
     private val grants: GrantSource,
     private val notices: NoticeSource,
-    private val cancellation: ReservationCancellationEventHandler? = null,
 ) {
     fun readinessNext(): Boolean =
         consume(Subscriber.READINESS) { fact, day ->
-            source.handle(ArrivalSourceEvent(fact, day))
+            eventBus.publish(ArrivalSourceEvent(fact, day))
         }
 
-    fun changeNext(apply: (ExternalFactEvent) -> Unit): Boolean = consume(Subscriber.ROOM_CHANGE) { fact, _ -> apply(fact) }
+    fun changeNext(): Boolean = consume(Subscriber.ROOM_CHANGE) { fact, _ -> eventBus.publish(fact) }
 
     private fun consume(
         subscriber: Subscriber,
         apply: (ExternalFactEvent, LocalDate) -> Unit,
     ): Boolean {
-        for (event in pending.execute(ListPendingWebhooksQuery(subscriber))) {
+        for (event in queryBus.execute(ListPendingWebhooksQuery(subscriber))) {
             val fact = prepare(event) ?: continue
             val consumed =
                 inbox.consume(subscriber, event, clock.instant()) { day ->
-                    if (cancellation?.handle(fact) != true) apply(fact, day)
+                    val detected = cancellation(fact)
+                    if (detected != null) eventBus.publish(detected) else apply(fact, day)
                 }
             if (consumed) return true
         }
         return false
+    }
+
+    private fun cancellation(event: ExternalFactEvent): CancellationDetectedEvent? {
+        if (event.event.producer != "pms") return null
+        val version =
+            when (val refresh = event.refresh) {
+                RefreshSourceResult.Versioned -> {
+                    if (event.event.eventType != "ReservationCancelled") return null
+                    requireNotNull(mapper.readTree(event.event.json).required("data").version("reservationVersion"))
+                }
+
+                is RefreshSourceResult.Booking -> {
+                    val booking = (refresh.current as? GetReservationResult.Found)?.observation?.value ?: return null
+                    if (booking.status != "cancelled") return null
+                    booking.reservationVersion
+                }
+
+                else -> {
+                    return null
+                }
+            }
+        return CancellationDetectedEvent(event.event.propertyId, requireNotNull(event.reservationId), version)
     }
 
     private fun prepare(event: Envelope): ExternalFactEvent? {

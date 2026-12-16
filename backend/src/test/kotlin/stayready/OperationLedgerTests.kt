@@ -7,7 +7,9 @@ import org.springframework.mock.env.MockEnvironment
 import org.testcontainers.mysql.MySQLContainer
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.Outcome
+import stayready.dispatch.application.event.OperationTransitionedEvent
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.EventHandler
 import stayready.platform.infrastructure.MySqlConfiguration
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
@@ -50,14 +52,25 @@ class OperationLedgerTests {
                         "PRIMARY KEY(operation_key,attempt_no))",
                 )
                 jdbc.update("INSERT INTO arrival VALUES ('p','A',5,12,8,'confirmed','1205')")
-                val store = operationLedger(jdbc, tx) {}
+                val store = operationLedger(jdbc, tx, eventBusOf())
                 val now = Instant.parse("2026-12-16T06:00:00Z")
                 val command = Command("p", "A", "access-grant", 8, "1205", "{}", generation = 5)
 
                 fun status(key: String) = jdbc.queryForObject("SELECT status FROM operation WHERE operation_key=?", String::class.java, key)
 
                 fun <T> race(action: () -> T) = List(2) { CompletableFuture.supplyAsync { action() } }.map { it.get(10, TimeUnit.SECONDS) }
-                val brokenProjection = operationLedger(jdbc, tx) { error("history unavailable") }
+                val brokenProjection =
+                    operationLedger(
+                        jdbc,
+                        tx,
+                        eventBusOf(
+                            object : EventHandler<OperationTransitionedEvent> {
+                                override fun handle(event: OperationTransitionedEvent) {
+                                    error("history unavailable")
+                                }
+                            },
+                        ),
+                    )
                 assertFailsWith<IllegalStateException> { brokenProjection.schedule(command, now) }
                 assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM operation", Int::class.java))
                 assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM operation_attempt", Int::class.java))

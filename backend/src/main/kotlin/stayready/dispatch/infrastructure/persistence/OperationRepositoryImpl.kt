@@ -1,6 +1,6 @@
 package stayready.dispatch.infrastructure.persistence
+
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import stayready.dispatch.application.command.ScheduledOperationLock
@@ -11,13 +11,14 @@ import stayready.dispatch.domain.OperationBasis
 import stayready.dispatch.domain.OperationRepository
 import stayready.dispatch.domain.OperationRequest
 import stayready.dispatch.domain.OperationState
+import stayready.platform.application.bus.EventBus
 import java.sql.Timestamp
 
 @Repository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class OperationRepositoryImpl(
     private val jdbc: JdbcTemplate,
-    private val events: ApplicationEventPublisher,
+    private val events: EventBus,
 ) : OperationRepository,
     ScheduledOperationLock {
     override fun lockKeys(
@@ -222,7 +223,7 @@ class OperationRepositoryImpl(
         }
         for ((at, transition) in operation.transitions) {
             events
-                .publishEvent(
+                .publish(
                     OperationTransitionedEvent(
                         row.key,
                         row.request.toCommand(),

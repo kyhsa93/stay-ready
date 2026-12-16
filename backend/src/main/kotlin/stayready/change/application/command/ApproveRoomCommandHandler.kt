@@ -12,6 +12,7 @@ import stayready.dispatch.application.OperationLedger
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.BusinessDay
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandHandler
 import stayready.readiness.application.support.ReservationFactsReader
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
@@ -28,8 +29,8 @@ class ApproveRoomCommandHandler(
     private val tx: Transactions,
     private val clock: Clock,
     private val mapper: JsonMapper,
-) {
-    fun execute(command: ApproveRoomCommand): ApproveRoomResult {
+) : CommandHandler<ApproveRoomCommand, ApproveRoomResult> {
+    override fun execute(command: ApproveRoomCommand): ApproveRoomResult {
         val before = target(command)
         existing(before, command)?.let { return it }
         val evidence = collect(before)

@@ -3,6 +3,7 @@ package stayready.reporting.application.command
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.platform.application.Transactions
+import stayready.platform.application.bus.CommandHandler
 import stayready.reporting.domain.EvaluationRun
 import stayready.reporting.domain.EvaluationRunRepository
 import java.time.Clock
@@ -13,8 +14,8 @@ class RunEvaluationCommandHandler(
     private val runs: EvaluationRunRepository,
     private val tx: Transactions,
     private val clock: Clock,
-) {
-    fun execute(command: RunEvaluationCommand): String {
+) : CommandHandler<RunEvaluationCommand, String> {
+    override fun execute(command: RunEvaluationCommand): String {
         val run =
             EvaluationRun.create(
                 command.runId,

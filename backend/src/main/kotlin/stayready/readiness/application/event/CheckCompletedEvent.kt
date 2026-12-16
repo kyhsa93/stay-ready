@@ -1,5 +1,6 @@
 package stayready.readiness.application.event
 
+import stayready.platform.application.bus.Event
 import stayready.readiness.application.command.CheckWork
 import stayready.readiness.domain.Assessment
 import stayready.readiness.domain.ReadinessEvidence
@@ -12,4 +13,6 @@ data class CheckCompletedEvent(
     val evidence: ReadinessEvidence,
     val assessment: Assessment,
     val advice: ResponseAdvice,
-)
+) : Event {
+    val cancelled get() = assessment.conditions.getValue("reservation").reasonCode == "cancelled"
+}
