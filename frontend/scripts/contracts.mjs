@@ -23,7 +23,9 @@ for (const file of existing) {
     throw Error("Remove obsolete API types: " + file);
 }
 for (const [file, spec] of expected) {
-  const text = astToString(await openapiTS(pathToFileURL(spec)));
+  const text = astToString(await openapiTS(pathToFileURL(spec)), {
+    formatOptions: { removeComments: true },
+  });
   const dest = join(out, file);
   if (write) {
     await mkdir(resolve(dest, ".."), { recursive: true });
