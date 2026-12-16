@@ -11,6 +11,7 @@ import pymysql
 
 from .access import grants
 from .commands import command
+from .messaging import notices
 from .housekeeping import condition
 from .outbox import Delivery
 from .paging import Snapshots
@@ -69,6 +70,12 @@ def error(status, code, message):
 
 
 def dispatch(runtime, service, request):
+    if (
+        service == "messaging"
+        and request.command == "GET"
+        and request.resource == "notices"
+    ):
+        return notices(runtime, request)
     if (
         service == "access"
         and request.command == "GET"
