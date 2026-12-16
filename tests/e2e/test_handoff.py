@@ -186,6 +186,17 @@ def test_late_check_cannot_restore_ready_or_schedule_action(env, interruption):
                 )
             )
         )
+        alerts = env.until(
+            lambda: env.sql(
+                "SELECT a.room_id, a.assignee_id, a.priority FROM operation o "
+                "JOIN mock_housekeeping_alert a USING (property_id, reservation_id, operation_key) "
+                "WHERE o.property_id='p1' AND o.reservation_id='A' "
+                "AND o.kind='housekeeping-alert' AND o.status='succeeded'"
+            )
+        )
+        assert alerts == [
+            {"room_id": "1203", "assignee_id": "staff", "priority": "urgent"}
+        ]
         final = "not-ready"
     before = env.snapshot("operation", "mock_guest_notice")
     env.control("app", "release-check", checkId=key, point="before-commit")
