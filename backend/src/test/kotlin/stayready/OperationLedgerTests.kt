@@ -68,9 +68,25 @@ class OperationLedgerTests {
                 store.record(key, 0, Outcome("transient-failure"), now)
                 assertEquals(listOf(false, true), race { store.retry(key, now.plusSeconds(10)) }.sorted())
                 assertNull(store.handoff(key, now) { true })
-                assertEquals(1L, store.handoff(key, now.plusSeconds(10)) { true }?.number)
                 val old = requireNotNull(store.schedule(command.copy(kind = "guest-notice"), now))
                 jdbc.update("UPDATE arrival SET check_generation=6")
+                assertNull(store.handoff(key, now.plusSeconds(10)) { true })
+                assertEquals("cancelled", status(key))
+                val refresh = command.copy(generation = 6, json = """{"room":"other"}""")
+                assertEquals(listOf(key, key), race { store.schedule(refresh, now.plusSeconds(11)) })
+                assertEquals("scheduled", status(key))
+                val due =
+                    jdbc.queryForObject(
+                        "SELECT scheduled_at FROM operation_attempt WHERE operation_key=? AND attempt_no=1",
+                        java.sql.Timestamp::class.java,
+                        key,
+                    )
+                assertEquals(now.plusSeconds(10), due?.toInstant())
+                val retried = race { store.handoff(key, now.plusSeconds(11)) { true } }.filterNotNull().single()
+                assertEquals(1L, retried.number)
+                assertEquals(6L, retried.command.generation)
+                assertEquals("{}", retried.command.json)
+                assertEquals(true, store.record(key, 1, Outcome("succeeded"), now.plusSeconds(12)))
                 assertNull(store.handoff(old, now) { true })
                 val latest = command.copy(kind = "guest-notice", generation = 6)
                 assertEquals("cancelled", status(old))

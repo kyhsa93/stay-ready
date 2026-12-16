@@ -93,10 +93,12 @@ class JdbcOperationLedger(
         val at = Timestamp.from(now)
         jdbc.update(
             "UPDATE operation o JOIN operation_attempt a ON a.operation_key=o.operation_key " +
-                "SET o.status='scheduled',o.updated_at=?,o.request_json=JSON_SET(CAST(? AS JSON),'$._checkGeneration',?), " +
-                "o.change_id=?,a.status='scheduled',a.scheduled_at=?,a.finished_at=NULL,a.reason_code=NULL " +
+                "SET o.status='scheduled',o.updated_at=?,o.request_json=JSON_SET(" +
+                "CAST(IF(a.attempt_no=0,?,CAST(o.request_json AS CHAR)) AS JSON),'$._checkGeneration',?), " +
+                "o.change_id=IF(a.attempt_no=0,?,o.change_id),a.status='scheduled'," +
+                "a.scheduled_at=IF(a.attempt_no=0,?,a.scheduled_at),a.finished_at=NULL,a.reason_code=NULL " +
                 "WHERE o.operation_key=? AND o.status IN ('scheduled','cancelled') AND a.status IN ('scheduled','cancelled') " +
-                "AND a.attempt_no=0 AND a.handed_off_at IS NULL " +
+                "AND a.handed_off_at IS NULL " +
                 "AND JSON_TYPE(JSON_EXTRACT(o.request_json,'$._checkGeneration'))='INTEGER' " +
                 "AND CAST(JSON_UNQUOTE(JSON_EXTRACT(o.request_json,'$._checkGeneration')) AS SIGNED)<?",
             at,
