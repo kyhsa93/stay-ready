@@ -2,13 +2,9 @@ name: Backend architecture
 on:
   pull_request:
     paths: &inputs
-      - 'backend/src/main/**'
-      - 'backend/*.gradle*'
-      - 'backend/gradle/**'
-      - 'backend/gradlew'
-      - 'backend/gradle.properties'
-      - 'backend/buildSrc/**'
-      - 'backend/gradle.lockfile'
+      - 'backend/**'
+      - 'contracts/stayready/**'
+      - 'tests/e2e/**'
       - 'tools/architecture/**'
       - '.github/workflows/backend-architecture.yml'
   push:

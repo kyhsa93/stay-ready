@@ -1,12 +1,12 @@
 # Kotlin 백엔드의 DDD 및 계층 검사
 
-백엔드 본 코드, 빌드 설정 또는 아키텍처 검사 도구가 바뀐 PR과 main 푸시에서 **Kotlin Harness and ArchUnit**을 실행한다. 로컬에서는 JDK 21, Bash, curl, unzip, shasum을 준비하고 저장소 루트에서 다음 명령을 실행한다.
+백엔드, StayReady OpenAPI 계약, E2E 또는 아키텍처 검사 도구가 바뀐 PR과 main 푸시에서 **Kotlin Harness and ArchUnit**을 실행한다. 로컬에서는 JDK 21, Bash, curl, unzip, shasum을 준비하고 저장소 루트에서 다음 명령을 실행한다.
 
 ```sh
 bash tools/architecture/check.sh
 ```
 
-검사 도구는 임시 디렉터리에 받아 SHA-256을 확인한다. 먼저 정상·위반 Kotlin 예제를 컴파일해 검사기 자체를 검증한다. 아직 backend/가 없으면 여기서 종료한다. backend/가 생기면 Gradle Wrapper로 `clean classes`를 실행한다. 컴파일 결과가 stayready 패키지의 StayReadyApplication과 StayReadyApplicationKt 두 클래스뿐이면 서버 진입점만 검사하고 도메인 미검증을 출력한다. 클래스가 하나라도 추가되면 도메인 클래스가 필요하다. 이 예외를 제외하고 래퍼나 소스 누락, 컴파일 오류, 도메인 클래스 부재 또는 규칙 위반은 실패로 처리한다.
+검사 도구는 임시 디렉터리에 받아 SHA-256을 확인한다. 먼저 정상·위반 Kotlin 예제를 컴파일해 검사기 자체를 검증한다. Gradle Wrapper로 backend의 `clean classes`를 실행한다. 운영 도메인과 JPA 엔티티가 필요하다. 진입점 두 클래스를 제외한 미분류 클래스와 소스 경로·패키지 불일치는 실패한다.
 
 ## 2단계 설계와 3A 구현
 
@@ -19,17 +19,19 @@ bash tools/architecture/check.sh
 | interfaces | 요청 변환과 응답 매핑 | infrastructure |
 | infrastructure | 저장소 구현과 외부 연동 | interfaces |
 
-ArchUnit은 컴파일된 운영 클래스의 의존성을 읽는다. 다른 컨텍스트의 domain 및 infrastructure 직접 접근과 컨텍스트 간 순환을 금지한다. 공개 application 계약이나 통합 이벤트를 사용한다. 네 계층에 속하지 않는 부트스트랩·공통 패키지는 컨텍스트 검사에서 제외되므로 리뷰에서 용도를 확인한다. 모듈을 분리하면 검사 대상 소스와 클래스 경로도 함께 확장한다.
+ArchUnit은 컴파일된 운영 클래스의 의존성을 읽는다. 다른 컨텍스트의 domain 및 infrastructure 직접 접근과 컨텍스트 간 순환을 금지한다. 공개 application 계약이나 통합 이벤트를 사용한다. JDBC와 JPA 의존은 infrastructure에 두고 JPA 엔티티는 그 아래 persistence에 둔다. 도메인은 Repository 인터페이스를 정의한다. 구현이 엔티티를 매핑하며 Aggregate의 상태 변경은 도메인 메서드로 수행한다. JDBC 잠금과 JPA 변경을 함께 사용하는 경로는 같은 데이터소스와 트랜잭션으로 묶고 MySQL 롤백 테스트를 유지한다. 모듈을 분리하면 검사 대상 소스와 클래스 경로도 함께 확장한다.
 
 ## 소스 검사
 
-[플레이북 Kotlin Harness](https://github.com/kyhsa93/backend-service-playbook/tree/08f93ab971d883608176016f3d692d068d460bb5/implementations/kotlin-springboot/harness/src)의 공통 코드와 규칙 8개를 [MIT 라이선스](../tools/architecture/harness/LICENSE)와 함께 포함했다.
+[플레이북 Kotlin Harness](https://github.com/kyhsa93/backend-service-playbook/tree/08f93ab971d883608176016f3d692d068d460bb5/implementations/kotlin-springboot/harness/src)의 공통 코드와 규칙 36개를 [MIT 라이선스](../tools/architecture/harness/LICENSE)와 함께 포함했다. 각 규칙의 PASS, FAIL, SKIP은 발견 항목 수다. 대상이 없는 SKIP은 검증 통과를 뜻하지 않는다. FAIL은 한 건이라도 빌드를 중단한다.
 
-- 파일명과 @Service, @Repository, @RestController 위치를 확인한다.
-- 도메인의 Spring 어노테이션, JPA 의존과 로깅을 검사한다.
-- private constructor 패턴으로 인식하는 Aggregate의 공개 setter와 application/query의 쓰기 Repository 참조를 검사한다.
+StayReady에 맞춰 아래 항목을 조정했다.
 
-소스 검사는 경로와 문자열 패턴을 사용한다. 결과가 실제 위반인지 해당 파일에서 확인한다. 특정 예제 패키지, 알림 테스트 파일명과 Outbox 구현을 전제로 하는 규칙은 포함하지 않았다.
+- 예제 패키지를 stayready로 변경했다. 업무 도메인에는 application/command와 application/query에 실제 Kotlin 파일이 필요하다. 공용 platform에는 명령과 조회 구분을 요구하지 않는다. HTTP를 노출하지 않는 내부 컨텍스트도 있어 interfaces는 사용 시 위치와 의존성을 검사한다.
+- 이벤트 리스너는 application/event에 둔다. delivery의 JdbcEventStore에서 발행·중계·소비 구현을 검사한다. 안내 발송 경합 테스트는 tests/e2e/test_handoff.py에서 확인한다. 테스트 실행과 트랜잭션 원자성 검증은 별도로 수행한다.
+- API는 contracts/stayready/openapi.yaml의 메서드와 경로, 요약, 설명, 오류 응답을 확인한다. 오류 응답은 계약의 필수 code·message와 선택 changeId를 기준으로 검사한다. 웹훅은 발신자 네 경로를 각각 대조한다. 이 검사는 저장소의 YAML 들여쓰기와 컨트롤러의 리터럴 경로를 전제로 한다.
+- 도메인에서 생성하는 UUID와 타입 추론을 쓴 가변 속성도 검사한다. 스키마 자동 변경 설정은 YAML, properties와 Kotlin 설정에서 확인한다. 환경 변수로 주입한 설정이나 런타임 동작은 정적 검사 범위 밖이다.
+- 검사기 회귀 예제는 계층 역전, 미분류 클래스, 컨텍스트 간 직접 참조·순환, CQRS 누락과 스키마 자동 변경을 포함한다.
 
 ## 독립 PR 리뷰
 
