@@ -3,3 +3,31 @@
 비대면 숙박 시설의 체크인 준비 상태를 자동으로 검증하는 운영 도구입니다.
 
 [제품 기획안과 검증 지표는 StayReady Wiki에서 확인하세요.](https://github.com/kyhsa93/stay-ready/wiki)
+
+## 서버 개발
+
+Kotlin 2.4.21과 Spring Boot 4.2.0을 사용합니다. 현재 서버는 기동 상태 확인만 지원하며 DB나 외부 서비스 연결이 필요 없습니다.
+
+### Docker Compose로 실행
+
+Docker 엔진과 Compose 플러그인을 준비하고 저장소 루트에서 실행합니다. JDK는 이미지 안에서 설치됩니다.
+
+```sh
+docker compose up --build --wait
+curl -fsS http://127.0.0.1:8080/actuator/health
+docker compose down
+```
+
+정상이면 HTTP 200과 함께 JSON의 `status`가 `UP`입니다. 기본 포트가 사용 중이면 `BACKEND_PORT=18080 docker compose up --build --wait`로 실행하고 확인 주소의 포트도 변경하세요. 로그는 `docker compose logs -f backend`로 확인합니다.
+
+### 로컬에서 개발
+
+JDK 21을 준비하고 저장소 루트에서 다음 명령을 실행합니다. Gradle은 Wrapper가 내려받습니다.
+
+```sh
+cd backend
+./gradlew clean build
+./gradlew bootRun
+```
+
+빌드에는 임의 포트에서 실제 HTTP 응답을 확인하는 테스트가 포함됩니다. 실행 중에는 다른 터미널에서 위의 curl 명령으로 확인하고 Ctrl+C로 종료합니다.

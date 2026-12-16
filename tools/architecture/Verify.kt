@@ -52,7 +52,11 @@ fun main(args: Array<String>) {
     ArchConfiguration.get().setResolveMissingDependenciesFromClassPath(false)
     val classes = ClassFileImporter().importPaths(args.drop(1).map { File(it).toPath() })
     val locations = classes.mapNotNull { it.location() }
-    if (locations.none { it.layer == "domain" }) {
+    val bootstrapOnly = classes.map { it.name }.toSet() ==
+        setOf("stayready.StayReadyApplication", "stayready.StayReadyApplicationKt")
+    if (bootstrapOnly) {
+        println("서버 진입점만 존재합니다. 도메인 구현은 아직 검증되지 않았습니다.")
+    } else if (locations.none { it.layer == "domain" }) {
         errors.add("package-structure: <context>.domain 패키지의 컴파일된 클래스가 없습니다.")
     }
     for (origin in classes) {

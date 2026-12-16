@@ -15,3 +15,5 @@
 | 4 | 대기 | — | docs/workflow.md 참고 |
 | 5 | 대기 | — | docs/workflow.md 참고 |
 | 6 | 대기 | — | docs/workflow.md 참고 |
+
+서버 개발 환경 설정은 [#34](https://github.com/kyhsa93/stay-ready/issues/34)에서 진행 중이다. 3A 제품 구현과 도메인 검증은 대기 상태다.
