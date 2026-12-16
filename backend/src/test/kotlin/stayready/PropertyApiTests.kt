@@ -95,7 +95,7 @@ class PropertyApiTests {
         )
         jdbc.execute(
             "CREATE TABLE condition_observation(check_id VARCHAR(10),condition_kind VARCHAR(30),status VARCHAR(20)," +
-                "reason_code VARCHAR(40),observed_at DATETIME(6),last_confirmed_at DATETIME(6))",
+                "reason_code VARCHAR(40),observed_at DATETIME(6),last_confirmed_at DATETIME(6), evidence_json JSON)",
         )
         jdbc.execute(
             "CREATE TABLE change_case(property_id VARCHAR(10),reservation_id VARCHAR(10),change_id VARCHAR(10)," +
@@ -158,7 +158,7 @@ class PropertyApiTests {
         )
         val start = clock.instant()
         for (kind in listOf("reservation", "assignment", "housekeeping", "access", "notice")) {
-            jdbc.update("INSERT INTO condition_observation VALUES ('fresh',?,'met',NULL,?,?)", kind, start, start)
+            jdbc.update("INSERT INTO condition_observation VALUES ('fresh',?,'met',NULL,?,?,NULL)", kind, start, start)
         }
         clock.set(start.plusSeconds(119))
         assertSummary(today, 2, 2, 2)

@@ -34,7 +34,8 @@ class JdbcArrivalDetails(
             val observations =
                 jdbc
                     .query(
-                        "SELECT condition_kind,status,reason_code,observed_at,last_confirmed_at FROM condition_observation " +
+                        "SELECT condition_kind,status,reason_code,observed_at,last_confirmed_at," +
+                            "JSON_TYPE(evidence_json->'$.assigneeId')='NULL' FROM condition_observation " +
                             "WHERE check_id=(SELECT check_id FROM readiness_check WHERE property_id=? AND reservation_id=? " +
                             "AND status='completed' ORDER BY generation DESC LIMIT 1)",
                         { rs, _ ->
@@ -44,6 +45,7 @@ class JdbcArrivalDetails(
                                     rs.getString(3),
                                     rs.getTimestamp(4).toInstant(),
                                     rs.getTimestamp(5)?.toInstant(),
+                                    rs.getBoolean(6),
                                 )
                         },
                         propertyId,

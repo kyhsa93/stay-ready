@@ -58,15 +58,19 @@ import stayready.readiness.application.command.StartCheckResult
 import stayready.readiness.application.event.IdentifyAssignmentProblemsEventHandler
 import stayready.readiness.application.event.PublishFinalCheckEventHandler
 import stayready.readiness.application.event.RecoverMissingNoticeEventHandler
+import stayready.readiness.application.event.ScheduleHousekeepingAlertEventHandler
 import stayready.readiness.application.event.ScheduleRecheckEventHandler
+import stayready.readiness.application.guard.HousekeepingAlertGuard
 import stayready.readiness.application.guard.StandaloneNoticeGuard
 import stayready.readiness.application.support.GuestNoticeVerifier
 import stayready.readiness.application.worker.BatchWorker
+import stayready.readiness.infrastructure.JdbcArrivalDetails
 import stayready.readiness.infrastructure.JdbcAssignmentProblems
 import stayready.readiness.infrastructure.JdbcBatchQueue
 import stayready.readiness.infrastructure.JdbcBatchSchedule
 import stayready.readiness.infrastructure.JdbcCheckQueue
 import stayready.readiness.infrastructure.JdbcCheckStore
+import stayready.readiness.infrastructure.JdbcHousekeepingDelays
 import stayready.readiness.infrastructure.JdbcNoticeState
 import stayready.readiness.infrastructure.PmsAdapterImpl
 import stayready.reporting.infrastructure.JdbcReservationHistory
@@ -184,6 +188,106 @@ class CheckExecutorTests {
             }
         }
     }
+
+    @Test
+    fun tc07Tc34HousekeepingDelayEpisodesAndPrioritySteps() =
+        withSources { jdbc, tx, client ->
+            changeTables(jdbc)
+            operationTables(jdbc)
+            val mapper = JsonMapper()
+            val ledger = JdbcOperationLedger(jdbc, tx)
+            val delays = JdbcHousekeepingDelays(jdbc)
+            val store = JdbcCheckStore(jdbc, tx)
+            val housekeeping = HttpHousekeepingSource(client, mapper)
+            val messages = HttpNoticeSource(client, mapper)
+            val checks =
+                ExecuteCheckCommandHandler(
+                    JdbcCheckQueue(jdbc, mapper),
+                    store,
+                    tx,
+                    clock,
+                    PmsAdapterImpl(client, mapper),
+                    housekeeping,
+                    HttpGrantSource(client, mapper, GrantPageSize()),
+                    messages,
+                    listOf(ScheduleHousekeepingAlertEventHandler(delays, ledger, JdbcEventStore(jdbc, tx), mapper)),
+                )
+            val dispatch =
+                ExecuteOperationCommandHandler(
+                    ledger,
+                    HttpCommandGateway(client, mapper),
+                    RecordOperationCommandHandler(ledger, tx, clock),
+                    messages,
+                    clock,
+                    mapper,
+                    listOf(HousekeepingAlertGuard(delays, housekeeping, mapper, clock)),
+                )
+
+            fun checkRoom(
+                seconds: Long,
+                assigned: Boolean = true,
+                clean: Boolean = false,
+            ) {
+                clock.set(start.plusSeconds(seconds))
+                sources()
+                if (assigned) replies[room] = replies.getValue(room).replace("null", "\"staff\"")
+                if (!clean) replies[room] = replies.getValue(room).replace("\"cleaned\":true", "\"cleaned\":false")
+                val ticket = (store.start(StartCheckCommand("p", "A", "event"), clock.instant()) as StartCheckResult.Started).ticket
+                assertTrue(checks.execute(ExecuteCheckCommand(ticket.id)))
+            }
+
+            fun count(table: String) = jdbc.queryForObject("SELECT COUNT(*) FROM $table", Int::class.java)
+
+            fun problem() =
+                requireNotNull(jdbc.queryForObject("SELECT problem_id FROM readiness_problem WHERE closed_at IS NULL", String::class.java))
+
+            fun send(
+                priority: String,
+                id: String,
+            ) {
+                val key =
+                    requireNotNull(
+                        jdbc.queryForObject("SELECT operation_key FROM operation WHERE target_ref=?", String::class.java, "$id:$priority"),
+                    )
+                replies["housekeeping-alerts/$key"] =
+                    """{"id":"$key","lastAttemptNo":0,"status":"succeeded","updatedAt":"${clock.instant()}"}"""
+                assertTrue(dispatch.execute(ExecuteOperationCommand(key)))
+                assertFalse(dispatch.execute(ExecuteOperationCommand(key)))
+                val body = mapper.readTree(submissions.last())
+                assertEquals("A", body["reservationId"].asString())
+                assertEquals("101", body["roomId"].asString())
+                assertEquals(priority, body["priority"].asString())
+                assertEquals(id, body["problemId"].asString())
+            }
+            checkRoom(-5400)
+            assertEquals(0, count("operation"))
+            val id = problem()
+            checkRoom(-5399, false)
+            val detail = JdbcArrivalDetails(jdbc, tx, clock).find("p", "A")
+            assertTrue(detail.reasonCodes.containsAll(listOf("cleaning-incomplete", "assignee-missing")))
+            assertEquals("정비 담당자 지정 후 완료 요청", detail.recommendedAction)
+            assertEquals(0, count("operation"))
+            checkRoom(-5398)
+            checkRoom(-1)
+            assertEquals(id, problem())
+            send("watch", id)
+            checkRoom(0)
+            checkRoom(1)
+            send("urgent", id)
+            checkRoom(2)
+            assertEquals(2, count("operation"))
+            assertEquals(2, count("event_outbox"))
+            checkRoom(3, clean = true)
+            assertEquals(0, count("readiness_problem WHERE closed_at IS NULL"))
+            checkRoom(4)
+            val newId = problem()
+            assertTrue(id != newId)
+            send("urgent", newId)
+            checkRoom(5)
+            assertEquals(3, count("operation WHERE status='succeeded'"))
+            assertEquals(3, count("event_outbox WHERE event_type='HousekeepingAlertBecameDue'"))
+            assertEquals(3, submissions.size)
+        }
 
     @Test
     fun tc22OnlyMissingCurrentNoticeIsDispatchedOnce() =

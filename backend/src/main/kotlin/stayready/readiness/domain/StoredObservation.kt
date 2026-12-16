@@ -7,4 +7,5 @@ data class StoredObservation(
     val reasonCode: String?,
     val observedAt: Instant,
     val lastConfirmedAt: Instant?,
+    val assigneeMissing: Boolean = false,
 )

@@ -48,6 +48,7 @@ class JdbcDailyArrivals(
         jdbc.query(
             "SELECT a.reservation_id,a.readiness,a.priority,a.room_id,a.check_in_at,a.last_checked_at,c.check_id," +
                 "o.condition_kind,o.status,o.reason_code,o.observed_at,o.last_confirmed_at," +
+                "JSON_TYPE(o.evidence_json->'$.assigneeId')='NULL' AS missing_assignee," +
                 "(SELECT x.blocked_reason FROM change_case x WHERE x.property_id=a.property_id AND x.reservation_id=a.reservation_id " +
                 "AND x.stage NOT IN ('completed','cancelled') ORDER BY x.created_at DESC,x.change_id DESC LIMIT 1) AS blocked_reason " +
                 "FROM arrival a LEFT JOIN readiness_check c ON c.check_id=(SELECT r.check_id FROM readiness_check r " +
@@ -74,6 +75,7 @@ class JdbcDailyArrivals(
                         rs.getString("reason_code"),
                         rs.getTimestamp("observed_at").toInstant(),
                         rs.getTimestamp("last_confirmed_at")?.toInstant(),
+                        rs.getBoolean("missing_assignee"),
                     )
             },
             propertyId,
