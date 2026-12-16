@@ -4,11 +4,15 @@ import com.sun.net.httpserver.HttpServer
 import jakarta.persistence.OptimisticLockException
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.testcontainers.mysql.MySQLContainer
+import stayready.change.application.command.ApplyFinalCheckService
+import stayready.change.application.command.ConsumeFinalCheckService
 import stayready.change.application.command.CreateRoomChangeService
 import stayready.change.application.command.FindCandidatesService
 import stayready.change.application.command.PublishProposalsService
@@ -19,6 +23,7 @@ import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
 import stayready.change.infrastructure.AvailabilityAdapterImpl
 import stayready.change.infrastructure.JdbcChangeIntake
+import stayready.change.infrastructure.JdbcFinalCheckState
 import stayready.change.infrastructure.JdbcProposalState
 import stayready.change.infrastructure.persistence.RoomChangeRepositoryImpl
 import stayready.delivery.application.Envelope
@@ -43,6 +48,7 @@ import stayready.readiness.application.command.CheckControl
 import stayready.readiness.application.command.CheckEffect
 import stayready.readiness.application.command.ExecuteCheckService
 import stayready.readiness.application.command.IdentifyAssignmentProblemsService
+import stayready.readiness.application.command.PublishFinalCheckService
 import stayready.readiness.application.command.RecoverMissingNoticeService
 import stayready.readiness.application.command.ScheduleRecheckService
 import stayready.readiness.application.command.StartCheckCommand
@@ -136,7 +142,8 @@ class CheckExecutorTests {
         )
         jdbc.execute(
             "CREATE TABLE change_case(property_id VARCHAR(10),reservation_id VARCHAR(10),stage VARCHAR(30)," +
-                "change_id VARCHAR(128),created_at DATETIME(6),blocked_reason VARCHAR(64))",
+                "change_id VARCHAR(128),created_at DATETIME(6),blocked_reason VARCHAR(64)," +
+                "confirmed_assignment_version BIGINT,notice_id VARCHAR(128))",
         )
     }
 
@@ -208,7 +215,7 @@ class CheckExecutorTests {
                 assertTrue(executor.run(ticket.id))
             }
 
-            fun changing() = jdbc.update("INSERT INTO change_case VALUES('p','A','preparing-access','c',NOW(),NULL)")
+            fun changing() = jdbc.update("INSERT INTO change_case VALUES('p','A','preparing-access','c',NOW(),NULL,NULL,NULL)")
             jdbc.update("UPDATE arrival SET assignment_version=1,room_id='100'")
             val previous = requireNotNull(ledger.schedule(commands.create("p", "A", 1, "100"), start))
             requireNotNull(ledger.handoff(previous, start) { true })
@@ -400,7 +407,7 @@ class CheckExecutorTests {
             .execute(
                 "ALTER TABLE change_case ADD problem_id VARCHAR(128) UNIQUE," +
                     " ADD original_room_id VARCHAR(128), ADD updated_at DATETIME(6), ADD row_version BIGINT DEFAULT 0," +
-                    " ADD confirmed_assignment_version BIGINT, ADD notice_id VARCHAR(128), ADD last_applied_generation BIGINT DEFAULT 0",
+                    " ADD last_applied_generation BIGINT DEFAULT 0",
             )
         jdbc
             .execute(
@@ -518,6 +525,121 @@ class CheckExecutorTests {
             assertEquals("107", refreshed.proposals.single { it.status == "pending" }.room)
             jdbc.update("UPDATE room_proposal SET status='approved' WHERE status='pending'")
             assertFalse(proposals.refresh(id))
+            assertTrue(submissions.isEmpty())
+        }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun tc25Tc31Tc49FinalVerdictFollowsLatestCheckAndExactNotice(withdrawn: Boolean) =
+        withSources { jdbc, tx, client ->
+            changeTables(jdbc)
+            jdbc.update(
+                "INSERT INTO change_case(property_id,reservation_id,stage,change_id,created_at,problem_id,updated_at," +
+                    "confirmed_assignment_version,notice_id) VALUES('p','A','rechecking','c',NOW(),'problem',NOW(),2,'n')",
+            )
+            val mapper = JsonMapper()
+            val events = JdbcEventStore(jdbc, tx)
+            val history = JdbcReservationHistory(jdbc, tx)
+            val store = JdbcCheckStore(jdbc, tx, history)
+            val apply = ApplyFinalCheckService(JdbcFinalCheckState(jdbc), changes, history, tx)
+            val consumer = ConsumeFinalCheckService(events, mapper, apply, clock)
+            val publisher = PublishFinalCheckService(events, mapper)
+            var before: (String) -> String? = { null }
+            val executor =
+                ExecuteCheckService(
+                    JdbcCheckQueue(jdbc, mapper),
+                    store,
+                    tx,
+                    clock,
+                    PmsAdapterImpl(client, mapper),
+                    HttpHousekeepingSource(client, mapper),
+                    HttpGrantSource(client, mapper, GrantPageSize()),
+                    HttpNoticeSource(client, mapper),
+                    listOf(publisher),
+                    listOf(CheckControl { before(it.trigger) }),
+                )
+
+            fun run(
+                trigger: String,
+                key: String? = null,
+            ): String {
+                val notice = "n".takeIf { trigger == "final" }
+                val request = StartCheckCommand("p", "A", trigger, key, notice, notice?.let { 2L })
+                val ticket = (store.start(request, clock.instant()) as StartCheckResult.Started).ticket
+                assertTrue(executor.run(ticket.id))
+                return ticket.id
+            }
+
+            fun read(sql: String) = jdbc.queryForObject(sql, String::class.java)
+
+            fun state() = read("SELECT stage FROM change_case")
+
+            fun deliver() {
+                assertTrue(events.relayNext(clock.instant()))
+                assertFalse(events.relayNext(clock.instant()))
+                assertTrue(consumer.runNext())
+                assertFalse(consumer.runNext())
+            }
+
+            if (withdrawn) {
+                sources()
+                replies[room] = replies.getValue(room).replace("inspected\":true", "inspected\":false")
+                run("final")
+                assertEquals("rechecking", state())
+                assertEquals("not-ready", read("SELECT readiness FROM arrival"))
+                deliver()
+                assertEquals("blocked", state())
+                assertEquals("inspection-incomplete", read("SELECT blocked_reason FROM change_case"))
+                assertEquals("inspection-incomplete", read("SELECT reason FROM reservation_history WHERE result='blocked'"))
+                val old = requireNotNull(read("SELECT envelope_json FROM event_inbox"))
+                sources()
+                replies[notices] = replies.getValue(notices).replace("\"n\"", "\"another\"")
+                run("event")
+                deliver()
+                assertEquals("notice-missing", read("SELECT blocked_reason FROM change_case"))
+                assertEquals("2", read("SELECT last_applied_generation FROM change_case"))
+                assertEquals("not-ready", read("SELECT readiness FROM arrival"))
+                sources()
+                run("event")
+                deliver()
+                assertEquals("completed", state())
+                assertEquals("3", read("SELECT last_applied_generation FROM change_case"))
+                events.receive(Envelope("readiness", "late", "p", "ReadinessCheckCompleted", old), clock.instant())
+                assertTrue(consumer.runNext())
+            } else {
+                sources()
+                before = { trigger ->
+                    if (trigger == "manual") {
+                        "source-failure"
+                    } else {
+                        run("manual", "failure")
+                        null
+                    }
+                }
+                val failed = run("final")
+                assertEquals("superseded", read("SELECT status FROM readiness_check WHERE check_id='$failed'"))
+                assertEquals("failed", read("SELECT status FROM readiness_check WHERE request_key='failure'"))
+                assertFalse(events.relayNext(clock.instant()))
+                assertEquals("rechecking", state())
+                before = { trigger ->
+                    if (trigger == "final") run("manual", "replacement")
+                    null
+                }
+                val replaced = run("final")
+                assertEquals("superseded", read("SELECT status FROM readiness_check WHERE check_id='$replaced'"))
+                assertEquals("n", read("SELECT notice_id FROM readiness_check WHERE request_key='replacement'"))
+                assertEquals("ready", read("SELECT readiness FROM arrival"))
+                val payload = requireNotNull(read("SELECT envelope_json FROM event_outbox"))
+                val unrelated = payload.replace("\"n\"", "\"other-notice\"")
+                assertFalse(payload == unrelated)
+                events.receive(Envelope("readiness", "other", "p", "ReadinessCheckCompleted", unrelated), clock.instant())
+                assertTrue(consumer.runNext())
+                assertEquals("rechecking", state())
+                deliver()
+                assertEquals("4", read("SELECT last_applied_generation FROM change_case"))
+            }
+            assertEquals("completed", state())
+            assertEquals("1", read("SELECT COUNT(*) FROM reservation_history WHERE result='completed'"))
             assertTrue(submissions.isEmpty())
         }
 

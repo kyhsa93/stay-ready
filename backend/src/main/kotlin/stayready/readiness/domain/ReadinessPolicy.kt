@@ -27,6 +27,7 @@ class ReadinessPolicy(
         evidence: ReadinessEvidence,
         now: Instant,
         zone: ZoneId,
+        expectedNotice: String? = null,
     ): Assessment {
         val conditions = mutableMapOf<String, Condition>()
 
@@ -119,7 +120,8 @@ class ReadinessPolicy(
             val sent =
                 notices.value.any {
                     it.assignmentVersion == version && it.roomId == room && it.status == "succeeded" &&
-                        it.noticeId != null && it.dispatchedAt != null && it.dispatchedAt <= now
+                        it.noticeId != null && (expectedNotice == null || it.noticeId == expectedNotice) &&
+                        it.dispatchedAt != null && it.dispatchedAt <= now
                 }
             confirmed("notice", if (sent) null else "notice-missing", notices.observedAt)
         }

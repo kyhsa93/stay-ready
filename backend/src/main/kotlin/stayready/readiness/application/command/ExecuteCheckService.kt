@@ -101,12 +101,19 @@ class ExecuteCheckService(
             val evidence = raw.copy(lastConfirmed = queue.lastConfirmed(ticket))
             val blocked = queue.blockedReason(ticket)
             val now = clock.instant()
-            val assessment = policy.assess(evidence, now, work.zone)
+            val expectedNotice = work.noticeId.takeIf { evidence.reservation?.value?.assignmentVersion == ticket.assignmentVersion }
+            val assessment = policy.assess(evidence, now, work.zone, expectedNotice)
             val checkIn =
                 evidence.reservation?.value?.checkInAt?.takeUnless {
                     assessment.conditions.getValue("reservation").status == "unknown"
                 } ?: work.checkInAt
-            val advice = ResponsePolicy.recommend(assessment, checkIn, now, blocked)
+            val advice =
+                ResponsePolicy.recommend(
+                    assessment,
+                    checkIn,
+                    now,
+                    blocked.takeUnless { expectedNotice != null && assessment.readiness == "ready" && it != "assignment-superseded" },
+                )
             val completed = CompletedCheck(work, now, evidence, assessment, advice)
             val reason = advice.reasonCodes.joinToString(",").ifBlank { assessment.conditions.getValue("reservation").reasonCode }
             store.finish(ticket, now, ExecuteCheckResult.Verdict(assessment.readiness, advice.priority, reason)) {
