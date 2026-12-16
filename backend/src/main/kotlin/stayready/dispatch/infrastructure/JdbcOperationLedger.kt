@@ -113,6 +113,16 @@ class JdbcOperationLedger(
         val generation = command.generation ?: return
         if (basis(command.property, command.reservation)?.accepts(command) != true) return
         val at = Timestamp.from(now)
+        val attached =
+            command.kind == "guest-notice" && command.changeId != null &&
+                jdbc.update(
+                    "UPDATE operation SET change_id=?,request_json=JSON_INSERT(request_json,'$._checkGeneration',?) " +
+                        "WHERE operation_key=? AND change_id IS NULL AND JSON_REMOVE(request_json,'$._checkGeneration')=CAST(? AS JSON)",
+                    command.changeId,
+                    generation,
+                    key,
+                    command.json,
+                ) == 1
         val refreshed =
             jdbc.update(
                 "UPDATE operation SET request_json=JSON_SET(request_json,'$._checkGeneration',?) " +
@@ -134,7 +144,8 @@ class JdbcOperationLedger(
                     "WHERE o.operation_key=? AND o.status IN ('scheduled','cancelled') AND a.status IN ('scheduled','cancelled') " +
                     "AND a.handed_off_at IS NULL " +
                     "AND JSON_TYPE(JSON_EXTRACT(o.request_json,'$._checkGeneration'))='INTEGER' " +
-                    "AND CAST(JSON_UNQUOTE(JSON_EXTRACT(o.request_json,'$._checkGeneration')) AS SIGNED)<?",
+                    "AND (CAST(JSON_UNQUOTE(JSON_EXTRACT(o.request_json,'$._checkGeneration')) AS SIGNED)<? " +
+                    "OR (? AND o.status='cancelled'))",
                 at,
                 command.json,
                 generation,
@@ -142,6 +153,7 @@ class JdbcOperationLedger(
                 at,
                 key,
                 generation,
+                attached,
             )
         if (refreshedSchedule != 0) log(key, requireNotNull(lock(key)).attempt.command, now, "scheduled")
     }
@@ -191,7 +203,7 @@ class JdbcOperationLedger(
         val (p, r, changeId) =
             jdbc
                 .query(
-                    "SELECT property_id,reservation_id,IF(kind IN ('assignment-change','access-grant'),change_id,NULL) " +
+                    "SELECT property_id,reservation_id,IF(kind IN ('assignment-change','access-grant','guest-notice'),change_id,NULL) " +
                         "FROM operation WHERE operation_key=?",
                     { rs, _ -> Triple(rs.getString(1), rs.getString(2), rs.getString(3)) },
                     key,

@@ -24,6 +24,7 @@ class ScheduleRecheckService(
         val command = attempt.command
         val request =
             if (command.kind == "guest-notice") {
+                if (command.changeId != null) return
                 val notice = mapper.readTree(requireNotNull(outcome.resultJson)).fieldText("noticeId")
                 StartCheckCommand(command.property, command.reservation, "final", noticeId = notice, assignmentVersion = command.basis)
             } else {

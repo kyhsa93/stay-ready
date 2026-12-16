@@ -45,6 +45,7 @@ import stayready.readiness.application.command.RecoverMissingNoticeService
 import stayready.readiness.application.command.ScheduleRecheckService
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckResult
+import stayready.readiness.application.command.VerifyGuestNoticeService
 import stayready.readiness.infrastructure.JdbcAssignmentProblems
 import stayready.readiness.infrastructure.JdbcCheckQueue
 import stayready.readiness.infrastructure.JdbcCheckStore
@@ -179,8 +180,9 @@ class CheckExecutorTests {
             val grantsSource = HttpGrantSource(client, mapper, GrantPageSize())
             val messages = HttpNoticeSource(client, mapper)
             val commands = BuildGuestNoticeService(mapper)
-            val recovery =
-                RecoverMissingNoticeService(ledger, commands, JdbcNoticeState(jdbc), clock, pms, housekeeping, grantsSource, messages)
+            val state = JdbcNoticeState(jdbc)
+            val verifier = VerifyGuestNoticeService(state, clock, pms, housekeeping, grantsSource, messages)
+            val recovery = RecoverMissingNoticeService(ledger, commands, state, verifier)
             val executor =
                 ExecuteCheckService(
                     JdbcCheckQueue(jdbc, mapper),

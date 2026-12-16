@@ -11,10 +11,26 @@ import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.mysql.MySQLContainer
 import stayready.change.application.command.AccessPreparationState
+import stayready.change.application.command.DispatchChangeNoticeService
 import stayready.change.application.command.PrepareAccessService
 import stayready.change.application.command.RecommendRoomsService
+import stayready.dispatch.application.OperationLedger
+import stayready.dispatch.application.command.BuildGuestNoticeService
 import stayready.dispatch.application.command.ExecuteOperationService
+import stayready.platform.application.Transactions
 import stayready.platform.application.VirtualClock
+import stayready.readiness.application.adapter.GetReservationResult
+import stayready.readiness.application.adapter.PmsAdapter
+import stayready.readiness.application.command.CheckTicket
+import stayready.readiness.application.command.CheckWork
+import stayready.readiness.application.command.CompletedCheck
+import stayready.readiness.application.command.RecoverMissingNoticeService
+import stayready.readiness.domain.AccessGrant
+import stayready.readiness.domain.Observation
+import stayready.readiness.domain.ReadinessEvidence
+import stayready.readiness.domain.ReadinessPolicy
+import stayready.readiness.domain.ResponsePolicy
+import stayready.readiness.domain.RoomCondition
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
 import java.net.URI
@@ -23,6 +39,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
@@ -114,7 +131,7 @@ class ApprovalTests {
                 .run(
                     "--server.port=0",
                     "--E2E_CLOCK=$now",
-                    """--E2E_URLS={"pms":"$url","housekeeping":"$url","access":"$url"}""",
+                    """--E2E_URLS={"pms":"$url","housekeeping":"$url","access":"$url","messaging":"$url"}""",
                     """--E2E_TOKENS={"operator":"a","worker":"d"}""",
                     "--MYSQL_HOST=" + mysql.host,
                     "--MYSQL_PORT=" + mysql.firstMappedPort,
@@ -322,9 +339,108 @@ class ApprovalTests {
             assertEquals("fresh", access.prepared().single().grantId)
             assertEquals(1, count())
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM operation WHERE kind='guest-notice'", Int::class.java))
-            jdbc.update("UPDATE arrival SET reservation_status='cancelled'")
-            assertTrue(access.prepared().isEmpty())
+            if (first == "empty") {
+                jdbc.update("UPDATE arrival SET reservation_status='cancelled'")
+                assertTrue(access.prepared().isEmpty())
+            } else {
+                b05Tc22Tc46(app, jdbc, first == "pms")
+            }
         }
+
+    private fun b05Tc22Tc46(
+        app: ConfigurableApplicationContext,
+        jdbc: JdbcTemplate,
+        existing: Boolean,
+    ) {
+        val dispatch = app.getBean(DispatchChangeNoticeService::class.java)
+        val worker = app.getBean(ExecuteOperationService::class.java)
+        val requests = ConcurrentLinkedQueue<String>()
+        val path = "/api/v1/properties/p1"
+        val page = """{"snapshotId":"s","sourceVersion":1,"observedAt":"$now","nextCursor":null,"items":["""
+        server.removeContext("$path/grants")
+
+        fun respond(
+            resource: String,
+            body: (String) -> String,
+        ) {
+            server.createContext("$path/$resource") { exchange ->
+                exchange.use {
+                    if (it.requestMethod == "PUT") requests.add(it.requestBody.readAllBytes().decodeToString())
+                    val bytes = body(it.requestURI.path.substringAfterLast('/')).toByteArray()
+                    it.sendResponseHeaders(if (it.requestMethod == "PUT") 201 else 200, bytes.size.toLong())
+                    it.responseBody.write(bytes)
+                }
+            }
+        }
+        respond("reservations/A") {
+            """{"id":"A","status":"confirmed","reservationVersion":13,"requiredRoomGrade":"standard",""" +
+                """"assignmentVersion":${if (mode == "stale") 9 else 8},"checkInAt":"2026-12-16T07:00:00Z","checkOutDate":"2026-12-18",""" +
+                """"assignments":[{"roomId":"1205","startsOn":"2026-12-16","endsOn":"2026-12-18"}],"overlaps":[],""" +
+                """"sourceVersion":13,"observedAt":"$now"}"""
+        }
+        respond("grants") {
+            val grant = if (mode == "different") "other" else "fresh"
+            page + """{"grantId":"$grant","roomId":"1205","assignmentVersion":8,"status":"active"}]}"""
+        }
+        respond("notices") { page + "]}" }
+        respond("guest-notices/") { key ->
+            """{"id":"$key","lastAttemptNo":0,"status":"succeeded","noticeId":"n-new","updatedAt":"$now"}"""
+        }
+        mode = "different"
+        assertFalse(dispatch.runNext())
+        mode = "assigned"
+        if (existing) {
+            val generation = jdbc.queryForObject("SELECT check_generation FROM arrival", Long::class.java)
+            val command = app.getBean(BuildGuestNoticeService::class.java).create("p1", "A", 8, "1205", generation = generation)
+            checkNotNull(app.getBean(OperationLedger::class.java).schedule(command, Instant.parse(now)))
+            assertFalse(worker.runNext())
+        }
+        val recovery = CompletableFuture.runAsync { recoverMissing(app, jdbc) }
+        val scans = List(2) { CompletableFuture.supplyAsync { dispatch.runNext() } }
+        recovery.get()
+        assertEquals(1, scans.count { it.get() })
+        mode = "stale"
+        assertFalse(worker.runNext())
+        assertTrue(requests.isEmpty())
+        mode = "assigned"
+        val workers = List(2) { CompletableFuture.supplyAsync { worker.runNext() } }
+        assertEquals(1, workers.count { it.get() })
+        val expected = """{"reservationId":"A","assignmentVersion":8,"roomId":"1205","noticeKind":"room-change"}"""
+        assertEquals(JsonMapper().readTree(expected), JsonMapper().readTree(requests.single()))
+        assertEquals(
+            1,
+            jdbc.queryForObject("SELECT COUNT(*) FROM operation WHERE kind='guest-notice' AND status='succeeded'", Int::class.java),
+        )
+        assertEquals("n-new", jdbc.queryForObject("SELECT notice_id FROM change_case WHERE stage='rechecking'", String::class.java))
+        val final = "SELECT COUNT(*) FROM readiness_check WHERE trigger_kind='final' AND notice_id='n-new' AND assignment_version=8"
+        assertEquals(1, jdbc.queryForObject(final, Int::class.java))
+        assertFalse(dispatch.runNext())
+        assertFalse(worker.runNext())
+    }
+
+    private fun recoverMissing(
+        app: ConfigurableApplicationContext,
+        jdbc: JdbcTemplate,
+    ) {
+        val at = Instant.parse(now)
+        val generation = checkNotNull(jdbc.queryForObject("SELECT check_generation FROM arrival", Long::class.java))
+        val ticket = CheckTicket("event", "p1", "A", generation, 13, 8)
+        val booking = app.getBean(PmsAdapter::class.java).reservation("p1", "A") as GetReservationResult.Found
+        val work = CheckWork(ticket, "event", null, ZoneId.of("Asia/Seoul"), booking.observation.value.checkInAt, true)
+        val evidence =
+            ReadinessEvidence(
+                booking.observation,
+                Observation(RoomCondition("1205", true, true, false, null), at),
+                Observation(listOf(AccessGrant("fresh", "1205", 8, "active")), at),
+                Observation(emptyList(), at),
+            )
+        val assessment = ReadinessPolicy().assess(evidence, at, work.zone)
+        assertEquals("notice-missing", assessment.conditions.getValue("notice").reasonCode)
+        val check = CompletedCheck(work, at, evidence, assessment, ResponsePolicy.recommend(assessment, work.checkInAt, at))
+        app.getBean(Transactions::class.java).withArrivalLock("p1", "A") {
+            app.getBean(RecoverMissingNoticeService::class.java).apply(check)
+        }
+    }
 
     private fun assignmentSchema(jdbc: JdbcTemplate) {
         jdbc.execute("ALTER TABLE arrival ADD row_version BIGINT DEFAULT 0")

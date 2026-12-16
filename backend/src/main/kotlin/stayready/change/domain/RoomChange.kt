@@ -25,7 +25,7 @@ class RoomChange private constructor(
     stage: ChangeStage,
     blockedReason: String?,
     confirmedAssignmentVersion: Long?,
-    val noticeId: String?,
+    noticeId: String?,
     val lastAppliedGeneration: Long,
     val version: Long?,
     val createdAt: Instant,
@@ -34,6 +34,8 @@ class RoomChange private constructor(
 ) {
     private val children = proposals.toMutableList()
     val proposals: List<RoomProposal> get() = children.toList()
+    var noticeId = noticeId
+        private set
     var confirmedAssignmentVersion = confirmedAssignmentVersion
         private set
     var stage = stage
@@ -155,12 +157,47 @@ class RoomChange private constructor(
         return true
     }
 
+    private fun matches(review: GrantReview) =
+        review.changeId == id && review.property == property &&
+            review.reservation == reservation && review.version == confirmedAssignmentVersion &&
+            children.any { it.status == "approved" && it.room == review.room }
+
+    fun dispatchNotice(
+        review: GrantReview,
+        at: Instant,
+    ): Boolean {
+        if (stage != ChangeStage.PREPARING_ACCESS || !matches(review)) return false
+        stage = ChangeStage.DISPATCHING_NOTICE
+        updatedAt = at
+        return true
+    }
+
+    fun finishNotice(
+        review: GrantReview,
+        dispatchedId: String?,
+        failure: String?,
+        at: Instant,
+    ): Boolean {
+        if (stage != ChangeStage.DISPATCHING_NOTICE || !matches(review)) return false
+        if (failure == null) {
+            require(!dispatchedId.isNullOrBlank())
+            noticeId = dispatchedId
+            stage = ChangeStage.RECHECKING
+        } else {
+            stage = ChangeStage.BLOCKED
+            blockedReason = failure
+        }
+        updatedAt = at
+        return true
+    }
+
     fun checkAssignment(
         basis: AssignmentBasis,
         at: Instant,
     ): Boolean {
         val confirmed = confirmedAssignmentVersion ?: return false
-        if (stage !in setOf(ChangeStage.AWAITING_CONFIRMATIONS, ChangeStage.PREPARING_ACCESS) || basis.version == null ||
+        if (stage !in setOf(ChangeStage.AWAITING_CONFIRMATIONS, ChangeStage.PREPARING_ACCESS, ChangeStage.DISPATCHING_NOTICE) ||
+            basis.version == null ||
             basis.version < confirmed ||
             basis.cancelled
         ) {
