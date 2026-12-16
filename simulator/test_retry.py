@@ -4,7 +4,6 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 import requests
 
-from simulator.commands import succeed
 from simulator.runtime import Runtime, running
 from tests.e2e.test_services import COMMANDS, P, assert_effect, seed
 
@@ -15,14 +14,6 @@ def test_retry(env, service, path, body, table):
     runtime = Runtime(env.variables)
     key = path.split("/")[-1]
     runtime.command_failures.update({(service, key, n): True for n in [0, 1]})
-    alerts = []
-
-    def alert(db, identity, reservation, data):
-        alerts.append(identity)
-        succeed(db, identity, dict(alertId="a"))
-
-    if service == "housekeeping" and "housekeeping-alerts" not in runtime.effects:
-        runtime.effects["housekeeping-alerts"] = alert
     url = env.urls[service] + P + path
     headers = {"Authorization": "Bearer " + env.tokens["worker"]}
 
@@ -59,13 +50,7 @@ def test_retry(env, service, path, body, table):
             and retry(3).status_code == 409
         )
         assert env.snapshot(table, "mock_command_receipt") == before
-        if (
-            service == "housekeeping"
-            and runtime.effects["housekeeping-alerts"] is alert
-        ):
-            assert alerts == [(service, "p1", key)]
-        else:
-            assert_effect(env, service, path, 2)
+        assert_effect(env, service, path, 2)
 
 
 @pytest.mark.parametrize(
