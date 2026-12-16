@@ -105,3 +105,59 @@ def test_detail(env):
             VALUES ('p1','A','1203','2026-12-16','2026-12-17','import')"""
         )
         assert get().json()["assignments"][0]["endsOn"] == "2026-12-17"
+
+
+def test_available_rooms(env):
+    seed(env)
+    runtime = Runtime(env.variables)
+    env.sql(
+        """INSERT INTO mock_room VALUES
+        ('p1','1204','1204','standard'),('p1','1206','1206','suite'),('p2','1207','1207','standard')"""
+    )
+
+    def get(**params):
+        return requests.get(
+            env.urls["pms"] + "/api/v1/properties/p1/available-rooms",
+            headers={"Authorization": "Bearer " + env.tokens["worker"]},
+            params=dict(
+                {
+                    "grade": "standard",
+                    "checkInDate": "2026-12-15",
+                    "checkOutDate": "2026-12-17",
+                },
+                **params,
+            ),
+            timeout=2,
+        )
+
+    with running(runtime):
+        before = env.snapshot("mock_assignment", "mock_room", "mock_reservation")
+        for bad in (
+            dict(grade=""),
+            dict(checkInDate="2026-12-17"),
+            dict(checkInDate="2026-12-20"),
+            dict(checkOutDate="20261218"),
+        ):
+            assert get(**bad).status_code == 400
+        assert get().json()["items"] == [
+            dict(roomId=room, grade="standard") for room in ("1204", "1205")
+        ]
+        for start, end in [("2026-12-15", "2026-12-16"), ("2026-12-18", "2026-12-19")]:
+            assert [
+                item["roomId"]
+                for item in get(checkInDate=start, checkOutDate=end).json()["items"]
+            ] == ["1203", "1204", "1205"]
+        assert get(grade="other").json()["items"] == []
+        first = get(limit=1).json()
+        assert (
+            env.snapshot("mock_assignment", "mock_room", "mock_reservation") == before
+        )
+        env.sql("UPDATE mock_reservation SET status='cancelled' WHERE property_id='p1'")
+        assert len(get().json()["items"]) == 3
+        cursor = first["nextCursor"]
+        assert get(grade="suite", cursor=cursor).status_code == 400
+        last = get(cursor=cursor).json()
+        assert last["items"] == [dict(roomId="1205", grade="standard")]
+        assert last["snapshotId"] == first["snapshotId"] and last["nextCursor"] is None
+        runtime.snapshots["pms"].expire(first["snapshotId"])
+        assert get(cursor=cursor).status_code == 409

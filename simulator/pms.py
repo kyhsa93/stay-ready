@@ -104,3 +104,60 @@ def reservation(runtime, property_id, reservation_id):
         ),
         {},
     )
+
+
+def available_rooms(runtime, request):
+    try:
+        params = parse_qs(
+            urlsplit(request.path).query, keep_blank_values=True, strict_parsing=True
+        )
+        required = {"grade", "checkInDate", "checkOutDate"}
+        if params.keys() - required - {"limit", "cursor"} or any(
+            len(values) != 1 for values in params.values()
+        ):
+            raise ValueError
+        filters = {key: params[key][0] for key in required}
+        start, end = filters["checkInDate"], filters["checkOutDate"]
+        if (
+            not filters["grade"].strip()
+            or start >= end
+            or any(date.fromisoformat(d).isoformat() != d for d in (start, end))
+        ):
+            raise ValueError
+    except (ValueError, KeyError):
+        return (
+            400,
+            dict(
+                code="invalid-parameter", message="객실 등급과 숙박 기간을 확인하세요"
+            ),
+            {},
+        )
+
+    def load():
+        with runtime.transaction() as db:
+            db.execute(
+                """SELECT room.room_id AS roomId,room.grade
+                FROM mock_room room
+                WHERE room.property_id=%s AND room.grade=%s
+                AND NOT EXISTS (
+                    SELECT 1 FROM mock_assignment a
+                    JOIN mock_reservation r USING(property_id,reservation_id)
+                    WHERE a.property_id=room.property_id AND a.room_id=room.room_id
+                    AND r.status='confirmed' AND a.starts_on<%s AND a.ends_on>%s
+                ) ORDER BY room.room_id""",
+                (request.property_id, filters["grade"], end, start),
+            )
+            return dict(
+                sourceVersion=None,
+                observedAt=runtime.clock.isoformat(),
+                items=list(db.fetchall()),
+            )
+
+    return runtime.snapshots["pms"].page(
+        request.property_id,
+        request.resource,
+        filters,
+        load,
+        limit=params.get("limit", [50])[0],
+        cursor=params.get("cursor", [None])[0],
+    )

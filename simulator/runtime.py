@@ -12,7 +12,7 @@ import pymysql
 from .commands import command
 from .outbox import Delivery
 from .paging import Snapshots
-from .pms import arrivals, reservation
+from .pms import arrivals, available_rooms, reservation
 
 SERVICES = ("pms", "housekeeping", "access", "messaging")
 
@@ -70,6 +70,8 @@ def dispatch(runtime, service, request):
     if service == "pms" and request.command == "GET":
         if request.resource == "reservations":
             return arrivals(runtime, request)
+        if request.resource == "available-rooms":
+            return available_rooms(runtime, request)
         match = re.fullmatch(r"reservations/([^/]+)", request.resource)
         if match:
             return reservation(runtime, request.property_id, match[1])
