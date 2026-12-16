@@ -4,27 +4,46 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.event.EventListener
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
+import stayready.delivery.application.HistoryEntry
 import stayready.delivery.application.PendingOperationsCancelled
-import java.sql.Timestamp
+import stayready.delivery.application.ReservationCancelled
+import stayready.delivery.application.ReservationHistory
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class CancellationHistory(
     private val jdbc: JdbcTemplate,
+    private val history: ReservationHistory,
 ) {
+    @EventListener
+    fun excluded(event: ReservationCancelled) {
+        history.record(HistoryEntry(event.propertyId, event.reservationId, event.occurredAt, "reservation", "cancelled"))
+    }
+
     @EventListener
     fun record(event: PendingOperationsCancelled) {
         val reservation = event.reservation
         for (key in event.operationKeys) {
-            jdbc.update(
-                "INSERT INTO reservation_history(property_id,reservation_id,change_id,operation_key,occurred_at,kind,result,reason) " +
-                    "SELECT property_id,reservation_id,change_id,operation_key,?,'cancelled','cancelled',? FROM operation " +
-                    "WHERE operation_key=? AND property_id=? AND reservation_id=?",
-                Timestamp.from(reservation.occurredAt),
-                event.reasonCode,
-                key,
-                reservation.propertyId,
-                reservation.reservationId,
+            val change =
+                jdbc
+                    .queryForList(
+                        "SELECT change_id FROM operation WHERE operation_key=? AND property_id=? AND reservation_id=? FOR UPDATE",
+                        String::class.java,
+                        key,
+                        reservation.propertyId,
+                        reservation.reservationId,
+                    ).single()
+            history.record(
+                HistoryEntry(
+                    reservation.propertyId,
+                    reservation.reservationId,
+                    reservation.occurredAt,
+                    "cancelled",
+                    "cancelled",
+                    event.reasonCode,
+                    change,
+                    key,
+                ),
             )
         }
     }

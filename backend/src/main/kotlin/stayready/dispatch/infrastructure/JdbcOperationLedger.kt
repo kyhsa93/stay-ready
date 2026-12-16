@@ -4,6 +4,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronizationManager
+import stayready.delivery.application.HistoryEntry
+import stayready.delivery.application.ReservationHistory
 import stayready.dispatch.application.Attempt
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.DispatchWork
@@ -23,6 +25,7 @@ import java.util.UUID
 class JdbcOperationLedger(
     private val jdbc: JdbcTemplate,
     private val tx: Transactions,
+    private val history: ReservationHistory? = null,
 ) : OperationLedger,
     OperationRecovery {
     private fun basis(
@@ -84,6 +87,7 @@ class JdbcOperationLedger(
                         at,
                     )
                     insertAttempt(key, 0, at)
+                    log(key, command, now, "scheduled")
                     listOf(key)
                 }?.singleOrNull()
         }
@@ -107,24 +111,47 @@ class JdbcOperationLedger(
                 generation,
             )
         if (refreshed != 0) return
-        jdbc.update(
-            "UPDATE operation o JOIN operation_attempt a ON a.operation_key=o.operation_key " +
-                "SET o.status='scheduled',o.updated_at=?,o.request_json=JSON_SET(" +
-                "CAST(IF(a.attempt_no=0,?,CAST(o.request_json AS CHAR)) AS JSON),'$._checkGeneration',?), " +
-                "o.change_id=IF(a.attempt_no=0,?,o.change_id),a.status='scheduled'," +
-                "a.scheduled_at=IF(a.attempt_no=0,?,a.scheduled_at),a.finished_at=NULL,a.reason_code=NULL " +
-                "WHERE o.operation_key=? AND o.status IN ('scheduled','cancelled') AND a.status IN ('scheduled','cancelled') " +
-                "AND a.handed_off_at IS NULL " +
-                "AND JSON_TYPE(JSON_EXTRACT(o.request_json,'$._checkGeneration'))='INTEGER' " +
-                "AND CAST(JSON_UNQUOTE(JSON_EXTRACT(o.request_json,'$._checkGeneration')) AS SIGNED)<?",
-            at,
-            command.json,
-            generation,
-            command.changeId,
-            at,
-            key,
-            generation,
-        )
+        val refreshedSchedule =
+            jdbc.update(
+                "UPDATE operation o JOIN operation_attempt a ON a.operation_key=o.operation_key " +
+                    "SET o.status='scheduled',o.updated_at=?,o.request_json=JSON_SET(" +
+                    "CAST(IF(a.attempt_no=0,?,CAST(o.request_json AS CHAR)) AS JSON),'$._checkGeneration',?), " +
+                    "o.change_id=IF(a.attempt_no=0,?,o.change_id),a.status='scheduled'," +
+                    "a.scheduled_at=IF(a.attempt_no=0,?,a.scheduled_at),a.finished_at=NULL,a.reason_code=NULL " +
+                    "WHERE o.operation_key=? AND o.status IN ('scheduled','cancelled') AND a.status IN ('scheduled','cancelled') " +
+                    "AND a.handed_off_at IS NULL " +
+                    "AND JSON_TYPE(JSON_EXTRACT(o.request_json,'$._checkGeneration'))='INTEGER' " +
+                    "AND CAST(JSON_UNQUOTE(JSON_EXTRACT(o.request_json,'$._checkGeneration')) AS SIGNED)<?",
+                at,
+                command.json,
+                generation,
+                command.changeId,
+                at,
+                key,
+                generation,
+            )
+        if (refreshedSchedule != 0) log(key, requireNotNull(lock(key)).attempt.command, now, "scheduled")
+    }
+
+    private fun log(
+        key: String,
+        command: Command,
+        now: Instant,
+        status: String,
+        reason: String? = null,
+        eligible: Boolean = true,
+    ) {
+        val writer = history ?: return
+        val event = HistoryEntry(command.property, command.reservation, now, command.kind, status, reason, command.changeId, key)
+        if (!writer.record(event) || !eligible || status !in setOf("unknown", "transient-failure", "permanent-failure")) return
+        val held =
+            when (command.kind) {
+                "assignment-change", "access-revocation" -> "access-grant"
+                "access-grant" -> "guest-notice"
+                "guest-notice" -> "recheck"
+                else -> return
+            }
+        writer.record(event.copy(kind = held, result = "blocked", reason = reason ?: status))
     }
 
     private fun insertAttempt(
@@ -237,6 +264,7 @@ class JdbcOperationLedger(
             row.attempt.number,
         )
         update(key, status, at)
+        log(key, command, now, status, if (allowed) null else "ineligible")
         return row.attempt.takeIf { allowed }
     }
 
@@ -340,7 +368,9 @@ class JdbcOperationLedger(
                     at,
                     key,
                 )
-            row.basis.accepts(row.attempt.command)
+            val eligible = row.basis.accepts(row.attempt.command)
+            log(key, row.attempt.command, now, status, outcome.reason, eligible)
+            eligible
         }
 
     override fun cancelScheduled(
@@ -376,6 +406,7 @@ class JdbcOperationLedger(
             if (!RecoveryPolicy.due(row.status, row.attempt.number, row.reason, row.scheduled, row.updated, now)) return@write false
             insertAttempt(key, row.attempt.number + 1, Timestamp.from(now))
             update(key, "scheduled", Timestamp.from(now))
+            log(key, row.attempt.command, now, "scheduled")
             true
         }
 }

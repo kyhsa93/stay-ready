@@ -36,6 +36,7 @@ sealed interface CheckResult {
     data class Verdict(
         val readiness: String,
         val priority: String,
+        val reason: String? = null,
     ) : CheckResult {
         init {
             require(readiness in setOf("ready", "not-ready", "excluded"))

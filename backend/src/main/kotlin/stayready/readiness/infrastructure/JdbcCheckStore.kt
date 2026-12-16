@@ -3,6 +3,8 @@ package stayready.readiness.infrastructure
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
+import stayready.delivery.application.HistoryEntry
+import stayready.delivery.application.ReservationHistory
 import stayready.platform.application.Transactions
 import stayready.readiness.application.CheckAcceptance
 import stayready.readiness.application.CheckRequest
@@ -19,6 +21,7 @@ import java.util.UUID
 class JdbcCheckStore(
     private val jdbc: JdbcTemplate,
     private val tx: Transactions,
+    private val history: ReservationHistory? = null,
 ) : CheckStore {
     private fun current(
         property: String,
@@ -112,9 +115,17 @@ class JdbcCheckStore(
                         generation,
                     ).singleOrNull()
             if (pending != "pending") return@write false
+
+            fun log(
+                status: String,
+                reason: String?,
+            ) {
+                history?.recordAcceptedCheck(HistoryEntry(property, reservation, at, "recheck", status, reason))
+            }
             val now = Timestamp.from(at)
             when {
                 state.cancelled -> {
+                    log("excluded", "cancelled")
                     jdbc.update(
                         "UPDATE readiness_check SET status='completed',verdict='excluded',finished_at=? WHERE check_id=?",
                         now,
@@ -123,6 +134,7 @@ class JdbcCheckStore(
                 }
 
                 !state.matches(generation, ticket.reservationVersion, ticket.assignmentVersion) -> {
+                    log("superseded", "newer-check")
                     val replacement =
                         if (generation == state.generation) {
                             insert(CheckRequest(property, reservation, "event"), state, at).id
@@ -144,6 +156,7 @@ class JdbcCheckStore(
                 }
 
                 result is CheckResult.Failed -> {
+                    log("failed", result.code)
                     jdbc.update(
                         "UPDATE readiness_check SET status='failed',error_code=?,finished_at=? WHERE check_id=?",
                         result.code,
@@ -168,6 +181,7 @@ class JdbcCheckStore(
                         now,
                         id,
                     )
+                    log(result.readiness, result.reason)
                     saveObservationsAndEffects()
                     return@write true
                 }
