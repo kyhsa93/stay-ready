@@ -72,6 +72,24 @@ class OperationLedgerTests {
                 val old = requireNotNull(store.schedule(command.copy(kind = "guest-notice"), now))
                 jdbc.update("UPDATE arrival SET check_generation=6")
                 assertNull(store.handoff(old, now) { true })
+                val latest = command.copy(kind = "guest-notice", generation = 6)
+                assertEquals("cancelled", status(old))
+                assertEquals(old, store.schedule(latest.copy(generation = 5), now))
+                assertEquals("cancelled", status(old))
+                assertEquals(listOf(old, old), race { store.schedule(latest, now) })
+                assertEquals("scheduled", status(old))
+                assertEquals(
+                    6L,
+                    race { store.handoff(old, now) { true } }
+                        .filterNotNull()
+                        .single()
+                        .command.generation,
+                )
+                assertEquals(true, store.record(old, 0, Outcome("succeeded"), now))
+                jdbc.update("UPDATE arrival SET check_generation=7")
+                assertEquals(old, store.schedule(latest.copy(generation = 7), now))
+                assertEquals("succeeded", status(old))
+                assertNull(store.handoff(old, now) { true })
                 val revoke = command.copy(kind = "access-revocation", basis = 7, target = "grant", generation = null)
                 val before = requireNotNull(store.schedule(revoke, now))
                 val after = requireNotNull(store.schedule(revoke.copy(target = "other"), now))
@@ -81,6 +99,7 @@ class OperationLedgerTests {
                     assertEquals(1, store.cancelScheduled("p", "A", now))
                 }
                 assertNull(store.handoff(before, now) { true })
+                assertEquals(before, store.schedule(revoke.copy(generation = 7), now))
                 assertEquals("cancelled", status(before))
                 assertEquals(false, store.record(after, 0, Outcome("succeeded", "{}"), now))
                 assertEquals(false, store.record(after, 0, Outcome("unknown"), now))

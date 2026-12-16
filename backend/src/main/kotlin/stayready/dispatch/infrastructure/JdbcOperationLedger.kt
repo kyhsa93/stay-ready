@@ -55,7 +55,10 @@ class JdbcOperationLedger(
                                 basis,
                                 target,
                             ).singleOrNull()
-                    if (previous != null) return@withArrivalLock listOf(previous)
+                    if (previous != null) {
+                        refreshUnsent(previous, command, now)
+                        return@withArrivalLock listOf(previous)
+                    }
                     if (this@JdbcOperationLedger.basis(property, reservation)?.accepts(command) != true) return@withArrivalLock emptyList()
                     val key = UUID.randomUUID().toString()
                     val at = Timestamp.from(now)
@@ -79,6 +82,32 @@ class JdbcOperationLedger(
                     listOf(key)
                 }?.singleOrNull()
         }
+
+    private fun refreshUnsent(
+        key: String,
+        command: Command,
+        now: Instant,
+    ) {
+        val generation = command.generation ?: return
+        if (basis(command.property, command.reservation)?.accepts(command) != true) return
+        val at = Timestamp.from(now)
+        jdbc.update(
+            "UPDATE operation o JOIN operation_attempt a ON a.operation_key=o.operation_key " +
+                "SET o.status='scheduled',o.updated_at=?,o.request_json=JSON_SET(CAST(? AS JSON),'$._checkGeneration',?), " +
+                "o.change_id=?,a.status='scheduled',a.scheduled_at=?,a.finished_at=NULL,a.reason_code=NULL " +
+                "WHERE o.operation_key=? AND o.status IN ('scheduled','cancelled') AND a.status IN ('scheduled','cancelled') " +
+                "AND a.attempt_no=0 AND a.handed_off_at IS NULL " +
+                "AND JSON_TYPE(JSON_EXTRACT(o.request_json,'$._checkGeneration'))='INTEGER' " +
+                "AND CAST(JSON_UNQUOTE(JSON_EXTRACT(o.request_json,'$._checkGeneration')) AS SIGNED)<?",
+            at,
+            command.json,
+            generation,
+            command.changeId,
+            at,
+            key,
+            generation,
+        )
+    }
 
     private fun insertAttempt(
         key: String,
