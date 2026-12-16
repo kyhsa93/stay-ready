@@ -9,7 +9,9 @@ fun Snapshot<NoticeRecord>.toNoticeObservation(): Observation<List<GuestNotice>>
     when (this) {
         is Snapshot.Complete -> {
             Observation(
-                items.map { GuestNotice(it.operationKey, it.roomId, it.assignmentVersion, it.status, it.noticeId, it.dispatchedAt) },
+                items.map {
+                    GuestNotice(it.operationKey, it.roomId, it.assignmentVersion, it.status, it.noticeId, it.dispatchedAt, it.retryable)
+                },
                 observedAt,
                 sourceVersion,
             )

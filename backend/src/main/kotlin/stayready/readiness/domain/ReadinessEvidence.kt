@@ -49,6 +49,7 @@ data class GuestNotice(
     val status: String,
     val noticeId: String?,
     val dispatchedAt: Instant?,
+    val retryable: Boolean? = null,
 )
 
 data class ReadinessEvidence(

@@ -8,6 +8,12 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.testcontainers.mysql.MySQLContainer
+import stayready.dispatch.application.GuestNoticeCommands
+import stayready.dispatch.application.OperationExecutor
+import stayready.dispatch.application.OperationResults
+import stayready.dispatch.application.Outcome
+import stayready.dispatch.infrastructure.HttpCommandGateway
+import stayready.dispatch.infrastructure.JdbcOperationLedger
 import stayready.platform.application.GrantPageSize
 import stayready.platform.application.Transactions
 import stayready.platform.application.VirtualClock
@@ -22,14 +28,21 @@ import stayready.readiness.application.CheckControl
 import stayready.readiness.application.CheckEffect
 import stayready.readiness.application.CheckExecutor
 import stayready.readiness.application.CheckRequest
+import stayready.readiness.application.MissingNoticeRecovery
+import stayready.readiness.application.RecheckAfterSuccess
 import stayready.readiness.infrastructure.HttpPmsSource
 import stayready.readiness.infrastructure.JdbcCheckQueue
 import stayready.readiness.infrastructure.JdbcCheckStore
+import stayready.readiness.infrastructure.JdbcNoticeState
+import stayready.reporting.infrastructure.JdbcReservationHistory
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
 import java.sql.Timestamp
 import java.time.Instant
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -42,11 +55,13 @@ class CheckExecutorTests {
     private val booking = "reservations/A"
     private val grants = "grants?reservationId=A&limit=50"
     private val notices = "notices?reservationId=A&assignmentVersion=2"
+    private val submissions = CopyOnWriteArrayList<String>()
     private val replies = ConcurrentHashMap<String, String>()
     private val server =
         HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext(base) { exchange ->
                 exchange.use {
+                    if (it.requestMethod == "PUT") submissions.add(it.requestBody.readAllBytes().decodeToString())
                     val body = replies[it.requestURI.toString().removePrefix(base)]
                     val bytes = (body ?: "{}").toByteArray()
                     it.sendResponseHeaders(if (body == null) 503 else 200, bytes.size.toLong())
@@ -105,7 +120,9 @@ class CheckExecutorTests {
     }
 
     @Test
-    fun rechecksUsingLiveSourcesAndCommitsOnlyLatestResults() {
+    fun rechecksUsingLiveSourcesAndCommitsOnlyLatestResults() = withSources(::exercise)
+
+    private fun withSources(exercise: (JdbcTemplate, Transactions, HttpServiceClient) -> Unit) {
         MySQLContainer("mysql:26.10.0.1").use { mysql ->
             mysql.start()
             AnnotationConfigApplicationContext().use { context ->
@@ -128,6 +145,109 @@ class CheckExecutorTests {
             }
         }
     }
+
+    @Test
+    fun tc22OnlyMissingCurrentNoticeIsDispatchedOnce() =
+        withSources { jdbc, tx, client ->
+            operationTables(jdbc)
+            historyTable(jdbc)
+            val mapper = JsonMapper()
+            val history = JdbcReservationHistory(jdbc, tx)
+            val ledger = JdbcOperationLedger(jdbc, tx, history)
+            val store = JdbcCheckStore(jdbc, tx, history)
+            val pms = HttpPmsSource(client, mapper)
+            val housekeeping = HttpHousekeepingSource(client, mapper)
+            val grantsSource = HttpGrantSource(client, mapper, GrantPageSize())
+            val messages = HttpNoticeSource(client, mapper)
+            val commands = GuestNoticeCommands(mapper)
+            val recovery = MissingNoticeRecovery(ledger, commands, JdbcNoticeState(jdbc), clock, pms, housekeeping, grantsSource, messages)
+            val executor =
+                CheckExecutor(
+                    JdbcCheckQueue(jdbc, mapper),
+                    store,
+                    tx,
+                    clock,
+                    pms,
+                    housekeeping,
+                    grantsSource,
+                    messages,
+                    listOf(
+                        recovery,
+                    ),
+                )
+            val results = OperationResults(ledger, tx, clock, listOf(RecheckAfterSuccess(store, mapper)))
+            val dispatch = OperationExecutor(ledger, HttpCommandGateway(client, mapper), results, messages, clock, mapper, listOf(recovery))
+
+            fun check(trigger: String = "event") {
+                val ticket = (store.start(CheckRequest("p", "A", trigger), clock.instant()) as CheckAcceptance.Started).ticket
+                assertTrue(executor.run(ticket.id))
+            }
+
+            fun changing() = jdbc.update("INSERT INTO change_case VALUES('p','A','preparing-access','c',NOW(),NULL)")
+            jdbc.update("UPDATE arrival SET assignment_version=1,room_id='100'")
+            val previous = requireNotNull(ledger.schedule(commands.create("p", "A", 1, "100"), start))
+            requireNotNull(ledger.handoff(previous, start) { true })
+            assertTrue(ledger.record(previous, 0, Outcome("succeeded"), start))
+            sources()
+            check()
+            val page = replies.getValue(notices).substringBefore("[") + "["
+            replies.remove(notices)
+            check()
+            replies[notices] = page + """{"roomId":"101","operationKey":"k","status":"pending"}]}"""
+            check()
+            replies[notices] = page + """{"roomId":"101","operationKey":"k","status":"failed","retryable":true}]}"""
+            check()
+            replies[notices] = page + "]}"
+            replies[grants] = replies.getValue(grants).replace("active", "revoked")
+            check()
+            sources()
+            replies[notices] = page + "]}"
+            changing()
+            check()
+            assertTrue(ledger.candidates().isEmpty())
+            jdbc.update("DELETE FROM change_case")
+            check()
+            val key = ledger.candidates().single()
+            changing()
+            assertFalse(dispatch.run(key))
+            jdbc.update("DELETE FROM change_case")
+            val checks = listOf("scheduled", "event").map { CompletableFuture.runAsync { check(it) } }
+            checks.forEach { it.get(10, TimeUnit.SECONDS) }
+            assertFalse(ledger.record(previous, 0, Outcome("succeeded"), start))
+            assertEquals(key, ledger.candidates().single())
+            assertEquals(key, ledger.schedule(commands.create("p", "A", 2, "101", changeId = "c"), start))
+            sources()
+            assertFalse(dispatch.run(key))
+            replies[notices] = page + "]}"
+            replies[booking] = replies.getValue(booking).replace("confirmed", "cancelled")
+            assertFalse(dispatch.run(key))
+            sources()
+            replies[notices] = page + "]}"
+            replies[booking] = replies.getValue(booking).replace("\"reservationVersion\":1", "\"reservationVersion\":2")
+            assertFalse(dispatch.run(key))
+            assertTrue(submissions.isEmpty())
+            sources()
+            replies[notices] = page + "]}"
+            replies["guest-notices/$key"] = """{"id":"$key","lastAttemptNo":0,"status":"succeeded","updatedAt":"$start","noticeId":"n"}"""
+            assertTrue(dispatch.run(key))
+            assertFalse(dispatch.run(key))
+            sources()
+            replies[notices] = replies.getValue(notices).replace("\"k\"", "\"$key\"")
+            assertTrue(executor.runNext())
+            assertEquals("ready", jdbc.queryForObject("SELECT readiness FROM arrival", String::class.java))
+            val payload = mapper.readTree(submissions.single())
+            assertEquals("room-change", payload.path("noticeKind").asString())
+            assertEquals(2, payload.path("assignmentVersion").asInt())
+            assertEquals("101", payload.path("roomId").asString())
+            assertEquals(
+                1,
+                jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM reservation_history WHERE operation_key=? AND result='succeeded'",
+                    Int::class.java,
+                    key,
+                ),
+            )
+        }
 
     private fun exercise(
         jdbc: JdbcTemplate,

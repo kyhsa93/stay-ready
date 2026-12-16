@@ -51,13 +51,15 @@ class OperationExecutor(
         if (!running.add(key)) return false
         try {
             controls.forEach { it.beforeHandoff(key) }
-            val work = queue.claim(key, clock.instant(), ::eligible) ?: return false
+            val work = queue.claim(key, ::prepare, clock::instant, ::eligible) ?: return false
             if (work.lookup) recover(work) else submit(work.attempt)
             return true
         } finally {
             running.remove(key)
         }
     }
+
+    private fun prepare(attempt: Attempt) = guards.all { it.prepare(attempt) }
 
     private fun eligible(command: Command) = guards.all { it.eligible(command) }
 
@@ -101,6 +103,8 @@ class OperationExecutor(
             }
         if (outcome != null) {
             results.accept(attempt, outcome)
+        } else if (resend && !prepare(attempt)) {
+            results.accept(attempt, unknown("eligibility-unconfirmed"))
         } else if (resend) {
             queue.resubmit(work, clock.instant(), ::eligible)?.let(::submit)
         }

@@ -277,17 +277,29 @@ class JdbcOperationLedger(
                 String::class.java,
             ).requireNoNulls()
 
+    private fun Locked.due(now: Instant) = RecoveryPolicy.due(status, attempt.number, reason, scheduled, updated, now)
+
     override fun claim(
         key: String,
-        now: Instant,
+        prepare: (Attempt) -> Boolean,
+        currentTime: () -> Instant,
         eligible: (Command) -> Boolean,
     ): DispatchWork? {
         check(!TransactionSynchronizationManager.isActualTransactionActive())
+        val original = tx.write { listOfNotNull(lock(key)) }.singleOrNull() ?: return null
+        with(original) {
+            if (!due(currentTime())) return null
+            if (status == "scheduled" || status == "transient-failure") {
+                val next = if (status == "scheduled") attempt else attempt.copy(number = attempt.number + 1)
+                if (!prepare(next)) return null
+            }
+        }
         return tx
             .write {
                 val row = lock(key) ?: return@write emptyList<DispatchWork>()
-                val due = RecoveryPolicy.due(row.status, row.attempt.number, row.reason, row.scheduled, row.updated, now)
-                if (!due) return@write emptyList()
+                if (row != original) return@write emptyList()
+                val now = currentTime()
+                if (!row.due(now)) return@write emptyList()
                 val at = now.truncatedTo(ChronoUnit.MICROS)
                 if (row.status == "unknown" || row.status == "in-flight") {
                     jdbc.update(
@@ -403,7 +415,7 @@ class JdbcOperationLedger(
         tx.write {
             val row = lock(key) ?: return@write false
             if (row.status != "transient-failure" || !row.basis.accepts(row.attempt.command)) return@write false
-            if (!RecoveryPolicy.due(row.status, row.attempt.number, row.reason, row.scheduled, row.updated, now)) return@write false
+            if (!row.due(now)) return@write false
             insertAttempt(key, row.attempt.number + 1, Timestamp.from(now))
             update(key, "scheduled", Timestamp.from(now))
             log(key, row.attempt.command, now, "scheduled")
