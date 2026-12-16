@@ -10,7 +10,9 @@ Kotlin 2.4.21과 Spring Boot 4.2.0을 사용합니다. 현재 서버는 기동 �
 
 ### Docker Compose로 실행
 
-Docker 엔진과 Compose 플러그인을 준비하고 저장소 루트에서 실행합니다. JDK는 이미지 안에서 설치됩니다.
+Docker 엔진과 Compose 플러그인을 준비하고 저장소 루트에서 실행합니다. 빌드에는 Alpine 기반 Temurin JDK 21을, 실행에는 Alpine 기반 Temurin JRE 21을 사용합니다. Gradle과 Java 프로세스는 모두 UID와 GID가 10001인 비루트 사용자로 실행됩니다.
+
+Compose는 Linux capability를 모두 제거하고 권한 상승을 차단합니다. 루트 파일 시스템은 읽기 전용이며 서버 임시 파일은 메모리 기반의 `/tmp`에 기록합니다.
 
 ```sh
 docker compose up --build --wait
