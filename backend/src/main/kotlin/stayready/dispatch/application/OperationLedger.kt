@@ -26,6 +26,8 @@ data class Outcome(
 )
 
 interface OperationLedger {
+    fun active(key: String): Attempt?
+
     fun schedule(
         command: Command,
         now: Instant,

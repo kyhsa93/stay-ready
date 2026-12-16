@@ -6,12 +6,16 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import stayready.dispatch.application.Attempt
 import stayready.dispatch.application.Command
+import stayready.dispatch.application.DispatchWork
 import stayready.dispatch.application.OperationLedger
+import stayready.dispatch.application.OperationRecovery
 import stayready.dispatch.application.Outcome
 import stayready.dispatch.domain.OperationBasis
+import stayready.dispatch.domain.RecoveryPolicy
 import stayready.platform.application.Transactions
 import java.sql.Timestamp
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 @Component
@@ -19,7 +23,8 @@ import java.util.UUID
 class JdbcOperationLedger(
     private val jdbc: JdbcTemplate,
     private val tx: Transactions,
-) : OperationLedger {
+) : OperationLedger,
+    OperationRecovery {
     private fun basis(
         property: String,
         reservation: String,
@@ -138,6 +143,8 @@ class JdbcOperationLedger(
         val status: String,
         val basis: OperationBasis,
         val scheduled: Instant,
+        val updated: Instant,
+        val reason: String?,
     )
 
     private fun lock(key: String): Locked? {
@@ -172,11 +179,29 @@ class JdbcOperationLedger(
                 ).single()
         return jdbc
             .query(
-                "SELECT attempt_no,status,scheduled_at FROM operation_attempt WHERE operation_key=? ORDER BY attempt_no DESC LIMIT 1 FOR UPDATE",
-                { rs, _ -> Locked(Attempt(key, rs.getLong(1), command), rs.getString(2), state, rs.getTimestamp(3).toInstant()) },
+                "SELECT a.attempt_no,a.status,a.scheduled_at,o.updated_at,a.reason_code " +
+                    "FROM operation_attempt a JOIN operation o USING(operation_key) WHERE operation_key=? " +
+                    "ORDER BY a.attempt_no DESC LIMIT 1 FOR UPDATE",
+                { rs, _ ->
+                    Locked(
+                        Attempt(key, rs.getLong(1), command),
+                        rs.getString(2),
+                        state,
+                        rs.getTimestamp(3).toInstant(),
+                        rs.getTimestamp(4).toInstant(),
+                        rs.getString(5),
+                    )
+                },
                 key,
             ).singleOrNull()
     }
+
+    override fun active(key: String): Attempt? =
+        tx
+            .write {
+                val row = lock(key)
+                if (row != null && row.status in setOf("in-flight", "unknown")) listOf(row.attempt) else emptyList()
+            }.singleOrNull()
 
     override fun handoff(
         key: String,
@@ -188,20 +213,91 @@ class JdbcOperationLedger(
             .write {
                 val row = lock(key)
                 if (row == null || row.status != "scheduled" || row.scheduled > now) return@write emptyList<Attempt>()
-                val command = row.attempt.command
-                val allowed = row.basis.accepts(command) && eligible(command)
-                val status = if (allowed) "in-flight" else "cancelled"
-                val at = Timestamp.from(now)
-                jdbc.update(
-                    "UPDATE operation_attempt SET status=?,handed_off_at=?,finished_at=? WHERE operation_key=? AND attempt_no=?",
-                    status,
-                    if (allowed) at else null,
-                    if (allowed) null else at,
-                    key,
-                    row.attempt.number,
-                )
-                update(key, status, at)
-                if (allowed) listOf(row.attempt) else emptyList()
+                listOfNotNull(send(row, now, eligible))
+            }.singleOrNull()
+    }
+
+    private fun send(
+        row: Locked,
+        now: Instant,
+        eligible: (Command) -> Boolean,
+    ): Attempt? {
+        val key = row.attempt.key
+        val command = row.attempt.command
+        val allowed = row.basis.accepts(command) && eligible(command)
+        val status = if (allowed) "in-flight" else "cancelled"
+        val at = Timestamp.from(now)
+        jdbc.update(
+            "UPDATE operation_attempt SET status=?,handed_off_at=COALESCE(handed_off_at,?),finished_at=?,reason_code=NULL " +
+                "WHERE operation_key=? AND attempt_no=?",
+            status,
+            if (allowed) at else null,
+            if (allowed) null else at,
+            key,
+            row.attempt.number,
+        )
+        update(key, status, at)
+        return row.attempt.takeIf { allowed }
+    }
+
+    override fun candidates() =
+        jdbc
+            .queryForList(
+                "SELECT operation_key FROM operation WHERE status IN (" +
+                    "'in-flight','unknown','transient-failure','scheduled') " +
+                    "ORDER BY updated_at,operation_key",
+                String::class.java,
+            ).requireNoNulls()
+
+    override fun claim(
+        key: String,
+        now: Instant,
+        eligible: (Command) -> Boolean,
+    ): DispatchWork? {
+        check(!TransactionSynchronizationManager.isActualTransactionActive())
+        return tx
+            .write {
+                val row = lock(key) ?: return@write emptyList<DispatchWork>()
+                val due = RecoveryPolicy.due(row.status, row.attempt.number, row.reason, row.scheduled, row.updated, now)
+                if (!due) return@write emptyList()
+                val at = now.truncatedTo(ChronoUnit.MICROS)
+                if (row.status == "unknown" || row.status == "in-flight") {
+                    jdbc.update(
+                        "UPDATE operation_attempt SET status='unknown',reason_code='checking' WHERE operation_key=? AND attempt_no=?",
+                        key,
+                        row.attempt.number,
+                    )
+                    update(key, "unknown", Timestamp.from(at))
+                    return@write listOf(DispatchWork(row.attempt, true, at))
+                }
+                val scheduled =
+                    if (row.status == "transient-failure") {
+                        if (!retry(key, now)) return@write emptyList()
+                        requireNotNull(lock(key))
+                    } else {
+                        row
+                    }
+                val attempt = send(scheduled, at, eligible) ?: return@write emptyList()
+                listOf(DispatchWork(attempt, false, at))
+            }.singleOrNull()
+    }
+
+    override fun resubmit(
+        work: DispatchWork,
+        now: Instant,
+        eligible: (Command) -> Boolean,
+    ): Attempt? {
+        check(!TransactionSynchronizationManager.isActualTransactionActive())
+        return tx
+            .write {
+                val row = lock(work.attempt.key) ?: return@write emptyList<Attempt>()
+                if (!work.lookup || row.status != "unknown" || row.reason != "checking" || row.updated != work.claimedAt ||
+                    row.attempt.number != work.attempt.number
+                ) {
+                    return@write emptyList()
+                }
+                if (!row.basis.cancelled && !row.basis.accepts(row.attempt.command)) return@write emptyList()
+                listOfNotNull(send(row, now, eligible))
             }.singleOrNull()
     }
 
@@ -226,12 +322,12 @@ class JdbcOperationLedger(
             val row = lock(key) ?: return@write false
             if (row.attempt.number != number || row.status !in setOf("in-flight", "unknown")) return@write false
             val status = outcome.status
-            require(status in setOf("unknown", "succeeded", "transient-failure", "permanent-failure"))
+            require(status in setOf("in-flight", "unknown", "succeeded", "transient-failure", "permanent-failure"))
             val at = Timestamp.from(now)
             jdbc.update(
                 "UPDATE operation_attempt SET status=?,finished_at=?,reason_code=? WHERE operation_key=? AND attempt_no=?",
                 status,
-                if (status == "unknown") null else at,
+                if (status == "unknown" || status == "in-flight") null else at,
                 outcome.reason,
                 key,
                 number,
@@ -276,7 +372,8 @@ class JdbcOperationLedger(
     ): Boolean =
         tx.write {
             val row = lock(key) ?: return@write false
-            if (row.status != "transient-failure" || !row.basis.accepts(row.attempt.command) || row.attempt.number >= 3) return@write false
+            if (row.status != "transient-failure" || !row.basis.accepts(row.attempt.command)) return@write false
+            if (!RecoveryPolicy.due(row.status, row.attempt.number, row.reason, row.scheduled, row.updated, now)) return@write false
             insertAttempt(key, row.attempt.number + 1, Timestamp.from(now))
             update(key, "scheduled", Timestamp.from(now))
             true
