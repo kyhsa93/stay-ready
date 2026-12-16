@@ -56,7 +56,7 @@ class JdbcOperationLedger(
                                 target,
                             ).singleOrNull()
                     if (previous != null) {
-                        refreshUnsent(previous, command, now)
+                        refreshGeneration(previous, command, now)
                         return@withArrivalLock listOf(previous)
                     }
                     if (this@JdbcOperationLedger.basis(property, reservation)?.accepts(command) != true) return@withArrivalLock emptyList()
@@ -83,7 +83,7 @@ class JdbcOperationLedger(
                 }?.singleOrNull()
         }
 
-    private fun refreshUnsent(
+    private fun refreshGeneration(
         key: String,
         command: Command,
         now: Instant,
@@ -91,6 +91,17 @@ class JdbcOperationLedger(
         val generation = command.generation ?: return
         if (basis(command.property, command.reservation)?.accepts(command) != true) return
         val at = Timestamp.from(now)
+        val refreshed =
+            jdbc.update(
+                "UPDATE operation SET request_json=JSON_SET(request_json,'$._checkGeneration',?) " +
+                    "WHERE operation_key=? AND status IN ('transient-failure','in-flight','unknown') " +
+                    "AND JSON_TYPE(JSON_EXTRACT(request_json,'$._checkGeneration'))='INTEGER' " +
+                    "AND CAST(JSON_UNQUOTE(JSON_EXTRACT(request_json,'$._checkGeneration')) AS SIGNED)<?",
+                generation,
+                key,
+                generation,
+            )
+        if (refreshed != 0) return
         jdbc.update(
             "UPDATE operation o JOIN operation_attempt a ON a.operation_key=o.operation_key " +
                 "SET o.status='scheduled',o.updated_at=?,o.request_json=JSON_SET(" +

@@ -107,6 +107,49 @@ class OperationLedgerTests {
                 assertEquals("succeeded", status(old))
                 assertNull(store.handoff(old, now) { true })
                 val revoke = command.copy(kind = "access-revocation", basis = 7, target = "grant", generation = null)
+                val states = listOf("transient-failure", "in-flight", "unknown", "scheduled", "permanent-failure", "succeeded")
+                states.forEachIndexed { index, phase ->
+                    val generation = 7L + index
+                    val original = revoke.copy(target = phase, generation = generation)
+                    val operation = requireNotNull(store.schedule(original, now))
+                    if (phase != "scheduled") {
+                        requireNotNull(store.handoff(operation, now) { true })
+                        if (phase != "in-flight") store.record(operation, 0, Outcome(phase, "{}", "first"), now)
+                    }
+                    jdbc.update("UPDATE arrival SET check_generation=?", generation + 1)
+                    val replacement = original.copy(generation = generation + 1, json = """{"modified":true}""")
+                    assertEquals(operation, store.schedule(replacement, now.plusSeconds(1)))
+                    assertEquals(phase, status(operation))
+                    if (phase == "scheduled") {
+                        val first = requireNotNull(store.handoff(operation, now.plusSeconds(2)) { true })
+                        assertEquals(generation + 1, first.command.generation)
+                        store.record(operation, 0, Outcome("succeeded"), now.plusSeconds(3))
+                        return@forEachIndexed
+                    }
+                    assertNull(store.handoff(operation, now.plusSeconds(2)) { true })
+                    if (phase in setOf("succeeded", "permanent-failure")) {
+                        assertEquals(false, store.retry(operation, now.plusSeconds(12)))
+                        return@forEachIndexed
+                    }
+                    if (phase != "transient-failure") {
+                        assertEquals(false, store.retry(operation, now.plusSeconds(1)))
+                        assertEquals(true, store.record(operation, 0, Outcome("transient-failure", "{}", "first"), now.plusSeconds(2)))
+                    }
+                    assertEquals(true, store.retry(operation, now.plusSeconds(12)))
+                    val next = requireNotNull(store.handoff(operation, now.plusSeconds(12)) { true })
+                    assertEquals(1L, next.number)
+                    assertEquals(generation + 1, next.command.generation)
+                    assertEquals("{}", next.command.json)
+                    assertEquals(
+                        "first",
+                        jdbc.queryForObject(
+                            "SELECT reason_code FROM operation_attempt WHERE operation_key=? " +
+                                "AND attempt_no=0 AND status='transient-failure'",
+                            String::class.java,
+                            operation,
+                        ),
+                    )
+                }
                 val before = requireNotNull(store.schedule(revoke, now))
                 val after = requireNotNull(store.schedule(revoke.copy(target = "other"), now))
                 assertEquals(after, store.handoff(after, now) { true }?.key)
@@ -115,7 +158,7 @@ class OperationLedgerTests {
                     assertEquals(1, store.cancelScheduled("p", "A", now))
                 }
                 assertNull(store.handoff(before, now) { true })
-                assertEquals(before, store.schedule(revoke.copy(generation = 7), now))
+                assertEquals(before, store.schedule(revoke.copy(generation = 7L + states.size), now))
                 assertEquals("cancelled", status(before))
                 assertEquals(false, store.record(after, 0, Outcome("succeeded", "{}"), now))
                 assertEquals(false, store.record(after, 0, Outcome("unknown"), now))
