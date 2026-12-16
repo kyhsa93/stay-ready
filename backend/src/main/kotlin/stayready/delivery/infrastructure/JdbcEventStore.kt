@@ -6,18 +6,22 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 import stayready.delivery.application.Envelope
 import stayready.delivery.application.EventStore
+import stayready.delivery.application.ExternalInbox
 import stayready.delivery.application.Receipt
 import stayready.delivery.application.Subscriber
+import stayready.platform.application.BusinessDay
 import stayready.platform.application.Transactions
 import java.sql.Timestamp
 import java.time.Instant
+import java.time.LocalDate
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class JdbcEventStore(
     private val jdbc: JdbcTemplate,
     private val tx: Transactions,
-) : EventStore {
+) : EventStore,
+    ExternalInbox {
     override fun publish(
         event: Envelope,
         now: Instant,
@@ -106,18 +110,91 @@ class JdbcEventStore(
                     subscriber.id,
                     subscriber.id,
                 ) ?: return@write false
-            jdbc.update(
-                "INSERT INTO subscriber_receipt (subscriber,producer,event_id,processed_at) VALUES (?,?,?,?)",
-                subscriber.id,
-                event.producer,
-                event.eventId,
-                Timestamp.from(now),
-            )
+            record(subscriber, event, now)
             apply(event)
             true
         }
 
+    private fun record(
+        subscriber: Subscriber,
+        event: Envelope,
+        now: Instant,
+    ) {
+        jdbc.update(
+            "INSERT INTO subscriber_receipt (subscriber,producer,event_id,processed_at) VALUES (?,?,?,?)",
+            subscriber.id,
+            event.producer,
+            event.eventId,
+            Timestamp.from(now),
+        )
+    }
+
+    override fun pending(subscriber: Subscriber) =
+        events(
+            "SELECT i.* FROM event_inbox i WHERE i.producer IN ('pms','housekeeping','access','messaging') " +
+                "AND NOT EXISTS (SELECT 1 FROM subscriber_receipt r WHERE r.subscriber=? " +
+                "AND r.producer=i.producer AND r.event_id=i.event_id) " +
+                "ORDER BY i.received_at,i.producer,i.event_id",
+            subscriber.id,
+        )
+
+    override fun consume(
+        subscriber: Subscriber,
+        event: Envelope,
+        now: Instant,
+        apply: (LocalDate) -> Unit,
+    ): Boolean =
+        tx.write {
+            val zone =
+                requireNotNull(
+                    jdbc.queryForObject(
+                        "SELECT time_zone FROM property WHERE property_id=? FOR UPDATE",
+                        String::class.java,
+                        event.propertyId,
+                    ),
+                )
+            val stored = next("SELECT * FROM event_inbox WHERE producer=? AND event_id=? FOR UPDATE", event.producer, event.eventId)
+            if (stored != event) return@write false
+            val processed =
+                jdbc.queryForList(
+                    "SELECT 1 FROM subscriber_receipt WHERE subscriber=? AND producer=? AND event_id=? FOR UPDATE",
+                    Int::class.java,
+                    subscriber.id,
+                    event.producer,
+                    event.eventId,
+                )
+            if (processed.isNotEmpty()) return@write false
+            record(subscriber, event, now)
+            if (!obsolete(subscriber, event)) apply(BusinessDay.at(now, zone).date)
+            true
+        }
+
+    private fun obsolete(
+        subscriber: Subscriber,
+        event: Envelope,
+    ): Boolean =
+        jdbc.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM event_inbox i JOIN subscriber_receipt r USING(producer,event_id) " +
+                "WHERE r.subscriber=? AND i.property_id=? AND i.producer=? " +
+                "AND i.envelope_json->'$.sourceId'=JSON_EXTRACT(?,'$.sourceId') " +
+                "AND JSON_TYPE(JSON_EXTRACT(?,'$.sourceVersion'))='INTEGER' " +
+                "AND JSON_TYPE(i.envelope_json->'$.sourceVersion')='INTEGER' " +
+                "AND i.envelope_json->'$.sourceVersion'>JSON_EXTRACT(?,'$.sourceVersion'))",
+            Boolean::class.java,
+            subscriber.id,
+            event.propertyId,
+            event.producer,
+            event.json,
+            event.json,
+            event.json,
+        ) == true
+
     private fun next(
+        sql: String,
+        vararg args: Any,
+    ) = events(sql, *args).singleOrNull()
+
+    private fun events(
         sql: String,
         vararg args: Any,
     ) = jdbc
@@ -130,5 +207,4 @@ class JdbcEventStore(
                 rs.getString("envelope_json"),
             )
         }, *args)
-        .singleOrNull()
 }
