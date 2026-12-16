@@ -1,14 +1,22 @@
 package stayready.change.domain
 
-data class RoomChangeFindQuery(
-    val property: String,
-    val reservation: String,
-    val problemId: String? = null,
-    val changeId: String? = null,
-)
-
 interface RoomChangeRepository {
-    fun findRoomChanges(query: RoomChangeFindQuery): List<RoomChange>
+    fun findRoomChanges(
+        property: String,
+        reservation: String,
+    ): List<RoomChange>
+
+    fun findRoomChangeById(
+        property: String,
+        reservation: String,
+        changeId: String,
+    ): RoomChange?
+
+    fun existsRoomChangeByProblemId(
+        property: String,
+        reservation: String,
+        problemId: String,
+    ): Boolean
 
     fun saveRoomChange(change: RoomChange): RoomChange
 }

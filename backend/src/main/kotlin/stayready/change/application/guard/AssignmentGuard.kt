@@ -5,7 +5,6 @@ import org.springframework.stereotype.Component
 import stayready.change.application.command.AssignmentState
 import stayready.change.domain.AssignmentBasis
 import stayready.change.domain.RoomChange
-import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
 import stayready.change.domain.RoomProposal
 import stayready.dispatch.application.Command
@@ -29,8 +28,7 @@ class AssignmentGuard(
         val id = command.changeId ?: return null
         val basis = assignments.approved(command.property, command.reservation, id, command.target) ?: return null
         if (basis.cancelled) return null
-        val query = RoomChangeFindQuery(command.property, command.reservation, changeId = id)
-        val change = changes.findRoomChanges(query).singleOrNull() ?: return null
+        val change = changes.findRoomChangeById(command.property, command.reservation, id) ?: return null
         if (change.awaitingAssignment != command.target) return null
         val proposal = change.proposals.single { it.id == command.target }
         val body = mapper.readTree(command.json)

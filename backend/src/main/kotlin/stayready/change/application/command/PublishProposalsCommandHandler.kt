@@ -2,7 +2,6 @@ package stayready.change.application.command
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
 import stayready.delivery.application.HistoryEntry
 import stayready.delivery.application.ReservationHistory
@@ -25,8 +24,7 @@ class PublishProposalsCommandHandler(
         return tx.withArrivalLock(property, basis.reservation) {
             val at = clock.instant()
             if (!store.lock(basis, at)) return@withArrivalLock false
-            val query = RoomChangeFindQuery(property, basis.reservation, changeId = basis.changeId)
-            val change = changes.findRoomChanges(query).singleOrNull() ?: return@withArrivalLock false
+            val change = changes.findRoomChangeById(property, basis.reservation, basis.changeId) ?: return@withArrivalLock false
             if (change.version != basis.changeRevision) return@withArrivalLock false
             val plan = change.recommend(evidence, basis.version, at) ?: return@withArrivalLock false
             changes.saveRoomChange(change)

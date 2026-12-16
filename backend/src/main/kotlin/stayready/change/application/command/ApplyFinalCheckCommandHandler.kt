@@ -2,7 +2,6 @@ package stayready.change.application.command
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
 import stayready.delivery.application.ReservationHistory
 import stayready.platform.application.Transactions
@@ -18,8 +17,7 @@ class ApplyFinalCheckCommandHandler(
     fun execute(command: ApplyFinalCheckCommand) {
         tx.withArrivalLock(command.property, command.reservation) {
             if (!state.current(command)) return@withArrivalLock
-            val query = RoomChangeFindQuery(command.property, command.reservation)
-            for (change in changes.findRoomChanges(query)) {
+            for (change in changes.findRoomChanges(command.property, command.reservation)) {
                 val applied =
                     change.applyFinalCheck(
                         command.assignment,
