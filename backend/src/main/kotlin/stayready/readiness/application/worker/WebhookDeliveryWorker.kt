@@ -5,6 +5,8 @@ import org.springframework.stereotype.Component
 import stayready.delivery.application.Envelope
 import stayready.delivery.application.ExternalInbox
 import stayready.delivery.application.Subscriber
+import stayready.delivery.application.query.ListPendingWebhooksQuery
+import stayready.delivery.application.query.ListPendingWebhooksQueryHandler
 import stayready.platform.application.GrantSource
 import stayready.platform.application.HousekeepingSource
 import stayready.platform.application.NoticeSource
@@ -26,6 +28,7 @@ import java.time.LocalDate
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class WebhookDeliveryWorker(
     private val inbox: ExternalInbox,
+    private val pending: ListPendingWebhooksQueryHandler,
     private val source: ArrivalSourceEventHandler,
     private val clock: Clock,
     private val mapper: JsonMapper,
@@ -46,7 +49,7 @@ class WebhookDeliveryWorker(
         subscriber: Subscriber,
         apply: (ExternalFactEvent, LocalDate) -> Unit,
     ): Boolean {
-        for (event in inbox.pending(subscriber)) {
+        for (event in pending.execute(ListPendingWebhooksQuery(subscriber))) {
             val fact = prepare(event) ?: continue
             val consumed =
                 inbox.consume(subscriber, event, clock.instant()) { day ->

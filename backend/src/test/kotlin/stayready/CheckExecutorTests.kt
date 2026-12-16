@@ -221,7 +221,7 @@ class CheckExecutorTests {
                     housekeeping,
                     HttpGrantSource(client, mapper, GrantPageSize()),
                     messages,
-                    listOf(ScheduleHousekeepingAlertEventHandler(delays, ledger, JdbcEventStore(jdbc, tx), mapper)),
+                    listOf(ScheduleHousekeepingAlertEventHandler(delays, ledger, JdbcEventStore(jdbc, tx, receiver(jdbc, tx)), mapper)),
                 )
             val dispatch =
                 ExecuteOperationCommandHandler(
@@ -426,7 +426,7 @@ class CheckExecutorTests {
         withSources { jdbc, tx, client ->
             changeTables(jdbc)
             val mapper = JsonMapper()
-            val events = JdbcEventStore(jdbc, tx)
+            val events = JdbcEventStore(jdbc, tx, receiver(jdbc, tx))
             val store = JdbcCheckStore(jdbc, tx) {}
             val queries = JdbcChangeIntake(jdbc)
             val create = CreateRoomChangeCommandHandler(queries, changes, tx, clock)
@@ -457,7 +457,7 @@ class CheckExecutorTests {
                 assertTrue(intake.runNext())
                 assertFalse(intake.runNext())
             }
-            events.receive(Envelope("pms", "reserved", "p", "ReservationChanged", "{}"), start)
+            receiver(jdbc, tx).receive(Envelope("pms", "reserved", "p", "ReservationChanged", "{}"), start)
             sources()
             val original = replies.getValue(booking)
             val overlap = """[{"roomId":"101","startsOn":"2026-12-17","endsOn":"2026-12-18"}]"""
@@ -578,7 +578,7 @@ class CheckExecutorTests {
         withSources { jdbc, tx, client ->
             changeTables(jdbc)
             val mapper = JsonMapper()
-            val events = JdbcEventStore(jdbc, tx)
+            val events = JdbcEventStore(jdbc, tx, receiver(jdbc, tx))
             val store = JdbcCheckStore(jdbc, tx) {}
             val queries = JdbcChangeIntake(jdbc)
             val create = CreateRoomChangeCommandHandler(queries, changes, tx, clock)
@@ -691,7 +691,7 @@ class CheckExecutorTests {
                     "confirmed_assignment_version,notice_id) VALUES('p','A','rechecking','c',NOW(),'problem',NOW(),2,'n')",
             )
             val mapper = JsonMapper()
-            val events = JdbcEventStore(jdbc, tx)
+            val events = JdbcEventStore(jdbc, tx, receiver(jdbc, tx))
             val history = JdbcReservationHistory(jdbc, tx)
             val store = JdbcCheckStore(jdbc, tx) { CheckConcludedEventHandler(history).handle(it as CheckConcludedEvent) }
             val apply = ApplyFinalCheckCommandHandler(JdbcFinalCheckState(jdbc), changes, tx)
@@ -757,7 +757,7 @@ class CheckExecutorTests {
                 deliver()
                 assertEquals("completed", state())
                 assertEquals("3", read("SELECT last_applied_generation FROM change_case"))
-                events.receive(Envelope("readiness", "late", "p", "ReadinessCheckCompleted", old), clock.instant())
+                receiver(jdbc, tx).receive(Envelope("readiness", "late", "p", "ReadinessCheckCompleted", old), clock.instant())
                 assertTrue(consumer.runNext())
             } else {
                 sources()
@@ -785,7 +785,7 @@ class CheckExecutorTests {
                 val payload = requireNotNull(read("SELECT envelope_json FROM event_outbox"))
                 val unrelated = payload.replace("\"n\"", "\"other-notice\"")
                 assertFalse(payload == unrelated)
-                events.receive(Envelope("readiness", "other", "p", "ReadinessCheckCompleted", unrelated), clock.instant())
+                receiver(jdbc, tx).receive(Envelope("readiness", "other", "p", "ReadinessCheckCompleted", unrelated), clock.instant())
                 assertTrue(consumer.runNext())
                 assertEquals("rechecking", state())
                 deliver()
