@@ -12,7 +12,27 @@
 
 ## 서버 개발
 
-Kotlin 2.4.21과 Spring Boot 4.2.0을 사용합니다. 현재 서버는 기동 상태 확인만 지원하며 DB나 외부 서비스 연결이 필요 없습니다.
+Kotlin 2.4.21과 Spring Boot 4.2.0을 사용합니다. 기본 기동으로 서버 상태를 확인할 수 있습니다. 예약 판정과 객실 변경을 검증하려면 아래 통합 테스트를 실행하세요.
+
+### 서버와 네 모의 서비스 통합 실행
+
+Git, Bash, JDK 21, Python 3.12 이상과 venv, Docker 엔진이 필요합니다. java와 python3가 해당 버전을 가리키는지 확인하세요. 초기 실행에는 Gradle과 Python 의존성, MySQL 이미지 및 고정 리비전의 Wiki DDL을 내려받을 수 있어야 합니다. Docker가 기본 소켓을 사용하지 않으면 DOCKER_HOST를 설정하세요.
+
+저장소 루트에서 아래 명령을 실행하면 임시 가상 환경을 만들고 서버를 빌드한 뒤 전체 인수 테스트를 실행합니다.
+
+```sh
+bash tools/e2e/run.sh
+```
+
+1203호 고장부터 1205호 안내까지 확인하려면 다음 명령을 실행하세요.
+
+```sh
+bash tools/e2e/run.sh -k test_success_webhook_before_original_http_response -v
+```
+
+이 검사는 1203호 고장 웹훅을 보내고 제안된 객실 변경을 HTTP로 승인합니다. 출입 권한 발급 성공 웹훅이 원래 응답보다 먼저 도착해도 MySQL에서 발급 시도 1건, 변경 완료, 안내 작업 1건과 1205호 안내 성공 1건을 확인합니다.
+
+테스트는 가상 예약과 Testcontainers MySQL을 사용합니다. 각 사례에서 독립 DB를 만들고 HTTP가 필요한 경우 앱과 PMS·정비·출입·메시지 모의 서비스를 서로 다른 루프백 포트에 띄웁니다. 사례 종료 시 프로세스와 DB를, 세션 종료 시 컨테이너와 임시 가상 환경을 정리합니다. [로컬 제어 API](docs/e2e/openapi.yaml)는 테스트에서만 켭니다. [검사기 설명](docs/architecture-checks.md)에 따라 `bash tools/architecture/check.sh`를 별도로 실행하세요. 이 명령은 빌드 디렉터리를 초기화하므로 통합 테스트가 끝난 뒤 실행합니다.
 
 ### Docker Compose로 실행
 
