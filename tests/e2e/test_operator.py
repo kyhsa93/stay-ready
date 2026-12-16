@@ -217,58 +217,88 @@ def test_u05_history(env):
     assert env.snapshot("arrival", "reservation_history") == before
 
 
-def check(env, status="completed", verdict="ready"):
+def check(env, status="completed", verdict="ready", *, housekeeping_age=60):
     env.sql(
         """INSERT INTO readiness_check(check_id,property_id,reservation_id,generation,
         trigger_kind,requested_at,finished_at,status,verdict)
-        VALUES ('ch1','p1','A',1,'scheduled','2026-12-16 06:00:00',
-        '2026-12-16 06:00:01',%s,%s)""",
+        VALUES ('ch1','p1','A',1,'scheduled',UTC_TIMESTAMP() - INTERVAL 120 SECOND,
+        UTC_TIMESTAMP() - INTERVAL 59 SECOND,%s,%s)""",
         (status, verdict),
     )
     for kind in ("reservation", "assignment", "housekeeping", "access", "notice"):
+        age = housekeeping_age if kind == "housekeeping" else 60
         env.sql(
             """INSERT INTO condition_observation(check_id,condition_kind,status,observed_at,
-            last_confirmed_at) VALUES ('ch1',%s,'met','2026-12-16 06:00:00','2026-12-16 06:00:00')""",
-            (kind,),
+            last_confirmed_at) VALUES ('ch1',%s,'met',UTC_TIMESTAMP() - INTERVAL %s SECOND,
+            UTC_TIMESTAMP() - INTERVAL %s SECOND)""",
+            (kind, age, age),
         )
-    env.sql(
-        """UPDATE arrival SET check_generation=1,last_checked_at='2026-12-16 06:00:01'
-        WHERE property_id='p1' AND reservation_id='A'"""
-    )
+    env.sql("""UPDATE arrival SET check_generation=1,
+        last_checked_at=UTC_TIMESTAMP() - INTERVAL 59 SECOND
+        WHERE property_id='p1' AND reservation_id='A'""")
 
 
-def test_u04_u08_check_result(env):
+def assert_check_read(env, path, *, housekeeping_age=60, expired=False):
     arrival(env)
-    check(env)
-    before = env.snapshot(
-        "arrival", "readiness_check", "condition_observation", "operation"
+    check(env, housekeeping_age=housekeeping_age)
+    tables = (
+        "arrival",
+        "readiness_check",
+        "condition_observation",
+        "operation",
+        "reservation_history",
     )
-    for path in (R, P + "/reservations/A/readiness-checks/ch1"):
-        response = call(env, "GET", path)
-        assert response.status_code == 200
-        assert response.json()["readiness"] == "ready"
-        conditions = response.json()["conditions"]
-        if isinstance(conditions, list):
-            assert len(conditions) == 5
-            conditions = {
-                entry.get("kind", entry.get("conditionKind")): entry
-                for entry in conditions
-            }
-        expected = {
-            row["condition_kind"]: row for row in before["condition_observation"]
-        }
-        assert conditions.keys() == expected.keys()
-        for kind, condition in conditions.items():
-            observed = expected[kind]
-            assert condition["status"] == observed["status"]
+    before = env.snapshot(*tables)
+    response = call(env, "GET", path)
+    assert env.snapshot(*tables) == before
+    assert response.status_code == 200
+    body = response.json()
+    assert body["readiness"] == ("not-ready" if expired else "ready")
+    conditions = body["conditions"]
+    expected = {row["condition_kind"]: row for row in before["condition_observation"]}
+    assert len(expected) == 5
+    assert conditions.keys() == expected.keys()
+    for kind, condition in conditions.items():
+        observed = expected[kind]
+        if expired and kind == "housekeeping":
+            assert condition["status"] == "unknown"
+            assert condition["reasonCode"] == "expired"
+        else:
+            assert condition["status"] == observed["status"] == "met"
             assert condition["reasonCode"] == observed["reason_code"]
-            assert datetime.fromisoformat(
-                condition["lastConfirmedAt"].replace("Z", "+00:00")
-            ) == observed["last_confirmed_at"].replace(tzinfo=timezone.utc)
-    assert (
-        env.snapshot("arrival", "readiness_check", "condition_observation", "operation")
-        == before
+        assert datetime.fromisoformat(
+            condition["lastConfirmedAt"].replace("Z", "+00:00")
+        ) == observed["last_confirmed_at"].replace(tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize("age", [60, 119, 120])
+def test_observation_clock_fixture(env, age):
+    arrival(env)
+    check(env, housekeeping_age=age)
+    rows = env.sql(
+        "SELECT condition_kind, observed_at, last_confirmed_at FROM condition_observation"
     )
+    assert len(rows) == 5
+    for row in rows:
+        seconds = age if row["condition_kind"] == "housekeeping" else 60
+        assert row["observed_at"] == row["last_confirmed_at"]
+        assert (
+            datetime.fromisoformat(env.variables["E2E_CLOCK"])
+            - row["observed_at"].replace(tzinfo=timezone.utc)
+        ).total_seconds() == seconds
+
+
+def test_u04_check_result(env):
+    assert_check_read(env, R)
+
+
+def test_u08_check_result(env):
+    assert_check_read(env, P + "/reservations/A/readiness-checks/ch1")
+
+
+@pytest.mark.parametrize("age,expired", [(119, False), (120, True)])
+def test_u04_observation_expiry(env, age, expired):
+    assert_check_read(env, R, housekeeping_age=age, expired=expired)
 
 
 def proposal(env, change="c1", proposal="q1", room="1205", create_case=True):
