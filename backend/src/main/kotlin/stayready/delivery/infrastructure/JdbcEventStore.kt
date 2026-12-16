@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component
 import stayready.delivery.application.Envelope
 import stayready.delivery.application.EventStore
 import stayready.delivery.application.ExternalInbox
+import stayready.delivery.application.HistoricalWebhook
 import stayready.delivery.application.Receipt
 import stayready.delivery.application.Subscriber
 import stayready.platform.application.BusinessDay
@@ -20,6 +21,7 @@ import java.time.LocalDate
 class JdbcEventStore(
     private val jdbc: JdbcTemplate,
     private val tx: Transactions,
+    private val history: List<HistoricalWebhook> = emptyList(),
 ) : EventStore,
     ExternalInbox {
     override fun publish(
@@ -165,7 +167,11 @@ class JdbcEventStore(
                 )
             if (processed.isNotEmpty()) return@write false
             record(subscriber, event, now)
-            if (!obsolete(subscriber, event)) apply(BusinessDay.at(now, zone).date)
+            if (!obsolete(subscriber, event)) {
+                apply(BusinessDay.at(now, zone).date)
+            } else if (subscriber == Subscriber.ROOM_CHANGE) {
+                history.forEach { it.record(event) }
+            }
             true
         }
 

@@ -13,3 +13,7 @@ interface ExternalInbox {
         apply: (LocalDate) -> Unit,
     ): Boolean
 }
+
+fun interface HistoricalWebhook {
+    fun record(event: Envelope)
+}
