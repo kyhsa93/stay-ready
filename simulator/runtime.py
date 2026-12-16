@@ -9,6 +9,8 @@ from urllib.parse import urlsplit
 
 import pymysql
 
+from .paging import Snapshots
+
 SERVICES = ("pms", "housekeeping", "access", "messaging")
 
 
@@ -30,6 +32,7 @@ class Runtime:
             json.loads(env.get("SIM_PROPERTIES", '["p1","p2"]'))
         )
         self.seed = env.get("SIM_SEED", "stayready")
+        self.snapshots = {name: Snapshots() for name in SERVICES}
         self.random = {name: Random(f"{self.seed}:{name}") for name in SERVICES}
         self.db = dict(
             host=env["MYSQL_HOST"],
