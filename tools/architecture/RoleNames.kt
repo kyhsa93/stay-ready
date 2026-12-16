@@ -52,7 +52,7 @@ fun cqrsViolation(source: String, target: String): String? {
     }
 }
 
-fun verifyApplicationSources(root: File, errors: MutableSet<String>) {
+fun verifyApplicationSources(root: File, errors: MutableSet<String>, commands: AggregateCommands) {
     val disposable = Disposer.newDisposable()
     try {
         val environment = KotlinCoreEnvironment.createForProduction(
@@ -82,6 +82,7 @@ fun verifyApplicationSources(root: File, errors: MutableSet<String>) {
                     errors.add("$it-qualified: ${file.relativeTo(root)} $target")
                 }
             }
+            parsed.declarations.filterIsInstance<KtClass>().forEach { commands.register(it, errors) }
             if (area !in setOf("command", "query", "event", "adapter")) continue
             for (type in parsed.declarations.filterIsInstance<KtClass>()) {
                 if (type.hasModifier(KtTokens.PRIVATE_KEYWORD)) continue

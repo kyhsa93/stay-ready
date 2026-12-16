@@ -77,7 +77,8 @@ fun main(args: Array<String>) {
     val errors = sortedSetOf<String>()
     require(sourceRules.size == 36)
     val project = File(sources)
-    verifyApplicationSources(project, errors)
+    val commands = AggregateCommands()
+    verifyApplicationSources(project, errors, commands)
     val kotlin = File(project, "src/main/kotlin")
     for (file in harness.collectKtFiles(kotlin)) {
         val expected = file.parentFile.relativeTo(kotlin).path.replace(File.separatorChar, '.')
@@ -97,6 +98,7 @@ fun main(args: Array<String>) {
 
     ArchConfiguration.get().setResolveMissingDependenciesFromClassPath(false)
     val classes = ClassFileImporter().importPaths(args.drop(1).map { File(it).toPath() })
+    commands.verify(classes.toList(), errors)
     val locations = classes.mapNotNull { it.location() }
     val entrypoints = setOf("stayready.StayReadyApplication", "stayready.StayReadyApplicationKt")
     for (origin in classes) {
