@@ -8,6 +8,7 @@ cp docs/e2e/openapi.yaml "$tmp/docs/e2e/"
 cd "$tmp"
 echo 'package sample.rooms.domain
 class Room private constructor(val ids: List<String> = emptyList()) {
+    fun close() { amount = 0 }
     var amount = 0
         private set
     companion object {
@@ -21,7 +22,7 @@ class RoomController(val query: sample.rooms.application.FindRoom)' > good/sampl
 echo 'package sample.rooms.infrastructure
 class RoomStore' > bad/sample/rooms/infrastructure/RoomStore.kt
 echo 'package sample.rooms.domain
-class Room(val store: sample.rooms.infrastructure.RoomStore, val booking: sample.reservations.domain.Booking)' > bad/sample/rooms/domain/Room.kt
+class InvalidRoom(val store: sample.rooms.infrastructure.RoomStore, val booking: sample.reservations.domain.Booking)' > bad/sample/rooms/domain/InvalidRoom.kt
 echo 'package sample.reservations.domain
 class Booking(val room: sample.rooms.domain.Room)' > bad/sample/reservations/domain/Booking.kt
 echo 'package sample.rooms.application
@@ -33,7 +34,66 @@ annotation class Service
 @Service class BadService' > bad/sample/rooms/domain/BadService.kt
 rmdir good/sample/reservations/domain
 mkdir -p good/sample/rooms/application/{command,query} good/test bad/src/main/resources
-printf 'package sample.rooms.application.command\nclass CreateRoomCommandHandler { fun execute(command: CreateRoomCommand) = sample.rooms.domain.Room.create() }\n' > good/sample/rooms/application/command/CreateRoomCommandHandler.kt
+mkdir -p good/sample/rooms/infrastructure/persistence bad/sample/rooms/application/command
+printf 'package org.springframework.stereotype\nannotation class Repository\n' > good/Repository.kt
+cat > good/sample/rooms/domain/RoomRepository.kt <<'KT'
+package sample.rooms.domain
+interface RoomRepository {
+    fun findRoom(id: String): Room
+    fun saveRoom(room: Room)
+}
+KT
+cat > good/sample/rooms/infrastructure/persistence/RoomRepositoryImpl.kt <<'KT'
+package sample.rooms.infrastructure.persistence
+import sample.rooms.domain.*
+@org.springframework.stereotype.Repository
+class RoomRepositoryImpl : RoomRepository {
+    override fun findRoom(id: String): Room = error(id)
+    override fun saveRoom(room: Room) = Unit
+}
+KT
+cat > good/sample/rooms/application/command/CreateRoomCommandHandler.kt <<'KT'
+package sample.rooms.application.command
+import sample.rooms.domain.*
+class CreateRoomCommandHandler(val repository: RoomRepository) {
+    fun execute(command: CreateRoomCommand) = repository.saveRoom(Room.create())
+}
+KT
+printf 'package sample.rooms.application.command\ndata class CloseRoomCommand(val id: String)\n' > good/sample/rooms/application/command/CloseRoomCommand.kt
+cat > good/sample/rooms/application/command/CloseRoomCommandHandler.kt <<'KT'
+package sample.rooms.application.command
+import sample.rooms.domain.*
+class CloseRoomCommandHandler(val repository: RoomRepository) {
+    fun execute(command: CloseRoomCommand) {
+        val room = repository.findRoom(command.id)
+        room.close()
+        repository.saveRoom(room)
+    }
+}
+KT
+printf 'package sample.rooms.application.command\ndata class ExecuteRoomCommand(val id: String)\n' > good/sample/rooms/application/command/ExecuteRoomCommand.kt
+cat > good/sample/rooms/application/command/ExecuteRoomCommandHandler.kt <<'KT'
+package sample.rooms.application.command
+class ExecuteRoomCommandHandler(private val closer: CloseRoomCommandHandler) {
+    fun execute(command: ExecuteRoomCommand) = closer.execute(CloseRoomCommand(command.id))
+}
+KT
+cp good/sample/rooms/domain/RoomRepository.kt bad/sample/rooms/domain/
+cp good/sample/rooms/domain/Room.kt bad/sample/rooms/domain/
+cp good/sample/rooms/application/command/CloseRoomCommand.kt bad/sample/rooms/application/command/
+cat > bad/sample/rooms/application/command/CloseRoomCommandHandler.kt <<'KT'
+package sample.rooms.application.command
+import sample.rooms.domain.*
+class CloseRoomCommandHandler(val repository: RoomRepository) {
+    fun execute(command: CloseRoomCommand) {
+        val room = repository.findRoom(command.id)
+        repository.saveRoom(room)
+        room.close()
+    }
+    private fun unused(room: Room) = repository.saveRoom(room)
+}
+KT
+printf 'package sample.rooms.application\nimport sample.rooms.domain.*\nclass Writer { fun write(repo: RoomRepository, room: Room) = repo.saveRoom(room) }\n' > bad/sample/rooms/application/Writer.kt
 printf 'package sample.rooms.application.query\nclass GetRoomQueryHandler { fun execute(query: GetRoomQuery) = query.id }\n' > good/sample/rooms/application/query/GetRoomQueryHandler.kt
 printf 'package sample.rooms.infrastructure\nclass RoomStore\n' > good/sample/rooms/infrastructure/RoomStore.kt
 printf 'package sample.rooms.interfaces\nclass NotificationE2ETest\n' > good/test/NotificationE2ETest.kt
@@ -89,16 +149,24 @@ class LocalController {
 }
 KT
 cp good/sample/rooms/interfaces/LocalController.kt bad/sample/rooms/interfaces/
+cat > bad/sample/rooms/infrastructure/DirectWriter.kt <<'KT'
+package sample.rooms.infrastructure
+class DirectWriter {
+    fun write(statement: java.sql.Statement) = statement.executeUpdate("UPDATE booking SET state = 1")
+}
+KT
 for sample in good bad; do
   kotlinc "$sample" -d "$sample-classes"
 done
+unlink good-classes/org/springframework/stereotype/Repository.class
 java -cp "$CHECK_CP" VerifyKt good good-classes
 mv docs/e2e/openapi.yaml docs/e2e/disabled.yaml
 if java -cp "$CHECK_CP" VerifyKt bad bad-classes > result 2>&1; then
   echo "위반 예시가 통과했습니다." >&2
   exit 1
 fi
-for expected in openapi-operation-documented read-port-bypass event-listener handler-entry handler-input unhandled-message mutable-message aggregate-missing command-bypass aggregate-command shared-command command-to-query-qualified domain-to-query-import query-to-domain-import domain-to-query query-to-domain command-to-query-import query-to-command-import command-to-query query-to-command adapter-name service-name command-name query-name handler-name event-name result-name role-file domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
+grep -Fq 'command-save: sample.rooms.application.command.CloseRoomCommandHandler -> sample.rooms.domain.Room.close' result || { cat result; exit 1; }
+for expected in direct-write direct-sql command-write-order repository-write command-load command-save command-domain openapi-operation-documented read-port-bypass event-listener handler-entry handler-input unhandled-message mutable-message aggregate-missing command-bypass aggregate-command shared-command command-to-query-qualified domain-to-query-import query-to-domain-import domain-to-query query-to-domain command-to-query-import query-to-command-import command-to-query query-to-command adapter-name service-name command-name query-name handler-name event-name result-name role-file domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
   grep -q "^$expected:" result || { cat result; echo "누락된 규칙 $expected"; exit 1; }
 done
 grep -Fq 'query-to-command: sample.reservations.application.query.GetBookingService -> sample.rooms.application.command.write.CreateRoomCommandHandler' result
