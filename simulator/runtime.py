@@ -1,0 +1,132 @@
+import json
+import re
+from contextlib import ExitStack, contextmanager
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from random import Random
+from threading import Thread
+from urllib.parse import urlsplit
+
+import pymysql
+
+SERVICES = ("pms", "housekeeping", "access", "messaging")
+
+
+class Runtime:
+    def __init__(self, env):
+        self.urls = json.loads(env["E2E_URLS"])
+        self.tokens = json.loads(env["E2E_TOKENS"])
+        values = list(self.tokens.values())
+        if (
+            not self.tokens.get("worker")
+            or any(not isinstance(t, str) or not t.strip() for t in values)
+            or len(set(values)) != len(values)
+        ):
+            raise ValueError("역할별 토큰은 고유한 문자열이어야 합니다")
+        self.clock = datetime.fromisoformat(env["E2E_CLOCK"])
+        if self.clock.utcoffset() is None:
+            raise ValueError("시각에 UTC 오프셋이 필요합니다")
+        self.properties = frozenset(
+            json.loads(env.get("SIM_PROPERTIES", '["p1","p2"]'))
+        )
+        self.seed = env.get("SIM_SEED", "stayready")
+        self.random = {name: Random(f"{self.seed}:{name}") for name in SERVICES}
+        self.db = dict(
+            host=env["MYSQL_HOST"],
+            port=int(env["MYSQL_PORT"]),
+            user=env["MYSQL_USER"],
+            password=env["MYSQL_PWD"],
+            database=env["MYSQL_DATABASE"],
+            charset="utf8mb4",
+            cursorclass=pymysql.cursors.DictCursor,
+            connect_timeout=3,
+        )
+
+    @contextmanager
+    def transaction(self):
+        with pymysql.connect(**self.db) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute("SET SESSION time_zone = '+00:00'")
+                cursor.execute(
+                    "SET SESSION timestamp = %s", (int(self.clock.timestamp()),)
+                )
+                yield cursor
+            conn.commit()
+
+
+def error(status, code, message):
+    return status, {"code": code, "message": message}, {}
+
+
+def dispatch(runtime, service, request):
+    return error(404, "not-found", "요청한 리소스가 없습니다")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def route(self):
+        runtime = self.server.runtime
+        auth = self.headers.get_all("Authorization", [])
+        token = (
+            auth[0].removeprefix("Bearer ")
+            if len(auth) == 1 and auth[0].startswith("Bearer ")
+            else None
+        )
+        if token not in runtime.tokens.values():
+            return error(401, "authentication-required", "인증이 필요합니다")
+        if token != runtime.tokens["worker"]:
+            return error(403, "access-denied", "서비스 접근을 거부했습니다")
+        match = re.fullmatch(
+            r"/api/v1/properties/([^/]+)/(.+)", urlsplit(self.path).path
+        )
+        if not match:
+            return error(404, "not-found", "경로를 확인하세요")
+        self.property_id, self.resource = match.groups()
+        if self.property_id not in runtime.properties:
+            return error(403, "access-denied", "지점 접근을 거부했습니다")
+        return self.server.dispatch(runtime, self.server.service, self)
+
+    def do_GET(self):
+        try:
+            status, data, headers = self.route()
+        except pymysql.MySQLError:
+            status, data, headers = error(
+                503, "source-unavailable", "데이터를 확인할 수 없습니다"
+            )
+        body = json.dumps(data, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        for name, value in headers.items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_PUT = do_GET
+
+
+@contextmanager
+def running(runtime, route=dispatch):
+    with runtime.transaction() as cursor:
+        cursor.execute("SELECT 1 FROM property LIMIT 1")
+    with ExitStack() as stack:
+        servers = {}
+        for name in SERVICES:
+            url = urlsplit(runtime.urls[name])
+            if url.scheme != "http" or url.hostname != "127.0.0.1" or url.port is None:
+                raise ValueError("모의 주소는 로컬 HTTP 주소여야 합니다")
+            server = stack.enter_context(
+                ThreadingHTTPServer((url.hostname, url.port), Handler)
+            )
+            server.runtime = runtime
+            server.service = name
+            server.dispatch = route
+            servers[name] = server
+        for server in servers.values():
+            thread = Thread(target=server.serve_forever, args=(0.05,))
+            thread.start()
+            stack.callback(thread.join)
+            stack.callback(server.shutdown)
+        yield servers

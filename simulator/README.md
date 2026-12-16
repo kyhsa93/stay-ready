@@ -1,0 +1,11 @@
+# 모의 서비스 실행 기반
+
+저장소 루트에서 [E2E 환경](../tests/e2e/README.md)의 의존성을 설치한 뒤 실행한다.
+
+```sh
+python -B -m pytest simulator -q -p no:cacheprovider
+```
+
+실행기는 테스트별로 Wiki 스키마가 설치된 MySQL의 MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER, MYSQL_PWD와 E2E_CLOCK, E2E_URLS, E2E_TOKENS를 전달해 `python -m simulator`를 실행한다. 이 명령은 app을 제외한 네 모의 서비스를 지정된 127.0.0.1 포트에서 시작한다. SIGTERM으로 종료한다. SIM_PROPERTIES는 worker가 접근 가능한 지점의 JSON 배열이며 기본값은 `["p1","p2"]`다. SIM_SEED 기본값은 stayready다. 서비스별 난수열과 가상 시계는 새 프로세스를 시작할 때 초기화된다. DB 초기화는 테스트 실행기가 담당한다.
+
+TC-36·37의 기반 검사에서만 probe를 주입해 MySQL 데이터베이스 이름과 서버 시각을 확인한다. 일반 기동에서는 인증과 지점 확인을 통과해도 등록되지 않은 경로는 404를 반환한다. 원본 조회와 명령은 후속 작업에서 dispatch에 연결한다.
