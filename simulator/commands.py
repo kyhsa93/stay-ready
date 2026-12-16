@@ -177,6 +177,18 @@ def accept(runtime, request, identity, reservation, kind, body):
 def execute(runtime, db, identity, reservation, kind, body, attempt):
     service, _, key = identity
     failure = runtime.command_failures.get((service, key, attempt))
+    control = runtime.controls.get(service)
+    rollback = False
+    if control:
+        with control.lock:
+            if key in control.rollback:
+                control.rollback.remove(key)
+                rollback = True
+    if rollback and kind in runtime.effects:
+        db.execute("SAVEPOINT before_effect")
+        runtime.effects[kind](db, identity, reservation, body)
+        db.execute("ROLLBACK TO SAVEPOINT before_effect")
+        failure = True
     if failure is not None:
         reason = "temporary-failure" if failure else "permanent-failure"
         db.execute(
