@@ -15,7 +15,6 @@ import stayready.dispatch.application.command.ExecuteOperationCommand
 import stayready.dispatch.application.command.ExecuteOperationCommandHandler
 import stayready.dispatch.application.command.RecordOperationCommandHandler
 import stayready.dispatch.infrastructure.HttpCommandGateway
-import stayready.dispatch.infrastructure.JdbcOperationLedger
 import stayready.platform.application.Transactions
 import stayready.platform.application.VirtualClock
 import stayready.platform.infrastructure.HttpNoticeSource
@@ -132,10 +131,11 @@ class OperationExecutorTests {
         client: HttpServiceClient,
     ) {
         val mapper = JsonMapper()
-        val ledger = JdbcOperationLedger(jdbc, tx) {}
+        val ledger = operationLedger(jdbc, tx) {}
         val results =
             RecordOperationCommandHandler(
                 ledger,
+                ledger.completeHandler,
                 tx,
                 clock,
                 listOf(ScheduleRecheckEventHandler(StartCheckCommandHandler(JdbcCheckStore(jdbc, tx) {}, clock), mapper)),

@@ -12,6 +12,7 @@ import java.time.Clock
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class RecordOperationCommandHandler(
     private val ledger: OperationLedger,
+    private val complete: CompleteOperationCommandHandler,
     private val tx: Transactions,
     private val clock: Clock,
     private val effects: List<OperationEffect> = emptyList(),
@@ -22,7 +23,7 @@ class RecordOperationCommandHandler(
             val active = ledger.active(attempt.key) ?: return@write false
             if (active.number != attempt.number) return@write false
             val at = clock.instant()
-            val accepted = ledger.record(attempt.key, attempt.number, outcome, at)
+            val accepted = complete.execute(CompleteOperationCommand(attempt.key, attempt.number, outcome, at))
             val event = OperationRecordedEvent(active, outcome, at, accepted)
             effects.forEach { it.handle(event) }
             accepted

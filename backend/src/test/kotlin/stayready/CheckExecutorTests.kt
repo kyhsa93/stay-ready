@@ -36,7 +36,6 @@ import stayready.dispatch.application.command.RecordOperationCommandHandler
 import stayready.dispatch.application.event.OperationTransitionedEvent
 import stayready.dispatch.application.support.GuestNoticeFactory
 import stayready.dispatch.infrastructure.HttpCommandGateway
-import stayready.dispatch.infrastructure.JdbcOperationLedger
 import stayready.platform.application.GrantPageSize
 import stayready.platform.application.HousekeepingSource
 import stayready.platform.application.Transactions
@@ -206,7 +205,7 @@ class CheckExecutorTests {
             changeTables(jdbc)
             operationTables(jdbc)
             val mapper = JsonMapper()
-            val ledger = JdbcOperationLedger(jdbc, tx) {}
+            val ledger = operationLedger(jdbc, tx) {}
             val delays = JdbcHousekeepingDelays(jdbc)
             val store = JdbcCheckStore(jdbc, tx) {}
             val housekeeping = HttpHousekeepingSource(client, mapper)
@@ -227,7 +226,7 @@ class CheckExecutorTests {
                 ExecuteOperationCommandHandler(
                     ledger,
                     HttpCommandGateway(client, mapper),
-                    RecordOperationCommandHandler(ledger, tx, clock),
+                    RecordOperationCommandHandler(ledger, ledger.completeHandler, tx, clock),
                     messages,
                     clock,
                     mapper,
@@ -308,7 +307,7 @@ class CheckExecutorTests {
             val mapper = JsonMapper()
             val history = JdbcReservationHistory(jdbc, tx)
             val ledger =
-                JdbcOperationLedger(jdbc, tx) { OperationTransitionedEventHandler(history).handle(it as OperationTransitionedEvent) }
+                operationLedger(jdbc, tx) { OperationTransitionedEventHandler(history).handle(it as OperationTransitionedEvent) }
             val store = JdbcCheckStore(jdbc, tx) { CheckConcludedEventHandler(history).handle(it as CheckConcludedEvent) }
             val pms = PmsAdapterImpl(client, mapper)
             val housekeeping = HttpHousekeepingSource(client, mapper)
@@ -335,6 +334,7 @@ class CheckExecutorTests {
             val results =
                 RecordOperationCommandHandler(
                     ledger,
+                    ledger.completeHandler,
                     tx,
                     clock,
                     listOf(ScheduleRecheckEventHandler(StartCheckCommandHandler(store, clock), mapper)),

@@ -1,6 +1,6 @@
 package stayready.dispatch.domain
 
-internal data class OperationBasis(
+data class OperationBasis(
     val reservationVersion: Long,
     val assignmentVersion: Long?,
     val room: String?,
