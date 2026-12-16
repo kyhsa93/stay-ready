@@ -3,8 +3,6 @@ package stayready.change.application.command
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.change.domain.RoomChangeRepository
-import stayready.delivery.application.HistoryEntry
-import stayready.delivery.application.ReservationHistory
 import stayready.platform.application.Transactions
 import java.time.Clock
 
@@ -14,7 +12,6 @@ class PublishProposalsCommandHandler(
     private val store: ProposalState,
     private val changes: RoomChangeRepository,
     private val tx: Transactions,
-    private val history: ReservationHistory,
     private val clock: Clock,
 ) {
     fun execute(command: PublishProposalsCommand): Boolean {
@@ -26,22 +23,9 @@ class PublishProposalsCommandHandler(
             if (!store.lock(basis, at)) return@withArrivalLock false
             val change = changes.findRoomChangeById(property, basis.reservation, basis.changeId) ?: return@withArrivalLock false
             if (change.version != basis.changeRevision) return@withArrivalLock false
-            val plan = change.recommend(evidence, basis.version, at) ?: return@withArrivalLock false
+            change.recommend(evidence, basis.version, at) ?: return@withArrivalLock false
             changes.saveRoomChange(change)
 
-            fun record(
-                result: String,
-                reason: String?,
-            ) {
-                history.record(HistoryEntry(property, basis.reservation, at, "room-proposal", result, reason, basis.changeId))
-            }
-            plan.invalidations.forEach { (id, reason) -> record("invalidated", "$id $reason") }
-            plan.additions.forEach { record("pending", "${it.id} ${it.room}") }
-            if (plan.blockedReason != null) {
-                record("blocked", plan.blockedReason)
-            } else if (basis.blockedReason != null) {
-                record("review", null)
-            }
             true
         } ?: false
     }

@@ -132,13 +132,13 @@ class OperationExecutorTests {
         client: HttpServiceClient,
     ) {
         val mapper = JsonMapper()
-        val ledger = JdbcOperationLedger(jdbc, tx)
+        val ledger = JdbcOperationLedger(jdbc, tx) {}
         val results =
             RecordOperationCommandHandler(
                 ledger,
                 tx,
                 clock,
-                listOf(ScheduleRecheckEventHandler(StartCheckCommandHandler(JdbcCheckStore(jdbc, tx), clock), mapper)),
+                listOf(ScheduleRecheckEventHandler(StartCheckCommandHandler(JdbcCheckStore(jdbc, tx) {}, clock), mapper)),
             )
         val probe =
             object : DispatchControl {

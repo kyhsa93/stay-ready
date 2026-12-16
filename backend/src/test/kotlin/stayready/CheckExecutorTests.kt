@@ -33,6 +33,7 @@ import stayready.dispatch.application.Outcome
 import stayready.dispatch.application.command.ExecuteOperationCommand
 import stayready.dispatch.application.command.ExecuteOperationCommandHandler
 import stayready.dispatch.application.command.RecordOperationCommandHandler
+import stayready.dispatch.application.event.OperationTransitionedEvent
 import stayready.dispatch.application.support.GuestNoticeFactory
 import stayready.dispatch.infrastructure.HttpCommandGateway
 import stayready.dispatch.infrastructure.JdbcOperationLedger
@@ -55,6 +56,7 @@ import stayready.readiness.application.command.ScheduleBatchCommandHandler
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckCommandHandler
 import stayready.readiness.application.command.StartCheckResult
+import stayready.readiness.application.event.CheckConcludedEvent
 import stayready.readiness.application.event.IdentifyAssignmentProblemsEventHandler
 import stayready.readiness.application.event.PublishFinalCheckEventHandler
 import stayready.readiness.application.event.RecoverMissingNoticeEventHandler
@@ -73,6 +75,9 @@ import stayready.readiness.infrastructure.JdbcCheckStore
 import stayready.readiness.infrastructure.JdbcHousekeepingDelays
 import stayready.readiness.infrastructure.JdbcNoticeState
 import stayready.readiness.infrastructure.PmsAdapterImpl
+import stayready.reporting.application.event.CheckConcludedEventHandler
+import stayready.reporting.application.event.OperationTransitionedEventHandler
+import stayready.reporting.application.event.RoomChangeSavedEventHandler
 import stayready.reporting.infrastructure.JdbcReservationHistory
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
@@ -175,7 +180,13 @@ class CheckExecutorTests {
                         .withProperty("MYSQL_DATABASE", mysql.databaseName)
                         .withProperty("MYSQL_USER", mysql.username)
                         .withProperty("MYSQL_PWD", mysql.password)
-                context.register(MySqlConfiguration::class.java, RoomChangeRepositoryImpl::class.java)
+                context
+                    .register(
+                        MySqlConfiguration::class.java,
+                        RoomChangeRepositoryImpl::class.java,
+                        JdbcReservationHistory::class.java,
+                        RoomChangeSavedEventHandler::class.java,
+                    )
                 context.refresh()
                 changes = context.getBean(RoomChangeRepository::class.java)
                 val jdbc = context.getBean(JdbcTemplate::class.java)
@@ -195,9 +206,9 @@ class CheckExecutorTests {
             changeTables(jdbc)
             operationTables(jdbc)
             val mapper = JsonMapper()
-            val ledger = JdbcOperationLedger(jdbc, tx)
+            val ledger = JdbcOperationLedger(jdbc, tx) {}
             val delays = JdbcHousekeepingDelays(jdbc)
-            val store = JdbcCheckStore(jdbc, tx)
+            val store = JdbcCheckStore(jdbc, tx) {}
             val housekeeping = HttpHousekeepingSource(client, mapper)
             val messages = HttpNoticeSource(client, mapper)
             val checks =
@@ -296,8 +307,9 @@ class CheckExecutorTests {
             historyTable(jdbc)
             val mapper = JsonMapper()
             val history = JdbcReservationHistory(jdbc, tx)
-            val ledger = JdbcOperationLedger(jdbc, tx, history)
-            val store = JdbcCheckStore(jdbc, tx, history)
+            val ledger =
+                JdbcOperationLedger(jdbc, tx) { OperationTransitionedEventHandler(history).handle(it as OperationTransitionedEvent) }
+            val store = JdbcCheckStore(jdbc, tx) { CheckConcludedEventHandler(history).handle(it as CheckConcludedEvent) }
             val pms = PmsAdapterImpl(client, mapper)
             val housekeeping = HttpHousekeepingSource(client, mapper)
             val grantsSource = HttpGrantSource(client, mapper, GrantPageSize())
@@ -415,9 +427,9 @@ class CheckExecutorTests {
             changeTables(jdbc)
             val mapper = JsonMapper()
             val events = JdbcEventStore(jdbc, tx)
-            val store = JdbcCheckStore(jdbc, tx)
+            val store = JdbcCheckStore(jdbc, tx) {}
             val queries = JdbcChangeIntake(jdbc)
-            val create = CreateRoomChangeCommandHandler(queries, changes, JdbcReservationHistory(jdbc, tx), tx, clock)
+            val create = CreateRoomChangeCommandHandler(queries, changes, tx, clock)
             val intake = AssignmentProblemWorker(events, mapper, AssignmentProblemEventHandler(create), clock)
             val executor =
                 ExecuteCheckCommandHandler(
@@ -477,12 +489,15 @@ class CheckExecutorTests {
                 assertEquals(null, changes.findRoomChangeById(property, reservation, saved.id))
                 assertFalse(changes.existsRoomChangeByProblemId(property, reservation, saved.problemId))
             }
+            assertTrue(saved.transitions.isEmpty())
             assertEquals(ChangeStage.REVIEW, saved.stage)
             assertTrue(saved.id.matches(Regex("[0-9a-f]{32}")))
             assertEquals("101", saved.originalRoom)
             assertEquals(0L, saved.version)
             jdbc.update("UPDATE change_case SET row_version=row_version+1 WHERE change_id=?", saved.id)
             assertTrue(saved.cancel(start))
+            assertFalse(saved.cancel(start))
+            assertEquals("cancelled", saved.transitions.single().result)
             val stale = assertFailsWith<RuntimeException> { changes.saveRoomChange(saved) }
             assertTrue(generateSequence<Throwable>(stale) { it.cause }.any { it is OptimisticLockException })
             assertEquals(ChangeStage.REVIEW, changes.findRoomChanges("p", "A").single().stage)
@@ -564,9 +579,9 @@ class CheckExecutorTests {
             changeTables(jdbc)
             val mapper = JsonMapper()
             val events = JdbcEventStore(jdbc, tx)
-            val store = JdbcCheckStore(jdbc, tx)
+            val store = JdbcCheckStore(jdbc, tx) {}
             val queries = JdbcChangeIntake(jdbc)
-            val create = CreateRoomChangeCommandHandler(queries, changes, JdbcReservationHistory(jdbc, tx), tx, clock)
+            val create = CreateRoomChangeCommandHandler(queries, changes, tx, clock)
             val intake = AssignmentProblemWorker(events, mapper, AssignmentProblemEventHandler(create), clock)
             val executor =
                 ExecuteCheckCommandHandler(
@@ -598,7 +613,7 @@ class CheckExecutorTests {
                 }
             val lookup = CandidateEvidenceCollector(AvailabilityAdapterImpl(client, mapper), housekeeping, clock)
             val proposalState = JdbcProposalState(jdbc)
-            val publish = PublishProposalsCommandHandler(proposalState, changes, tx, JdbcReservationHistory(jdbc, tx), clock)
+            val publish = PublishProposalsCommandHandler(proposalState, changes, tx, clock)
             val proposals = ProposalRefreshWorker(publish, proposalState, lookup, clock)
             val rooms = "available-rooms?grade=G&checkInDate=2026-12-16&checkOutDate=2026-12-18"
             val candidate = "rooms/105/condition"
@@ -678,8 +693,8 @@ class CheckExecutorTests {
             val mapper = JsonMapper()
             val events = JdbcEventStore(jdbc, tx)
             val history = JdbcReservationHistory(jdbc, tx)
-            val store = JdbcCheckStore(jdbc, tx, history)
-            val apply = ApplyFinalCheckCommandHandler(JdbcFinalCheckState(jdbc), changes, history, tx)
+            val store = JdbcCheckStore(jdbc, tx) { CheckConcludedEventHandler(history).handle(it as CheckConcludedEvent) }
+            val apply = ApplyFinalCheckCommandHandler(JdbcFinalCheckState(jdbc), changes, tx)
             val consumer = FinalCheckWorker(events, mapper, ReadinessCheckCompletedEventHandler(apply), clock)
             val publisher = PublishFinalCheckEventHandler(events, mapper)
             var before: (String) -> String? = { null }
@@ -789,7 +804,7 @@ class CheckExecutorTests {
                     "updated_at DATETIME(6),PRIMARY KEY(property_id,check_id))",
             )
             val mapper = JsonMapper()
-            val store = JdbcCheckStore(jdbc, tx)
+            val store = JdbcCheckStore(jdbc, tx) {}
             val pms = PmsAdapterImpl(client, mapper)
             val checks =
                 ExecuteCheckCommandHandler(
@@ -858,7 +873,7 @@ class CheckExecutorTests {
         client: HttpServiceClient,
     ) {
         val mapper = JsonMapper()
-        val store = JdbcCheckStore(jdbc, tx)
+        val store = JdbcCheckStore(jdbc, tx) {}
         val queue = JdbcCheckQueue(jdbc, mapper)
         val changes = mutableListOf<String>()
         val cancelled = mutableListOf<String>()

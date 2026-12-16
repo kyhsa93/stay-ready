@@ -4,7 +4,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.change.domain.GrantReview
 import stayready.change.domain.RoomChangeRepository
-import stayready.delivery.application.ReservationHistory
 import stayready.platform.application.Transactions
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckCommandHandler
@@ -15,7 +14,6 @@ import stayready.readiness.application.command.StartCheckResult
 class FinishChangeNoticeCommandHandler(
     private val changes: RoomChangeRepository,
     private val tx: Transactions,
-    private val history: ReservationHistory,
     private val access: AccessPreparationState,
     private val checks: StartCheckCommandHandler,
 ) {
@@ -34,7 +32,7 @@ class FinishChangeNoticeCommandHandler(
                 }
             val change = change(review) ?: return@withArrivalLock
             if (!change.finishNotice(review, plan.noticeId, failure, at)) return@withArrivalLock
-            changes.saveWithHistory(change, history, at)
+            changes.saveRoomChange(change)
             if (failure == null) {
                 val request =
                     StartCheckCommand(

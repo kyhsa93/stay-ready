@@ -4,7 +4,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.change.domain.GrantReview
 import stayready.change.domain.RoomChangeRepository
-import stayready.delivery.application.ReservationHistory
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.support.GuestNoticeFactory
 import stayready.platform.application.Transactions
@@ -16,7 +15,6 @@ import java.time.Clock
 class ScheduleChangeNoticeCommandHandler(
     private val changes: RoomChangeRepository,
     private val tx: Transactions,
-    private val history: ReservationHistory,
     private val access: AccessPreparationState,
     private val ledger: OperationLedger,
     private val commands: GuestNoticeFactory,
@@ -38,7 +36,7 @@ class ScheduleChangeNoticeCommandHandler(
             val change = change(review) ?: return@withArrivalLock false
             if (!plan.dispatching) {
                 if (!change.dispatchNotice(review, now)) return@withArrivalLock false
-                changes.saveWithHistory(change, history, now)
+                changes.saveRoomChange(change)
             }
             val key = checkNotNull(ledger.schedule(operation, now))
             if (status == "succeeded" || status == "permanent-failure") {

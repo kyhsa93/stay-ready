@@ -18,6 +18,7 @@ import stayready.change.infrastructure.JdbcRevocationState
 import stayready.dispatch.application.command.ExecuteOperationCommand
 import stayready.dispatch.application.command.ExecuteOperationCommandHandler
 import stayready.dispatch.application.command.RecordOperationCommandHandler
+import stayready.dispatch.application.event.OperationTransitionedEvent
 import stayready.dispatch.infrastructure.HttpCommandGateway
 import stayready.dispatch.infrastructure.JdbcOperationLedger
 import stayready.platform.application.GrantPageSize
@@ -27,6 +28,10 @@ import stayready.platform.infrastructure.HttpGrantSource
 import stayready.platform.infrastructure.HttpNoticeSource
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.platform.infrastructure.MySqlConfiguration
+import stayready.readiness.application.event.CheckConcludedEvent
+import stayready.reporting.application.event.CheckConcludedEventHandler
+import stayready.reporting.application.event.OperationTransitionedEventHandler
+import stayready.reporting.application.event.RoomChangeSavedEventHandler
 import stayready.reporting.infrastructure.JdbcReservationHistory
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
@@ -101,7 +106,10 @@ class GrantRevocationTests {
         client: HttpServiceClient,
     ) {
         val mapper = JsonMapper()
-        val ledger = JdbcOperationLedger(jdbc, tx, JdbcReservationHistory(jdbc, tx))
+        val ledger =
+            JdbcOperationLedger(jdbc, tx) {
+                OperationTransitionedEventHandler(JdbcReservationHistory(jdbc, tx)).handle(it as OperationTransitionedEvent)
+            }
         val reviews =
             GrantReviewSources(
                 JdbcChangeIntake(jdbc),

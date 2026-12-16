@@ -7,8 +7,6 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.mysql.MySQLContainer
 import stayready.delivery.application.Envelope
 import stayready.delivery.application.EventStore
-import stayready.delivery.application.HistoryEntry
-import stayready.delivery.application.ReservationHistory
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.Outcome
@@ -20,6 +18,8 @@ import stayready.readiness.application.command.ExecuteCheckResult
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckResult
 import stayready.readiness.application.worker.WebhookDeliveryWorker
+import stayready.reporting.application.HistoryProjection
+import stayready.reporting.application.HistoryRow
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -141,8 +141,8 @@ class ReservationCancellationTests {
         app: ApplicationContext,
         jdbc: JdbcTemplate,
     ) {
-        val history = app.getBean(ReservationHistory::class.java)
-        val approval = HistoryEntry("p", "A", now, "approval", "approved", changeId = "c")
+        val history = app.getBean(HistoryProjection::class.java)
+        val approval = HistoryRow("p", "A", now, "approval", "approved", changeId = "c")
         val writes = List(2) { CompletableFuture.supplyAsync { history.record(approval) } }
         assertEquals(1, writes.count { it.get(5, TimeUnit.SECONDS) })
         val store = app.getBean(CheckStore::class.java)
@@ -198,6 +198,7 @@ class ReservationCancellationTests {
                 assertTrue(cancel.execute(CancelReservationCommand("p", "A", 13)))
                 assertEquals("cancelled", status(scheduled))
                 assertEquals("cancelled", stage())
+                assertEquals(1, rows().count { it["kind"] == "room-change" && it["result"] == "cancelled" && it["change_id"] == "c" })
                 assertEquals(listOf("approved", "invalidated"), proposals())
                 assertEquals(
                     setOf(retry, scheduled),

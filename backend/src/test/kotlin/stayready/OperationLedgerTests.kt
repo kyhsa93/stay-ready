@@ -51,7 +51,7 @@ class OperationLedgerTests {
                         "PRIMARY KEY(operation_key,attempt_no))",
                 )
                 jdbc.update("INSERT INTO arrival VALUES ('p','A',5,12,8,'confirmed','1205')")
-                val store = JdbcOperationLedger(jdbc, tx)
+                val store = JdbcOperationLedger(jdbc, tx) {}
                 val now = Instant.parse("2026-12-16T06:00:00Z")
                 val command = Command("p", "A", "access-grant", 8, "1205", "{}", generation = 5)
 

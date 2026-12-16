@@ -1,8 +1,8 @@
-package stayready.delivery.application
+package stayready.reporting.application
 
 import java.time.Instant
 
-data class HistoryEntry(
+data class HistoryRow(
     val propertyId: String,
     val reservationId: String,
     val occurredAt: Instant,
@@ -18,8 +18,8 @@ data class HistoryEntry(
     }
 }
 
-interface ReservationHistory {
-    fun record(entry: HistoryEntry): Boolean
+interface HistoryProjection {
+    fun record(entry: HistoryRow): Boolean
 
-    fun recordAcceptedCheck(entry: HistoryEntry)
+    fun appendCheck(entry: HistoryRow)
 }
