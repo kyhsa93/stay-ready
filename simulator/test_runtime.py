@@ -2,7 +2,6 @@ import requests
 import pytest
 
 from simulator.runtime import SERVICES, Runtime, running
-from tests.e2e.conftest import env, mysql_server
 
 
 def probe(runtime, service, request):

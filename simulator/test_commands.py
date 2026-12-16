@@ -2,7 +2,6 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 from simulator.runtime import Runtime, running
 from simulator.commands import WHERE
-from tests.e2e.conftest import env, mysql_server
 from tests.e2e.test_services import COMMANDS, P
 
 
