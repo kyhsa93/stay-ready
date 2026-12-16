@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import pymysql
 
+from .access import grants
 from .commands import command
 from .housekeeping import condition
 from .outbox import Delivery
@@ -68,6 +69,12 @@ def error(status, code, message):
 
 
 def dispatch(runtime, service, request):
+    if (
+        service == "access"
+        and request.command == "GET"
+        and request.resource == "grants"
+    ):
+        return grants(runtime, request)
     if service == "housekeeping" and request.command == "GET":
         match = re.fullmatch(r"rooms/([^/]+)/condition", request.resource)
         if match:
