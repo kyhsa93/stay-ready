@@ -18,8 +18,10 @@ import stayready.platform.infrastructure.HttpGrantSource
 import stayready.platform.infrastructure.HttpNoticeSource
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.platform.infrastructure.MySqlConfiguration
-import stayready.readiness.application.command.DispatchWebhookService
 import stayready.readiness.application.command.RefreshSourceResult
+import stayready.readiness.application.command.StartCheckCommandHandler
+import stayready.readiness.application.event.ArrivalSourceEventHandler
+import stayready.readiness.application.worker.WebhookDeliveryWorker
 import stayready.readiness.infrastructure.JdbcCheckStore
 import stayready.readiness.infrastructure.JdbcImpactedArrivals
 import stayready.readiness.infrastructure.PmsAdapterImpl
@@ -132,10 +134,12 @@ class WebhookDispatchTests {
         val inbox = JdbcEventStore(jdbc, tx)
 
         fun worker() =
-            DispatchWebhookService(
+            WebhookDeliveryWorker(
                 JdbcEventStore(jdbc, tx),
-                JdbcCheckStore(jdbc, tx),
-                JdbcImpactedArrivals(jdbc),
+                ArrivalSourceEventHandler(
+                    StartCheckCommandHandler(JdbcCheckStore(jdbc, tx), Clock.fixed(now, ZoneOffset.UTC)),
+                    JdbcImpactedArrivals(jdbc),
+                ),
                 Clock.fixed(now, ZoneOffset.UTC),
                 mapper,
                 PmsAdapterImpl(client, mapper),

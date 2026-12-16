@@ -11,13 +11,15 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.testcontainers.mysql.MySQLContainer
-import stayready.change.application.command.ApplyFinalCheckService
-import stayready.change.application.command.ConsumeFinalCheckService
-import stayready.change.application.command.CreateRoomChangeService
-import stayready.change.application.command.FindCandidatesService
-import stayready.change.application.command.PublishProposalsService
-import stayready.change.application.command.RecommendRoomsService
-import stayready.change.application.command.StartRoomChangeService
+import stayready.change.application.command.ApplyFinalCheckCommandHandler
+import stayready.change.application.command.CreateRoomChangeCommandHandler
+import stayready.change.application.command.PublishProposalsCommandHandler
+import stayready.change.application.event.AssignmentProblemEventHandler
+import stayready.change.application.event.ReadinessCheckCompletedEventHandler
+import stayready.change.application.support.CandidateEvidenceCollector
+import stayready.change.application.worker.AssignmentProblemWorker
+import stayready.change.application.worker.FinalCheckWorker
+import stayready.change.application.worker.ProposalRefreshWorker
 import stayready.change.domain.ChangeStage
 import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
@@ -29,9 +31,10 @@ import stayready.change.infrastructure.persistence.RoomChangeRepositoryImpl
 import stayready.delivery.application.Envelope
 import stayready.delivery.infrastructure.JdbcEventStore
 import stayready.dispatch.application.Outcome
-import stayready.dispatch.application.command.BuildGuestNoticeService
-import stayready.dispatch.application.command.ExecuteOperationService
-import stayready.dispatch.application.command.RecordOperationService
+import stayready.dispatch.application.command.ExecuteOperationCommand
+import stayready.dispatch.application.command.ExecuteOperationCommandHandler
+import stayready.dispatch.application.command.RecordOperationCommandHandler
+import stayready.dispatch.application.support.GuestNoticeFactory
 import stayready.dispatch.infrastructure.HttpCommandGateway
 import stayready.dispatch.infrastructure.JdbcOperationLedger
 import stayready.platform.application.GrantPageSize
@@ -46,14 +49,17 @@ import stayready.platform.infrastructure.MySqlConfiguration
 import stayready.readiness.application.command.CancellationEffect
 import stayready.readiness.application.command.CheckControl
 import stayready.readiness.application.command.CheckEffect
-import stayready.readiness.application.command.ExecuteCheckService
-import stayready.readiness.application.command.IdentifyAssignmentProblemsService
-import stayready.readiness.application.command.PublishFinalCheckService
-import stayready.readiness.application.command.RecoverMissingNoticeService
-import stayready.readiness.application.command.ScheduleRecheckService
+import stayready.readiness.application.command.ExecuteCheckCommand
+import stayready.readiness.application.command.ExecuteCheckCommandHandler
 import stayready.readiness.application.command.StartCheckCommand
+import stayready.readiness.application.command.StartCheckCommandHandler
 import stayready.readiness.application.command.StartCheckResult
-import stayready.readiness.application.command.VerifyGuestNoticeService
+import stayready.readiness.application.event.IdentifyAssignmentProblemsEventHandler
+import stayready.readiness.application.event.PublishFinalCheckEventHandler
+import stayready.readiness.application.event.RecoverMissingNoticeEventHandler
+import stayready.readiness.application.event.ScheduleRecheckEventHandler
+import stayready.readiness.application.guard.StandaloneNoticeGuard
+import stayready.readiness.application.support.GuestNoticeVerifier
 import stayready.readiness.infrastructure.JdbcAssignmentProblems
 import stayready.readiness.infrastructure.JdbcCheckQueue
 import stayready.readiness.infrastructure.JdbcCheckStore
@@ -188,12 +194,12 @@ class CheckExecutorTests {
             val housekeeping = HttpHousekeepingSource(client, mapper)
             val grantsSource = HttpGrantSource(client, mapper, GrantPageSize())
             val messages = HttpNoticeSource(client, mapper)
-            val commands = BuildGuestNoticeService(mapper)
+            val commands = GuestNoticeFactory(mapper)
             val state = JdbcNoticeState(jdbc)
-            val verifier = VerifyGuestNoticeService(state, clock, pms, housekeeping, grantsSource, messages)
-            val recovery = RecoverMissingNoticeService(ledger, commands, state, verifier)
+            val verifier = GuestNoticeVerifier(state, clock, pms, housekeeping, grantsSource, messages)
+            val recovery = RecoverMissingNoticeEventHandler(ledger, commands, state)
             val executor =
-                ExecuteCheckService(
+                ExecuteCheckCommandHandler(
                     JdbcCheckQueue(jdbc, mapper),
                     store,
                     tx,
@@ -206,13 +212,27 @@ class CheckExecutorTests {
                         recovery,
                     ),
                 )
-            val results = RecordOperationService(ledger, tx, clock, listOf(ScheduleRecheckService(store, mapper)))
+            val results =
+                RecordOperationCommandHandler(
+                    ledger,
+                    tx,
+                    clock,
+                    listOf(ScheduleRecheckEventHandler(StartCheckCommandHandler(store, clock), mapper)),
+                )
             val dispatch =
-                ExecuteOperationService(ledger, HttpCommandGateway(client, mapper), results, messages, clock, mapper, listOf(recovery))
+                ExecuteOperationCommandHandler(
+                    ledger,
+                    HttpCommandGateway(client, mapper),
+                    results,
+                    messages,
+                    clock,
+                    mapper,
+                    listOf(StandaloneNoticeGuard(state, verifier)),
+                )
 
             fun check(trigger: String = "event") {
                 val ticket = (store.start(StartCheckCommand("p", "A", trigger), clock.instant()) as StartCheckResult.Started).ticket
-                assertTrue(executor.run(ticket.id))
+                assertTrue(executor.execute(ExecuteCheckCommand(ticket.id)))
             }
 
             fun changing() = jdbc.update("INSERT INTO change_case VALUES('p','A','preparing-access','c',NOW(),NULL,NULL,NULL)")
@@ -241,7 +261,7 @@ class CheckExecutorTests {
             check()
             val key = ledger.candidates().single()
             changing()
-            assertFalse(dispatch.run(key))
+            assertFalse(dispatch.execute(ExecuteOperationCommand(key)))
             jdbc.update("DELETE FROM change_case")
             val checks = listOf("scheduled", "event").map { CompletableFuture.runAsync { check(it) } }
             checks.forEach { it.get(10, TimeUnit.SECONDS) }
@@ -249,23 +269,23 @@ class CheckExecutorTests {
             assertEquals(key, ledger.candidates().single())
             assertEquals(key, ledger.schedule(commands.create("p", "A", 2, "101", changeId = "c"), start))
             sources()
-            assertFalse(dispatch.run(key))
+            assertFalse(dispatch.execute(ExecuteOperationCommand(key)))
             replies[notices] = page + "]}"
             replies[booking] = replies.getValue(booking).replace("confirmed", "cancelled")
-            assertFalse(dispatch.run(key))
+            assertFalse(dispatch.execute(ExecuteOperationCommand(key)))
             sources()
             replies[notices] = page + "]}"
             replies[booking] = replies.getValue(booking).replace("\"reservationVersion\":1", "\"reservationVersion\":2")
-            assertFalse(dispatch.run(key))
+            assertFalse(dispatch.execute(ExecuteOperationCommand(key)))
             assertTrue(submissions.isEmpty())
             sources()
             replies[notices] = page + "]}"
             replies["guest-notices/$key"] = """{"id":"$key","lastAttemptNo":0,"status":"succeeded","updatedAt":"$start","noticeId":"n"}"""
-            assertTrue(dispatch.run(key))
-            assertFalse(dispatch.run(key))
+            assertTrue(dispatch.execute(ExecuteOperationCommand(key)))
+            assertFalse(dispatch.execute(ExecuteOperationCommand(key)))
             sources()
             replies[notices] = replies.getValue(notices).replace("\"k\"", "\"$key\"")
-            assertTrue(executor.runNext())
+            assertTrue(executor.execute(ExecuteCheckCommand()))
             assertEquals("ready", jdbc.queryForObject("SELECT readiness FROM arrival", String::class.java))
             val payload = mapper.readTree(submissions.single())
             assertEquals("room-change", payload.path("noticeKind").asString())
@@ -289,10 +309,10 @@ class CheckExecutorTests {
             val events = JdbcEventStore(jdbc, tx)
             val store = JdbcCheckStore(jdbc, tx)
             val queries = JdbcChangeIntake(jdbc)
-            val create = CreateRoomChangeService(queries, changes, JdbcReservationHistory(jdbc, tx), tx, clock)
-            val intake = StartRoomChangeService(create, events, mapper, clock)
+            val create = CreateRoomChangeCommandHandler(queries, changes, JdbcReservationHistory(jdbc, tx), tx, clock)
+            val intake = AssignmentProblemWorker(events, mapper, AssignmentProblemEventHandler(create), clock)
             val executor =
-                ExecuteCheckService(
+                ExecuteCheckCommandHandler(
                     JdbcCheckQueue(jdbc, mapper),
                     store,
                     tx,
@@ -301,12 +321,12 @@ class CheckExecutorTests {
                     HttpHousekeepingSource(client, mapper),
                     HttpGrantSource(client, mapper, GrantPageSize()),
                     HttpNoticeSource(client, mapper),
-                    listOf(IdentifyAssignmentProblemsService(JdbcAssignmentProblems(jdbc), events, mapper)),
+                    listOf(IdentifyAssignmentProblemsEventHandler(JdbcAssignmentProblems(jdbc), events, mapper)),
                 )
 
             fun check() {
                 val ticket = (store.start(StartCheckCommand("p", "A", "event"), clock.instant()) as StartCheckResult.Started).ticket
-                assertTrue(executor.run(ticket.id))
+                assertTrue(executor.execute(ExecuteCheckCommand(ticket.id)))
             }
 
             fun count(table: String) = jdbc.queryForObject("SELECT COUNT(*) FROM $table", Int::class.java)
@@ -427,10 +447,10 @@ class CheckExecutorTests {
             val events = JdbcEventStore(jdbc, tx)
             val store = JdbcCheckStore(jdbc, tx)
             val queries = JdbcChangeIntake(jdbc)
-            val create = CreateRoomChangeService(queries, changes, JdbcReservationHistory(jdbc, tx), tx, clock)
-            val intake = StartRoomChangeService(create, events, mapper, clock)
+            val create = CreateRoomChangeCommandHandler(queries, changes, JdbcReservationHistory(jdbc, tx), tx, clock)
+            val intake = AssignmentProblemWorker(events, mapper, AssignmentProblemEventHandler(create), clock)
             val executor =
-                ExecuteCheckService(
+                ExecuteCheckCommandHandler(
                     JdbcCheckQueue(jdbc, mapper),
                     store,
                     tx,
@@ -439,13 +459,13 @@ class CheckExecutorTests {
                     HttpHousekeepingSource(client, mapper),
                     HttpGrantSource(client, mapper, GrantPageSize()),
                     HttpNoticeSource(client, mapper),
-                    listOf(IdentifyAssignmentProblemsService(JdbcAssignmentProblems(jdbc), events, mapper)),
+                    listOf(IdentifyAssignmentProblemsEventHandler(JdbcAssignmentProblems(jdbc), events, mapper)),
                 )
 
             sources()
             replies[booking] = replies.getValue(booking).substringBefore("assignments") + "assignments\":[]}"
             val ticket = (store.start(StartCheckCommand("p", "A", "event"), start) as StartCheckResult.Started).ticket
-            assertTrue(executor.run(ticket.id))
+            assertTrue(executor.execute(ExecuteCheckCommand(ticket.id)))
             assertTrue(events.relayNext(start))
             assertTrue(intake.runNext())
             val id = requireNotNull(jdbc.queryForObject("SELECT change_id FROM change_case", String::class.java))
@@ -457,10 +477,10 @@ class CheckExecutorTests {
                     before()
                     source.condition(property, roomId)
                 }
-            val lookup = FindCandidatesService(AvailabilityAdapterImpl(client, mapper), housekeeping, clock)
+            val lookup = CandidateEvidenceCollector(AvailabilityAdapterImpl(client, mapper), housekeeping, clock)
             val proposalState = JdbcProposalState(jdbc)
-            val publish = PublishProposalsService(proposalState, changes, tx, JdbcReservationHistory(jdbc, tx), clock)
-            val proposals = RecommendRoomsService(publish, proposalState, lookup, clock)
+            val publish = PublishProposalsCommandHandler(proposalState, changes, tx, JdbcReservationHistory(jdbc, tx), clock)
+            val proposals = ProposalRefreshWorker(publish, proposalState, lookup, clock)
             val rooms = "available-rooms?grade=G&checkInDate=2026-12-16&checkOutDate=2026-12-18"
             val candidate = "rooms/105/condition"
             val meta = """{"observedAt":"$start","sourceVersion":4,"snapshotId":"s","nextCursor":null,"items":"""
@@ -541,12 +561,12 @@ class CheckExecutorTests {
             val events = JdbcEventStore(jdbc, tx)
             val history = JdbcReservationHistory(jdbc, tx)
             val store = JdbcCheckStore(jdbc, tx, history)
-            val apply = ApplyFinalCheckService(JdbcFinalCheckState(jdbc), changes, history, tx)
-            val consumer = ConsumeFinalCheckService(events, mapper, apply, clock)
-            val publisher = PublishFinalCheckService(events, mapper)
+            val apply = ApplyFinalCheckCommandHandler(JdbcFinalCheckState(jdbc), changes, history, tx)
+            val consumer = FinalCheckWorker(events, mapper, ReadinessCheckCompletedEventHandler(apply), clock)
+            val publisher = PublishFinalCheckEventHandler(events, mapper)
             var before: (String) -> String? = { null }
             val executor =
-                ExecuteCheckService(
+                ExecuteCheckCommandHandler(
                     JdbcCheckQueue(jdbc, mapper),
                     store,
                     tx,
@@ -566,7 +586,7 @@ class CheckExecutorTests {
                 val notice = "n".takeIf { trigger == "final" }
                 val request = StartCheckCommand("p", "A", trigger, key, notice, notice?.let { 2L })
                 val ticket = (store.start(request, clock.instant()) as StartCheckResult.Started).ticket
-                assertTrue(executor.run(ticket.id))
+                assertTrue(executor.execute(ExecuteCheckCommand(ticket.id)))
                 return ticket.id
             }
 
@@ -655,7 +675,7 @@ class CheckExecutorTests {
         val cancelled = mutableListOf<String>()
         var before: (String) -> Unit = {}
         val executor =
-            ExecuteCheckService(
+            ExecuteCheckCommandHandler(
                 queue,
                 store,
                 tx,
@@ -710,8 +730,8 @@ class CheckExecutorTests {
 
         fun run(verdict: String): String {
             val id = checkId()
-            assertTrue(executor.run(id))
-            assertFalse(executor.run(id))
+            assertTrue(executor.execute(ExecuteCheckCommand(id)))
+            assertFalse(executor.execute(ExecuteCheckCommand(id)))
             assertEquals(verdict, field(id, "verdict"))
             assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM condition_observation WHERE check_id=?", Int::class.java, id))
             return id
@@ -761,7 +781,7 @@ class CheckExecutorTests {
                 newer = run("not-ready")
             }
         }
-        assertTrue(executor.run(older))
+        assertTrue(executor.execute(ExecuteCheckCommand(older)))
         assertEquals("superseded", field(older, "status"))
         assertEquals(newer, field(older, "superseded_by"))
         assertEquals("inspection-incomplete", reason(newer, "housekeeping"))
@@ -771,10 +791,10 @@ class CheckExecutorTests {
         before = {
             if (it == changed) jdbc.update("UPDATE arrival SET reservation_version=2")
         }
-        assertTrue(executor.runNext())
+        assertTrue(executor.execute(ExecuteCheckCommand()))
         assertEquals("superseded", field(changed, "status"))
-        assertTrue(executor.runNext())
-        assertFalse(executor.runNext())
+        assertTrue(executor.execute(ExecuteCheckCommand()))
+        assertFalse(executor.execute(ExecuteCheckCommand()))
         assertEquals("not-ready", field(requireNotNull(field(changed, "superseded_by")), "verdict"))
         assertEquals(2L, jdbc.queryForObject("SELECT reservation_version FROM arrival", Long::class.java))
         replies[booking] =

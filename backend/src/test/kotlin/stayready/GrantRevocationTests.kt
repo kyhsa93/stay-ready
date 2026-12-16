@@ -8,13 +8,16 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.testcontainers.mysql.MySQLContainer
-import stayready.change.application.command.GetGrantReviewsService
+import stayready.change.application.command.RevokeGrantsCommandHandler
 import stayready.change.application.command.RevokeGrantsResult
-import stayready.change.application.command.RevokeGrantsService
+import stayready.change.application.guard.RevocationGuard
+import stayready.change.application.support.GrantReviewSources
+import stayready.change.application.worker.GrantReviewWorker
 import stayready.change.infrastructure.JdbcChangeIntake
 import stayready.change.infrastructure.JdbcRevocationState
-import stayready.dispatch.application.command.ExecuteOperationService
-import stayready.dispatch.application.command.RecordOperationService
+import stayready.dispatch.application.command.ExecuteOperationCommand
+import stayready.dispatch.application.command.ExecuteOperationCommandHandler
+import stayready.dispatch.application.command.RecordOperationCommandHandler
 import stayready.dispatch.infrastructure.HttpCommandGateway
 import stayready.dispatch.infrastructure.JdbcOperationLedger
 import stayready.platform.application.GrantPageSize
@@ -100,22 +103,22 @@ class GrantRevocationTests {
         val mapper = JsonMapper()
         val ledger = JdbcOperationLedger(jdbc, tx, JdbcReservationHistory(jdbc, tx))
         val reviews =
-            GetGrantReviewsService(
+            GrantReviewSources(
                 JdbcChangeIntake(jdbc),
                 JdbcRevocationState(jdbc),
                 HttpGrantSource(client, mapper, GrantPageSize().apply { limit = 1 }),
                 clock,
             )
-        val revoke = RevokeGrantsService(reviews, ledger, tx, clock, mapper)
+        val revoke = GrantReviewWorker(reviews, RevokeGrantsCommandHandler(reviews, ledger, tx, clock, mapper), tx)
         val worker =
-            ExecuteOperationService(
+            ExecuteOperationCommandHandler(
                 ledger,
                 HttpCommandGateway(client, mapper),
-                RecordOperationService(ledger, tx, clock),
+                RecordOperationCommandHandler(ledger, tx, clock),
                 HttpNoticeSource(client, mapper),
                 clock,
                 mapper,
-                listOf(revoke),
+                listOf(RevocationGuard(reviews, clock, mapper)),
             )
         val old = """{"grantId":"g","assignmentVersion":7,"roomId":"1203","status":"active"}"""
         val older = """{"grantId":"h","assignmentVersion":6,"roomId":"1202","status":"active"}"""
@@ -145,7 +148,7 @@ class GrantRevocationTests {
             val key = jdbc.queryForObject("SELECT operation_key FROM operation WHERE target_ref=?", String::class.java, id)
             val at = clock.instant()
             replies.add(200 to """{"id":"$key","lastAttemptNo":0,"status":"succeeded","updatedAt":"$at","grantId":"$id"}""")
-            assertTrue(worker.runNext())
+            assertTrue(worker.execute(ExecuteOperationCommand()))
             assertEquals("PUT access-revocations/$key", calls.last())
             assertEquals("succeeded", jdbc.queryForObject("SELECT status FROM operation WHERE operation_key=?", String::class.java, key))
         }
@@ -161,10 +164,10 @@ class GrantRevocationTests {
         assertEquals(1, scans.count { it.get(10, TimeUnit.SECONDS) })
         assertEquals(1, count())
         outage()
-        assertFalse(worker.runNext())
+        assertFalse(worker.execute(ExecuteOperationCommand()))
         val key = jdbc.queryForObject("SELECT operation_key FROM operation", String::class.java)
         jdbc.update("UPDATE arrival SET check_generation=6")
-        assertFalse(worker.runNext())
+        assertFalse(worker.execute(ExecuteOperationCommand()))
         jdbc.update("UPDATE readiness_check SET generation=6")
         page(old)
         assertTrue(revoke.runNext())

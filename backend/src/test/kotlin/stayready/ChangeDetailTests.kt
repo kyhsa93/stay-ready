@@ -5,8 +5,12 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.testcontainers.mysql.MySQLContainer
+import stayready.change.application.query.GetRoomChangeQuery
+import stayready.change.application.query.GetRoomChangeQueryHandler
 import stayready.change.infrastructure.JdbcChangeDetails
-import stayready.dispatch.infrastructure.JdbcChangeOperationQuery
+import stayready.dispatch.application.query.ListChangeOperationsQueryHandler
+import stayready.dispatch.infrastructure.JdbcChangeOperations
+import stayready.platform.application.AccessScope
 import stayready.platform.application.ApiFailure
 import stayready.platform.application.Transactions
 import stayready.platform.infrastructure.MySqlConfiguration
@@ -56,9 +60,14 @@ class ChangeDetailTests {
                         "('b','p1','A','c1','access-revocation','in-flight',NOW(),NOW())," +
                         "('c','p1','A','c2','guest-notice','scheduled',NOW(),NOW())",
                 )
-                val details = JdbcChangeDetails(jdbc, tx, JdbcChangeOperationQuery(jdbc))
-                assertEquals(404, assertFailsWith<ApiFailure> { details.find("p2", "c1") }.status)
-                val change = details.find("p1", "c1")
+                val details =
+                    GetRoomChangeQueryHandler(JdbcChangeDetails(jdbc), ListChangeOperationsQueryHandler(JdbcChangeOperations(jdbc)), tx)
+                assertEquals(
+                    404,
+                    assertFailsWith<ApiFailure> { details.execute(GetRoomChangeQuery(AccessScope("both", setOf("p1", "p2")), "p2", "c1")) }
+                        .status,
+                )
+                val change = details.execute(GetRoomChangeQuery(AccessScope("both", setOf("p1", "p2")), "p1", "c1"))
                 assertEquals("A", change.reservationId)
                 assertEquals("blocked", change.stage)
                 assertEquals("assignment-superseded", change.blockedReason)

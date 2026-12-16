@@ -35,7 +35,7 @@ StayReady에 맞춰 아래 항목을 조정했다.
 
 ## Aggregate 동작별 명령
 
-상태를 변경하는 각 공개 동작과 생성 팩토리는 고유한 `XCommand` 데이터 클래스와 같은 컨텍스트의 `XService.execute(command: XCommand)`에 대응한다. 예를 들어 `RoomChange.approve`의 입력은 `ApproveRoomCommand`다. 외부 작업 원장에 저장하는 메시지는 이 명령을 대신하지 않는다. 이벤트 처리기는 해당 명령을 만들어 서비스에 전달한다. 도메인이 application 타입을 참조하지 않도록 서비스가 명령에서 필요한 값과 검증 근거를 추출한다.
+상태를 변경하는 각 공개 동작과 생성 팩토리는 고유한 `XCommand` 데이터 클래스와 같은 컨텍스트의 `XCommandHandler.execute(command: XCommand)`에 대응한다. 예를 들어 `RoomChange.approve`의 입력은 `ApproveRoomCommand`다. 외부 작업 원장에 저장하는 메시지는 이 명령을 대신하지 않는다. 이벤트 처리기는 해당 명령을 만들어 명령 핸들러에 전달한다. 도메인이 application 타입을 참조하지 않도록 핸들러가 명령에서 필요한 값과 검증 근거를 추출한다.
 
 Kotlin 구문 트리에서 domain의 private 주 생성자 클래스와 그 companion의 공개 함수를 찾는다. 읽기 전용 값은 프로퍼티로 표현하고 저장소 복원은 internal로 제한한다. ArchUnit은 실제 호출 클래스와 공개 execute의 인자 타입을 검사한다. 동작 누락, 명령 공유, 공개 메서드의 직접 우회 호출, 이름이 같은 동작의 오버로드는 실패한다. 명령의 내용이 의도에 맞는지, 비공개 보조 메서드의 실행 경로와 트랜잭션이 적절한지는 리뷰한다.
 
@@ -53,20 +53,21 @@ Kotlin 구문 트리로 별칭과 와일드카드를 포함한 import를 확인�
 
 명령 실행에 필요한 잠금과 원본 확인은 명령 측 포트로 표현한다. 공용 규칙은 도메인에 두고 외부 원본은 어댑터 계약을 통해 사용한다. 중간 객체를 만들어 금지된 호출을 우회하는지, 실행 시 동적으로 연결되는 의존이 있는지는 리뷰에서 확인한다.
 
-## Kotlin 역할별 이름
+## Kotlin 역할별 이름과 진입점
 
-[플레이북 Kotlin 명명 규칙](https://github.com/kyhsa93/backend-service-playbook/blob/08f93ab971d883608176016f3d692d068d460bb5/implementations/kotlin-springboot/docs/conventions.md)의 1·2절을 따른다. 원본 36개 규칙과 별도로 Kotlin 컴파일러의 구문 트리에서 application/command, query, event, adapter 아래의 비공개가 아닌 최상위 클래스와 인터페이스를 읽는다. 각 선언과 같은 이름의 파일을 사용한다. 중첩 타입과 파일 전용 private 선언은 제외한다.
+[플레이북의 Handler 기반 CQRS](https://github.com/kyhsa93/backend-service-playbook/blob/08f93ab971d883608176016f3d692d068d460bb5/docs/architecture/cqrs-pattern.md)를 적용한다. 파일명은 [Kotlin 명명 규칙](https://github.com/kyhsa93/backend-service-playbook/blob/08f93ab971d883608176016f3d692d068d460bb5/implementations/kotlin-springboot/docs/conventions.md)처럼 최상위 타입 이름과 일치시킨다. 각 핸들러는 담당 객체 하나를 인자로 받는 공개 함수 하나를 제공한다. Kotlin의 기본 public 가시성도 허용한다.
 
-| 역할 | 예시 |
-|---|---|
-| 명령·조회 서비스 | `ApproveRoomService`, `GetRoomService` |
-| 명령 입력 | `ApproveRoomCommand` |
-| 유스케이스 결과 | `ApproveRoomResult` |
-| 외부 어댑터 포트 | `BookingAdapter` |
-| 조회 포트 | `RoomQuery` |
-| 이벤트와 처리기 | `RoomApprovedEvent`, `RoomApprovalHandler` |
+| 패키지 | 처리 객체 | 공개 진입점 |
+|---|---|---|
+| application/command | `ApproveRoomCommandHandler` | `execute(command: ApproveRoomCommand)` |
+| application/query | `GetRoomQueryHandler` | `execute(query: GetRoomQuery)` |
+| application/event | `RecordCancellationEventHandler` | `handle(event: ReservationCancelledEvent)` |
 
-일반 클래스는 서비스 또는 이벤트 처리기로, 조회 인터페이스는 조회 포트로, 명령·조회의 sealed 타입은 결과로 검사한다. 명령 패키지의 데이터 클래스에는 내부 값도 있으므로 Request로 끝나는 입력을 거부하고 Command·Result 이름의 형태를 확인한다. 이벤트 패키지의 데이터 클래스에는 Event를 요구한다. 동사와 명사의 의미, 사건의 과거형 및 데이터 클래스의 실제 역할은 리뷰에서 확인한다.
+명령과 조회는 같은 패키지에서 입력 타입 이름에 Handler를 붙인다. 이벤트는 처리 목적에 따라 여러 구독자가 같은 사건을 받을 수 있다. 이벤트 처리기 이름은 EventHandler로 끝내며 진입점은 handle이다. 취소 이벤트처럼 실행 순서가 중요한 구독은 순서와 트랜잭션을 유지한다.
+
+명령·조회·이벤트 입력은 불변 데이터로 전달한다. 조회 요청과 데이터 접근 포트를 구분해 읽기 포트에는 ReadPort를 붙인다. 유스케이스 결과는 Result, 외부 어댑터 포트는 Adapter로 끝낸다. 컨트롤러는 해당 요청 객체를 구성해 핸들러를 호출한다. 중계, 실행 주기, 잠금과 같은 기술 지원 기능은 처리 진입점과 분리한다.
+
+플레이북의 36개 규칙에 더해 Kotlin 구문 트리에서 파일과 타입 이름, 공개 함수의 이름과 인자 수, 변경 가능한 입력과 수신 대상 누락을 확인한다. ArchUnit은 실제 컴파일된 메서드의 인자 타입을 확인한다. 호출 의도와 이벤트 시제, 런타임 연결, 입력 객체가 담은 컬렉션의 불변성은 리뷰와 회귀 테스트에서 확인한다.
 
 ## 독립 PR 리뷰
 

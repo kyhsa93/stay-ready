@@ -41,8 +41,6 @@ class JdbcCheckStore(
     ): StartCheckResult =
         tx.write {
             val (property, reservation, trigger, key) = request
-            require(trigger in setOf("manual", "scheduled", "event", "final"))
-            require((trigger == "manual") == (key != null))
             val state = current(property, reservation) ?: return@write StartCheckResult.Ineligible
             if (key != null) {
                 val existing =

@@ -6,7 +6,7 @@ import org.springframework.stereotype.Repository
 import stayready.readiness.application.command.CheckQueue
 import stayready.readiness.application.command.CheckTicket
 import stayready.readiness.application.command.CheckWork
-import stayready.readiness.application.command.CompletedCheck
+import stayready.readiness.application.event.CheckCompletedEvent
 import tools.jackson.databind.json.JsonMapper
 import java.sql.Timestamp
 import java.time.ZoneId
@@ -79,7 +79,7 @@ class JdbcCheckQueue(
                 ticket.reservation,
             ).singleOrNull()
 
-    override fun save(check: CompletedCheck) {
+    override fun save(check: CheckCompletedEvent) {
         val ticket = check.work.ticket
         check.work.noticeId?.let {
             jdbc.update("UPDATE readiness_check SET notice_id=? WHERE check_id=? AND notice_id IS NULL", it, ticket.id)

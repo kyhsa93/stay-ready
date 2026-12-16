@@ -10,6 +10,7 @@ import stayready.delivery.application.ExternalInbox
 import stayready.delivery.application.HistoricalWebhook
 import stayready.delivery.application.Receipt
 import stayready.delivery.application.Subscriber
+import stayready.delivery.application.event.HistoricalWebhookEvent
 import stayready.platform.application.BusinessDay
 import stayready.platform.application.Transactions
 import java.sql.Timestamp
@@ -186,7 +187,7 @@ class JdbcEventStore(
             if (!obsolete(subscriber, event)) {
                 apply(BusinessDay.at(now, zone).date)
             } else if (subscriber == Subscriber.ROOM_CHANGE) {
-                history.forEach { it.record(event) }
+                history.forEach { it.handle(HistoricalWebhookEvent(event)) }
             }
             true
         }

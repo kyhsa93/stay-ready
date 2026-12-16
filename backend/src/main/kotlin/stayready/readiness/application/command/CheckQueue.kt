@@ -1,5 +1,6 @@
 package stayready.readiness.application.command
 
+import stayready.readiness.application.event.CheckCompletedEvent
 import java.time.Instant
 
 interface CheckQueue {
@@ -11,5 +12,5 @@ interface CheckQueue {
 
     fun blockedReason(ticket: CheckTicket): String?
 
-    fun save(check: CompletedCheck)
+    fun save(check: CheckCompletedEvent)
 }

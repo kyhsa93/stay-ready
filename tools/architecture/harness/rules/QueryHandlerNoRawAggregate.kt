@@ -82,7 +82,7 @@ fun checkQueryHandlerNoRawAggregate(rootPath: String): RuleResult {
         val content = f.readText()
         val bc =
             when {
-                f.pathContains("/application/query/") && SERVICE_ANNOTATION.containsMatchIn(content) -> f.segmentBefore("application")
+                f.pathContains("/application/query/") && (f.name.endsWith("QueryHandler.kt") || SERVICE_ANNOTATION.containsMatchIn(content)) -> f.segmentBefore("application")
                 f.pathContains("/interfaces/") && REST_CONTROLLER_ANNOTATION.containsMatchIn(content) -> f.segmentBefore("interfaces")
                 else -> null
             } ?: continue

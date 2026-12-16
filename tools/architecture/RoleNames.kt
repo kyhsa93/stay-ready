@@ -6,14 +6,15 @@ import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtClass
+import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtPsiFactory
 import org.jetbrains.kotlin.psi.KtUserType
 import java.io.File
 
-private val useCase = Regex("[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*(Service|Command|Result)")
-private val query = Regex("[A-Z][A-Za-z0-9]+Query")
-private val handler = Regex("[A-Z][A-Za-z0-9]+Handler")
+private val useCase = Regex("[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*(Command|Query|Result)")
+private val query = Regex("[A-Z][A-Za-z0-9]+ReadPort")
+private val handler = Regex("[A-Z][A-Za-z0-9]+EventHandler")
 private val event = Regex("[A-Z][A-Za-z0-9]+Event")
 
 private fun KtClass.violation(area: String, name: String): String? {
@@ -26,7 +27,8 @@ private fun KtClass.violation(area: String, name: String): String? {
         area == "query" && isInterface() && !sealed && !query.matches(name) -> "query-name"
         area == "command" && isData() && name.endsWith("Request") -> "command-name"
         area in setOf("command", "query") && concrete &&
-            !(name.endsWith("Service") && useCase.matches(name)) -> "service-name"
+            !(name.endsWith(if (area == "command") "CommandHandler" else "QueryHandler") &&
+                useCase.matches(name.removeSuffix("Handler"))) -> "service-name"
         area in setOf("command", "query") && (sealed || name.endsWith("Result")) &&
             !(name.endsWith("Result") && useCase.matches(name)) -> "result-name"
         area == "command" && name.endsWith("Command") && !useCase.matches(name) -> "command-name"
@@ -52,7 +54,7 @@ fun cqrsViolation(source: String, target: String): String? {
     }
 }
 
-fun verifyApplicationSources(root: File, errors: MutableSet<String>, commands: AggregateCommands) {
+fun verifyApplicationSources(root: File, errors: MutableSet<String>, commands: AggregateCommands, handlers: HandlerRules) {
     val disposable = Disposer.newDisposable()
     try {
         val environment = KotlinCoreEnvironment.createForProduction(
@@ -83,14 +85,15 @@ fun verifyApplicationSources(root: File, errors: MutableSet<String>, commands: A
                 }
             }
             parsed.declarations.filterIsInstance<KtClass>().forEach { commands.register(it, errors) }
+            parsed.declarations.filterIsInstance<KtClassOrObject>().forEach { handlers.register(it, errors) }
             if (area !in setOf("command", "query", "event", "adapter")) continue
-            for (type in parsed.declarations.filterIsInstance<KtClass>()) {
+            for (type in parsed.declarations.filterIsInstance<KtClassOrObject>()) {
                 if (type.hasModifier(KtTokens.PRIVATE_KEYWORD)) continue
                 val name = type.name ?: continue
                 val location = "${file.relativeTo(root)} $name"
                 count++
                 if (name != file.nameWithoutExtension) errors.add("role-file: $location")
-                type.violation(area, name)?.let { errors.add("$it: $location") }
+                (type as? KtClass)?.violation(area, name)?.let { errors.add("$it: $location") }
             }
         }
         println("Kotlin 역할별 이름 검사 ${count}개")
