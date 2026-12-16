@@ -73,7 +73,8 @@ class PropertyApiTests {
                     assertEquals(mapper.readTree("[$p2]"), last["items"])
                     assertTrue(last["nextCursor"].isNull)
                     assertEquals("access-denied", get("a", 403, "/p2/readiness-summary")["code"].asString())
-                    u02X04(jdbc, app.getBean(VirtualClock::class.java)) { get("a", query = "/p1/readiness-summary") }
+                    assertEquals("access-denied", get("a", 403, "/p2/arrivals")["code"].asString())
+                    u02X04(jdbc, app.getBean(VirtualClock::class.java)) { path, status -> get("a", status, "/p1/$path") }
                     client.close()
                 }
         }
@@ -82,7 +83,7 @@ class PropertyApiTests {
     private fun u02X04(
         jdbc: JdbcTemplate,
         clock: VirtualClock,
-        get: () -> JsonNode,
+        get: (String, Int) -> JsonNode,
     ) {
         jdbc.execute(
             "CREATE TABLE arrival(property_id VARCHAR(10),reservation_id VARCHAR(10),check_in_date DATE,check_in_at DATETIME(6)," +
@@ -107,7 +108,12 @@ class PropertyApiTests {
             notReady: Int,
             urgent: Int,
         ) {
-            val result = get()
+            val result = get("readiness-summary", 200)
+            val rows = get("arrivals", 200)["items"]
+            assertEquals(ready + notReady, rows.size())
+            assertEquals(ready, rows.count { it["readiness"].asString() == "ready" })
+            assertEquals(urgent, rows.count { it["priority"].asString() == "urgent" })
+            if (date == "2026-12-17") assertEquals("F", rows[0]["reservationId"].asString())
             assertEquals(date, result["localDate"].asString())
             assertEquals(clock.instant(), Instant.parse(result["asOf"].asString()))
             assertEquals(ready + notReady, result["total"].asInt())
@@ -136,6 +142,15 @@ class PropertyApiTests {
             )
         }
         val original = jdbc.queryForList("SELECT * FROM arrival ORDER BY reservation_id")
+        val first = get("arrivals?limit=1&priority=urgent", 200)
+        val cursor = first["nextCursor"].asString()
+        assertEquals("B", first["items"][0]["reservationId"].asString())
+        val last = get("arrivals?limit=1&priority=urgent&cursor=$cursor", 200)
+        assertEquals("C", last["items"][0]["reservationId"].asString())
+        assertEquals(true, last["nextCursor"].isNull)
+        for (bad in listOf("limit=0", "limit=101", "limit=1.2", "limit=", "priority=", "readiness=excluded", "cursor=$cursor")) {
+            assertEquals("invalid-parameter", get("arrivals?$bad", 400)["code"].asString())
+        }
         assertSummary(today, 2, 2, 2)
         jdbc.update(
             "INSERT INTO readiness_check VALUES " +
@@ -149,6 +164,11 @@ class PropertyApiTests {
         assertSummary(today, 2, 2, 2)
         clock.set(start.plusSeconds(120))
         assertSummary(today, 1, 3, 3)
+        val expired = get("arrivals?priority=urgent&readiness=not-ready", 200)["items"]
+        assertEquals(listOf("A", "B"), expired.toList().map { it["reservationId"].asString() })
+        assertEquals("expired", expired[0]["reasonCodes"][0].asString())
+        assertEquals("1205", expired[0]["roomId"].asString())
+        assertEquals("2026-12-16T07:00:00Z", expired[0]["checkInAt"].asString())
         clock.set(Instant.parse("2026-12-16T14:59:59Z"))
         assertSummary(today, 1, 3, 3)
         clock.set(Instant.parse("2026-12-16T15:00:00Z"))

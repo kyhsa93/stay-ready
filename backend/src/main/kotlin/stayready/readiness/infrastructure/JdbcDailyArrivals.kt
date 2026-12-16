@@ -22,17 +22,20 @@ class JdbcDailyArrivals(
     private class Arrival(
         val readiness: String,
         val priority: String,
-        val assigned: Boolean,
+        val roomId: String?,
         val checkIn: Instant,
         val checked: Boolean,
         val blockedReason: String?,
     ) {
         val observations = mutableMapOf<String, StoredObservation>()
 
-        fun status(now: Instant): DailyArrivalStatus {
-            if (!checked) return DailyArrivalStatus(readiness, priority)
-            val assessment = CurrentAssessment.from(observations, readiness == "ready", assigned, checkIn, now, blockedReason)
-            return DailyArrivalStatus(assessment.readiness, assessment.priority)
+        fun status(
+            id: String,
+            now: Instant,
+        ): DailyArrivalStatus {
+            if (!checked) return DailyArrivalStatus(id, checkIn, roomId, readiness, priority, emptyList())
+            val assessment = CurrentAssessment.from(observations, readiness == "ready", roomId != null, checkIn, now, blockedReason)
+            return DailyArrivalStatus(id, checkIn, roomId, assessment.readiness, assessment.priority, assessment.reasonCodes)
         }
     }
 
@@ -50,14 +53,15 @@ class JdbcDailyArrivals(
                 "FROM arrival a LEFT JOIN readiness_check c ON c.check_id=(SELECT r.check_id FROM readiness_check r " +
                 "WHERE r.property_id=a.property_id AND r.reservation_id=a.reservation_id AND r.status='completed' " +
                 "ORDER BY r.generation DESC LIMIT 1) LEFT JOIN condition_observation o ON o.check_id=c.check_id " +
-                "WHERE a.property_id=? AND a.check_in_date=? AND a.reservation_status='confirmed' AND a.readiness<>'excluded'",
+                "WHERE a.property_id=? AND a.check_in_date=? AND a.reservation_status='confirmed' AND a.readiness<>'excluded' " +
+                "ORDER BY a.check_in_at,a.reservation_id",
             RowCallbackHandler { rs ->
                 val row =
                     rows.getOrPut(rs.getString("reservation_id")) {
                         Arrival(
                             rs.getString("readiness"),
                             rs.getString("priority"),
-                            rs.getString("room_id") != null,
+                            rs.getString("room_id"),
                             rs.getTimestamp("check_in_at").toInstant(),
                             rs.getString("check_id") != null || rs.getTimestamp("last_checked_at") != null,
                             rs.getString("blocked_reason"),
@@ -75,6 +79,6 @@ class JdbcDailyArrivals(
             propertyId,
             date,
         )
-        return rows.values.map { it.status(asOf) }
+        return rows.map { (id, row) -> row.status(id, asOf) }
     }
 }
