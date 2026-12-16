@@ -31,19 +31,7 @@ def arrivals(runtime, request):
                 FROM mock_reservation WHERE property_id=%s AND check_in_date=%s ORDER BY reservation_id""",
                 (request.property_id, day),
             )
-            items = [
-                dict(
-                    id=row["reservation_id"],
-                    status=row["status"],
-                    reservationVersion=row["reservation_version"],
-                    checkInAt=row["check_in_at"]
-                    .replace(tzinfo=timezone.utc)
-                    .isoformat(),
-                    checkOutDate=row["check_out_date"].isoformat(),
-                    requiredRoomGrade=row["required_grade"],
-                )
-                for row in db.fetchall()
-            ]
+            items = [summary(row) for row in db.fetchall()]
         return dict(
             sourceVersion=None, observedAt=runtime.clock.isoformat(), items=items
         )
@@ -55,4 +43,64 @@ def arrivals(runtime, request):
         load,
         limit=params.get("limit", [50])[0],
         cursor=params.get("cursor", [None])[0],
+    )
+
+
+def summary(row):
+    return dict(
+        id=row["reservation_id"],
+        status=row["status"],
+        reservationVersion=row["reservation_version"],
+        checkInAt=row["check_in_at"].replace(tzinfo=timezone.utc).isoformat(),
+        checkOutDate=row["check_out_date"].isoformat(),
+        requiredRoomGrade=row["required_grade"],
+    )
+
+
+def period(room, start, end):
+    return dict(roomId=room, startsOn=start.isoformat(), endsOn=end.isoformat())
+
+
+def reservation(runtime, property_id, reservation_id):
+    with runtime.transaction() as db:
+        db.execute(
+            """SELECT r.*, a.segment_id,a.room_id,a.starts_on,a.ends_on,
+              GREATEST(a.starts_on,b.starts_on) AS overlap_start,
+              LEAST(a.ends_on,b.ends_on) AS overlap_end
+            FROM mock_reservation r
+            LEFT JOIN mock_assignment a USING(property_id,reservation_id)
+            LEFT JOIN (mock_assignment b JOIN mock_reservation other
+                ON other.property_id=b.property_id AND other.reservation_id=b.reservation_id
+                AND other.status='confirmed')
+              ON b.property_id=a.property_id AND b.room_id=a.room_id
+              AND b.reservation_id<>a.reservation_id
+              AND b.starts_on<a.ends_on AND b.ends_on>a.starts_on
+            WHERE r.property_id=%s AND r.reservation_id=%s
+            ORDER BY a.starts_on,a.segment_id,overlap_start,overlap_end""",
+            (property_id, reservation_id),
+        )
+        rows = db.fetchall()
+    if not rows:
+        return 404, dict(code="resource-not-found", message="예약이 없습니다"), {}
+    first = rows[0]
+    segments = {}
+    overlaps = []
+    for row in rows:
+        if row["segment_id"] is None:
+            continue
+        room = row["room_id"]
+        segments[row["segment_id"]] = period(room, row["starts_on"], row["ends_on"])
+        if row["overlap_start"] is not None:
+            overlaps.append(period(room, row["overlap_start"], row["overlap_end"]))
+    return (
+        200,
+        dict(
+            summary(first),
+            sourceVersion=first["reservation_version"],
+            observedAt=first["observed_at"].replace(tzinfo=timezone.utc).isoformat(),
+            assignmentVersion=first["assignment_version"],
+            assignments=list(segments.values()),
+            overlaps=overlaps,
+        ),
+        {},
     )

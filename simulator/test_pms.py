@@ -61,3 +61,47 @@ def test_arrivals(env):
         runtime.snapshots["pms"].expire(first["snapshotId"])
         assert get(arrivalDate=day, cursor=cursor).status_code == 409
         assert get(arrivalDate=day).json()["items"] == first["items"]
+
+
+def test_detail(env):
+    seed(env)
+
+    def get(prop="p1", reservation="A"):
+        return requests.get(
+            env.urls["pms"] + f"/api/v1/properties/{prop}/reservations/{reservation}",
+            headers={"Authorization": "Bearer " + env.tokens["worker"]},
+            timeout=2,
+        )
+
+    with running(Runtime(env.variables)):
+        assert get(prop="p2").status_code == 404
+        assert get(reservation="missing").status_code == 404
+        full = get().json()
+        assert (full["reservationVersion"], full["assignmentVersion"]) == (12, 7)
+        assert full["assignments"] == [
+            dict(roomId="1203", startsOn="2026-12-16", endsOn="2026-12-18")
+        ]
+        env.sql(
+            """INSERT INTO mock_reservation SELECT property_id,'B',reservation_version,assignment_version,status,required_grade,check_in_at,check_in_date,check_out_date,observed_at FROM mock_reservation WHERE reservation_id='A'"""
+        )
+        env.sql(
+            """INSERT INTO mock_assignment(property_id,reservation_id,room_id,starts_on,ends_on,origin)
+            VALUES ('p1','B','1203','2026-12-17','2026-12-19','import')"""
+        )
+        before = env.snapshot("mock_assignment", "mock_reservation")
+        assert get().json()["overlaps"] == [
+            dict(roomId="1203", startsOn="2026-12-17", endsOn="2026-12-18")
+        ]
+        assert env.snapshot("mock_assignment", "mock_reservation") == before
+        env.sql(
+            "UPDATE mock_reservation SET status='cancelled' WHERE reservation_id='B'"
+        )
+        assert get().json()["overlaps"] == []
+        assert get(reservation="B").json()["status"] == "cancelled"
+        env.sql("DELETE FROM mock_assignment WHERE reservation_id='A'")
+        assert get().json()["assignments"] == []
+        env.sql(
+            """INSERT INTO mock_assignment(property_id,reservation_id,room_id,starts_on,ends_on,origin)
+            VALUES ('p1','A','1203','2026-12-16','2026-12-17','import')"""
+        )
+        assert get().json()["assignments"][0]["endsOn"] == "2026-12-17"
