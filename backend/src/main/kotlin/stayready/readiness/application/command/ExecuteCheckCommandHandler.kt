@@ -13,7 +13,9 @@ import stayready.readiness.domain.ReadinessEvidence
 import stayready.readiness.domain.ReadinessPolicy
 import stayready.readiness.domain.ResponsePolicy
 import java.time.Clock
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
@@ -53,7 +55,14 @@ class ExecuteCheckCommandHandler(
                     return true
                 }
             val error = controls.firstNotNullOfOrNull { it.beforeCommit(work) }
-            if (error != null) fail(work, error) else complete(work, evidence)
+            if (error != null) {
+                fail(work, error)
+            } else {
+                tx.write {
+                    val zone = queue.lockPropertyZone(work.ticket.property)
+                    complete(work.copy(zone = zone), evidence)
+                }
+            }
             return true
         } finally {
             running.remove(id)
@@ -87,11 +96,18 @@ class ExecuteCheckCommandHandler(
             return onlyBooking
         }
         val room = booking.assignments.first().roomId
+        val access =
+            CompletableFuture.supplyAsync(
+                { grants.grants(property, id).toGrantObservation() },
+                { task -> Thread.startVirtualThread(task) },
+            )
+        val condition = housekeeping.condition(property, room)?.toObservation()
+        val notice = notices.notices(property, id, version).toNoticeObservation()
         return ReadinessEvidence(
             source,
-            housekeeping.condition(property, room)?.toObservation(),
-            grants.grants(property, id).toGrantObservation(),
-            notices.notices(property, id, version).toNoticeObservation(),
+            condition,
+            access.completeOnTimeout(null, 1, TimeUnit.SECONDS).join(),
+            notice,
         )
     }
 

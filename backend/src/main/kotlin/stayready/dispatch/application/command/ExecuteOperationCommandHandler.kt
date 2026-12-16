@@ -29,16 +29,21 @@ class ExecuteOperationCommandHandler(
     private val mapper: JsonMapper,
     private val guards: List<DispatchGuard> = emptyList(),
     private val controls: List<DispatchControl> = emptyList(),
+    private val active: ActiveOperationLock? = null,
 ) {
     private val running = ConcurrentHashMap.newKeySet<String>()
 
     private fun runNext(): Boolean = queue.candidates().any(::run)
 
-    fun execute(command: ExecuteOperationCommand): Boolean = command.key?.let(::run) ?: runNext()
+    fun execute(command: ExecuteOperationCommand): Boolean = command.key?.let { run(it, command.probe) } ?: runNext()
 
-    private fun run(key: String): Boolean {
+    private fun run(
+        key: String,
+        probe: Boolean = false,
+    ): Boolean {
         if (!running.add(key)) return false
         try {
+            if (probe) return probeActive(key)
             controls.forEach { it.beforeHandoff(key) }
             val work = queue.claim(key, ::prepare, clock::instant, ::eligible) ?: return false
             if (work.lookup) recover(work) else submit(work.attempt)
@@ -46,6 +51,19 @@ class ExecuteOperationCommandHandler(
         } finally {
             running.remove(key)
         }
+    }
+
+    private fun probeActive(key: String): Boolean {
+        val attempt = active?.active(key) ?: return false
+        val reply = gateway.lookup(attempt) as? CommandReply.Confirmed ?: return false
+        if (reply.lastAttemptNo != attempt.number) return false
+        val outcome =
+            if (attempt.command.kind == "guest-notice") {
+                noticeEvidence(attempt, reply, false, false) ?: return false
+            } else {
+                interpret(attempt, reply, "lookup-unavailable")
+            }
+        return outcome.status != "unknown" && results.execute(RecordOperationCommand(attempt, outcome))
     }
 
     private fun prepare(attempt: Attempt) = guards.all { it.prepare(attempt) }

@@ -63,6 +63,7 @@ class CheckStoreTests {
                     String::class.java,
                     id,
                 )
+                val earliest = ticket("k0")
                 val old = ticket("k1")
                 val latest = ticket("k2")
                 val ready = ExecuteCheckResult.Verdict("ready", "normal")
@@ -79,6 +80,8 @@ class CheckStoreTests {
                 assertEquals(false, store.finish(latest, now, ready) { effects++ })
                 assertEquals("superseded", field(old.id, "status"))
                 assertEquals(latest.id, field(old.id, "superseded_by"))
+                assertEquals(false, store.finish(earliest, now, ready) { effects++ })
+                assertEquals(old.id, field(earliest.id, "superseded_by"))
                 assertEquals("not-ready", jdbc.queryForObject("SELECT readiness FROM arrival", String::class.java))
                 val changed = ticket("k3")
                 jdbc.update("UPDATE arrival SET assignment_version=NULL")
