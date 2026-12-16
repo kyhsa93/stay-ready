@@ -1,0 +1,439 @@
+openapi: 3.1.0
+info:
+  title: StayReady 모의 housekeeping API
+  version: 1.0.0
+  contact:
+    name: StayReady
+    url: https://github.com/kyhsa93/stay-ready/issues
+  description: Wiki 9a5eafb. 허용된 서비스 계정과 지점만 접근한다. 원본 GET은 상태를 변경하지 않는다. 시각은 오프셋을 포함한다.
+servers:
+  - url: /
+tags:
+  - name: 원본
+  - name: 명령
+security:
+  - bearer: []
+paths:
+  /api/v1/properties/{propertyId}/rooms/{roomId}/condition:
+    get:
+      operationId: S04
+      tags:
+        - 원본
+      summary: 정비 상태
+      description: 청소, 검수, 고장은 독립 상태다. 담당자 미지정은 null이다.
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: 조회 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/S04Response"
+              example:
+                sourceVersion: 1
+                observedAt: 2026-12-16T15:30:00+09:00
+                cleaned: true
+                inspected: true
+                outOfService: false
+                assigneeId: staff
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Missing"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/properties/{propertyId}/housekeeping-alerts/{operationKey}:
+    put:
+      operationId: B06Put
+      tags:
+        - 명령
+      summary: 정비 지연 알림 접수
+      description: C01·C02. 지점과 작업 키마다 최초 한 번 저장한다. 동시 동일 요청도 기존 결과를 재사용하고 내용 충돌은 409다. 문제별 주의·긴급 단계마다 담당자에게 한 번
+        알린다. 해소 뒤 재발은 새 문제다.
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: operationKey
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: 동일 요청의 기존 결과
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B06Status"
+              example:
+                id: k5
+                lastAttemptNo: 0
+                updatedAt: 2026-12-16T15:30:00+09:00
+                status: failed
+                reasonCode: temporary-failure
+                retryable: true
+        "201":
+          description: 최초 저장
+          headers:
+            Location:
+              required: true
+              description: 같은 작업을 GET할 URI
+              schema:
+                type: string
+                minLength: 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B06Status"
+              example:
+                id: k5
+                lastAttemptNo: 0
+                updatedAt: 2026-12-16T15:30:00+09:00
+                status: pending
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Missing"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/B06Request"
+            example:
+              problemId: delay-1
+              reservationId: A
+              roomId: "1203"
+              priority: urgent
+              checkInAt: 2026-12-16T16:00:00+09:00
+    get:
+      operationId: B06Get
+      tags:
+        - 명령
+      summary: 정비 지연 알림 상태
+      description: C03·C04. 응답 유실 시 먼저 조회한다. 성공은 재사용하고 미접수 404에만 원래 키로 요청한다. 503은 결과 불명으로 보류한다.
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: operationKey
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: 저장한 최신 결과
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B06Status"
+              example:
+                id: k5
+                lastAttemptNo: 0
+                updatedAt: 2026-12-16T15:30:00+09:00
+                status: succeeded
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Missing"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/properties/{propertyId}/housekeeping-alerts/{operationKey}/retry-attempts/{attemptNo}:
+    put:
+      operationId: B06Retry
+      tags:
+        - 명령
+      summary: 정비 지연 알림 재시도
+      description: C05·C06. 본문 없이 호출한다. 기존 시도는 작업 종료 뒤에도 먼저 200으로 재생한다. 확정 일시 실패의 다음 번호만 한 번 허용한다. 진행 중·성공·취소·영구 실패
+        또는 번호 건너뜀은 409다. 동일 작업의 실제 성공은 최대 한 번이다.
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: operationKey
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: attemptNo
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: 동일 요청의 기존 결과
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B06Status"
+              example:
+                id: k5
+                lastAttemptNo: 1
+                updatedAt: 2026-12-16T15:30:00+09:00
+                status: failed
+                reasonCode: temporary-failure
+                retryable: true
+        "201":
+          description: 최초 저장
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B06Status"
+              example:
+                id: k5
+                lastAttemptNo: 1
+                updatedAt: 2026-12-16T15:30:00+09:00
+                status: pending
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Missing"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  responses:
+    BadRequest:
+      description: 입력 형식이나 값이 올바르지 않습니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: invalid-parameter
+            message: 입력 형식이나 값이 올바르지 않습니다.
+    Unauthorized:
+      description: 서비스 인증이 필요합니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: authentication-required
+            message: 서비스 인증이 필요합니다.
+    Forbidden:
+      description: 호출자 또는 지점 권한이 없습니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: access-denied
+            message: 호출자 또는 지점 권한이 없습니다.
+    Missing:
+      description: 해당 지점의 리소스를 찾을 수 없습니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: resource-not-found
+            message: 해당 지점의 리소스를 찾을 수 없습니다.
+    Unavailable:
+      description: 원본 또는 접수 결과를 확인할 수 없습니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: source-unavailable
+            message: 원본 또는 접수 결과를 확인할 수 없습니다.
+    Conflict:
+      description: 기존 요청이나 처리 상태와 충돌합니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: operation-conflict
+            message: 기존 요청이나 처리 상태와 충돌합니다.
+  schemas:
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          minLength: 1
+        message:
+          type: string
+          minLength: 1
+    S04Response:
+      type: object
+      required:
+        - sourceVersion
+        - observedAt
+        - cleaned
+        - inspected
+        - outOfService
+        - assigneeId
+      properties:
+        sourceVersion:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: "null"
+        observedAt:
+          type: string
+          format: date-time
+        cleaned:
+          type: boolean
+        inspected:
+          type: boolean
+        outOfService:
+          type: boolean
+        assigneeId:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: "null"
+    B06Request:
+      type: object
+      required:
+        - problemId
+        - reservationId
+        - roomId
+        - priority
+        - checkInAt
+      properties:
+        problemId:
+          type: string
+          minLength: 1
+        reservationId:
+          type: string
+          minLength: 1
+        roomId:
+          type: string
+          minLength: 1
+        priority:
+          type: string
+          enum:
+            - watch
+            - urgent
+        checkInAt:
+          type: string
+          format: date-time
+    B06Status:
+      oneOf:
+        - type: object
+          required:
+            - id
+            - lastAttemptNo
+            - updatedAt
+            - status
+          properties:
+            id:
+              type: string
+              minLength: 1
+            lastAttemptNo:
+              type: integer
+              minimum: 0
+            updatedAt:
+              type: string
+              format: date-time
+            status:
+              type: string
+              enum:
+                - pending
+        - type: object
+          required:
+            - id
+            - lastAttemptNo
+            - updatedAt
+            - status
+          properties:
+            id:
+              type: string
+              minLength: 1
+            lastAttemptNo:
+              type: integer
+              minimum: 0
+            updatedAt:
+              type: string
+              format: date-time
+            status:
+              type: string
+              enum:
+                - succeeded
+        - type: object
+          required:
+            - id
+            - lastAttemptNo
+            - updatedAt
+            - status
+            - reasonCode
+            - retryable
+          properties:
+            id:
+              type: string
+              minLength: 1
+            lastAttemptNo:
+              type: integer
+              minimum: 0
+            updatedAt:
+              type: string
+              format: date-time
+            status:
+              type: string
+              enum:
+                - failed
+            reasonCode:
+              type: string
+              minLength: 1
+            retryable:
+              type: boolean
