@@ -1,6 +1,6 @@
 package stayready.change.application.command
 
-data class RoomChangeBasis(
+data class CreateRoomChangeCommand(
     val property: String,
     val reservation: String,
     val version: Long,

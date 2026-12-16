@@ -4,7 +4,7 @@ import java.time.Instant
 
 interface ChangeIntakeState {
     fun current(
-        request: RoomChangeBasis,
+        request: CreateRoomChangeCommand,
         at: Instant,
     ): Boolean
 

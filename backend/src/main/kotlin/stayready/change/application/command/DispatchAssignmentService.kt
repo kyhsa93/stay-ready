@@ -8,8 +8,6 @@ import stayready.change.domain.RoomChange
 import stayready.change.domain.RoomChangeFindQuery
 import stayready.change.domain.RoomChangeRepository
 import stayready.change.domain.RoomProposal
-import stayready.delivery.application.HistoryEntry
-import stayready.delivery.application.ReservationHistory
 import stayready.dispatch.application.Attempt
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.DispatchGuard
@@ -25,9 +23,10 @@ import java.time.Instant
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class DispatchAssignmentService(
+    private val resolve: ResolveAssignmentService,
+    private val verify: VerifyAssignmentService,
     private val changes: RoomChangeRepository,
     private val assignments: AssignmentState,
-    private val history: ReservationHistory,
     private val mapper: JsonMapper,
 ) : DispatchGuard,
     OperationEffect,
@@ -44,7 +43,7 @@ class DispatchAssignmentService(
         if (basis.cancelled) return null
         val query = RoomChangeFindQuery(command.property, command.reservation, changeId = id)
         val change = changes.findRoomChanges(query).singleOrNull() ?: return null
-        if (!change.awaitingAssignment(command.target)) return null
+        if (change.awaitingAssignment != command.target) return null
         val proposal = change.proposals.single { it.id == command.target }
         val body = mapper.readTree(command.json)
         if (command.basis != proposal.version || body.path("proposalId").asString("") != proposal.id ||
@@ -102,46 +101,13 @@ class DispatchAssignmentService(
                     AssignmentResult.Held(outcome.reason ?: "permanent-failure")
                 }
             }
-        if (!change.resolveAssignment(proposal.id, result, at)) return
-        changes.saveRoomChange(change)
-        val conflict = result == AssignmentResult.Conflict
-        val kind = if (conflict) "room-proposal" else "room-change"
-        val state = if (conflict) "superseded" else change.stage.code
-        history
-            .record(
-                HistoryEntry(
-                    change.property,
-                    change.reservation,
-                    at,
-                    kind,
-                    state,
-                    change.blockedReason ?: outcome.reason,
-                    change.id,
-                    attempt.key,
-                ),
-            )
+        resolve.execute(
+            ResolveAssignmentCommand(change.property, change.reservation, change.id, proposal.id, result, attempt.key, outcome.reason, at),
+        )
     }
 
     override fun apply(check: CompletedCheck) {
         val ticket = check.work.ticket
-        val query = RoomChangeFindQuery(ticket.property, ticket.reservation)
-        for (change in changes.findRoomChanges(query)) {
-            val proposal = change.proposals.singleOrNull { it.status == "approved" } ?: continue
-            val current = assignments.approved(change.property, change.reservation, change.id, proposal.id) ?: continue
-            if (!change.checkAssignment(current, check.at)) continue
-            changes.saveRoomChange(change)
-            history
-                .record(
-                    HistoryEntry(
-                        change.property,
-                        change.reservation,
-                        check.at,
-                        "room-change",
-                        change.stage.code,
-                        change.blockedReason,
-                        change.id,
-                    ),
-                )
-        }
+        verify.execute(VerifyAssignmentCommand(ticket.property, ticket.reservation, check.at))
     }
 }

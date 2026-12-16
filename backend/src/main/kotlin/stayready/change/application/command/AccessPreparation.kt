@@ -15,4 +15,13 @@ data class AccessPreparation(
         status == null || (
             status !in setOf("succeeded", "permanent-failure") && generation != null && generation < review.generation
         )
+
+    fun payload() =
+        mapOf(
+            "reservationId" to review.reservation,
+            "assignmentVersion" to review.version,
+            "roomId" to review.room,
+            "checkInDate" to checkIn.toString(),
+            "checkOutDate" to checkOut.toString(),
+        )
 }

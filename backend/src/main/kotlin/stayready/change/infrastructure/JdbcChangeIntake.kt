@@ -4,8 +4,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import stayready.change.application.command.ChangeIntakeState
+import stayready.change.application.command.CreateRoomChangeCommand
 import stayready.change.application.command.FaultRevocation
-import stayready.change.application.command.RoomChangeBasis
 import java.sql.Timestamp
 import java.time.Instant
 
@@ -15,7 +15,7 @@ class JdbcChangeIntake(
     private val jdbc: JdbcTemplate,
 ) : ChangeIntakeState {
     override fun current(
-        request: RoomChangeBasis,
+        request: CreateRoomChangeCommand,
         at: Instant,
     ): Boolean {
         val now = Timestamp.from(at)
