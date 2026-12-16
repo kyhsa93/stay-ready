@@ -424,6 +424,56 @@ def test_retry_only_next_number_and_one_execution(env, service, path, body, tabl
     assert_effect(env, service, path, 1)
 
 
+@pytest.mark.parametrize("service,path,body,table", COMMANDS[1:])
+def test_second_retry_after_two_transient_failures(env, service, path, body, table):
+    seed(env, body.get("assignmentVersion", 7))
+    key = path.rsplit("/", 1)[1]
+    url = P + path
+
+    def lookup():
+        response = env.request(service, "GET", url, actor="worker")
+        assert response.status_code == 200
+        return command_body(response, path)
+
+    for attempt in (0, 1):
+        env.control(
+            service,
+            "fail-command-execution",
+            operationKey=key,
+            attemptNo=attempt,
+            retryable=True,
+        )
+        target = url if attempt == 0 else url + "/retry-attempts/1"
+        response = env.request(
+            service, "PUT", target, actor="worker", json=body if attempt == 0 else None
+        )
+        assert response.status_code == 201
+
+        def failed():
+            state = lookup()
+            return (
+                state["status"] == "failed"
+                and state["lastAttemptNo"] == attempt
+                and state["retryable"] is True
+                and bool(state["reasonCode"])
+            )
+
+        env.until(failed)
+        assert env.sql(
+            "SELECT last_attempt_no FROM mock_command_receipt WHERE property_id='p1' AND service=%s AND operation_key=%s AND status='failed' AND retryable=1",
+            (service, key),
+        ) == [{"last_attempt_no": attempt}]
+    retry = url + "/retry-attempts/2"
+    assert env.request(service, "PUT", retry, actor="worker").status_code == 201
+    env.until(lambda: lookup()["status"] == "succeeded")
+    assert lookup()["lastAttemptNo"] == 2
+    assert_effect(env, service, path, 2)
+    before = command_snapshot(env, table)
+    assert env.request(service, "PUT", retry, actor="worker").status_code == 200
+    assert command_snapshot(env, table) == before
+    assert_effect(env, service, path, 2)
+
+
 @pytest.mark.parametrize("service,path,params,table", READS)
 def test_source_unavailable(env, service, path, params, table):
     seed(env)
@@ -853,8 +903,8 @@ def test_pms_arrival_date_filter(env, day, expected):
 
 
 @pytest.mark.parametrize("service,path,params,table", [READS[i] for i in (0, 2, 4, 5)])
-@pytest.mark.parametrize("limit", [1, 100])
-def test_source_list_complete(env, service, path, params, table, limit):
+@pytest.mark.parametrize("limit,expire", [(1, False), (100, False), (1, True)])
+def test_source_list_complete(env, service, path, params, table, limit, expire):
     seed(env)
     if path == "/reservations":
         env.sql(
@@ -884,6 +934,26 @@ def test_source_list_complete(env, service, path, params, table, limit):
     )
     assert response.status_code == 200
     first = response.json()
+    if expire:
+        old = first
+        assert len(old["items"]) == 1 and old["nextCursor"]
+        env.control(service, "expire-snapshot", snapshotId=old["snapshotId"])
+        expired = env.request(
+            service,
+            "GET",
+            P + path,
+            actor="worker",
+            params={**params, "limit": limit, "cursor": old["nextCursor"]},
+        )
+        assert (
+            expired.status_code == 409 and expired.json()["code"] == "snapshot-expired"
+        )
+        restarted = env.request(
+            service, "GET", P + path, actor="worker", params={**params, "limit": limit}
+        )
+        assert restarted.status_code == 200
+        first = restarted.json()
+        assert first["snapshotId"] and first["snapshotId"] != old["snapshotId"]
     items = first["items"]
     if limit == 1:
         assert len(items) == 1 and first["nextCursor"]
