@@ -98,18 +98,34 @@ class JdbcEventStore(
             true
         }
 
+    override fun consumeReadiness(
+        eventType: String,
+        now: Instant,
+        apply: (Envelope) -> Unit,
+    ): Boolean = consumeNext(Subscriber.ROOM_CHANGE, now, eventType, apply)
+
     override fun consumeNext(
         subscriber: Subscriber,
         now: Instant,
+        apply: (Envelope) -> Unit,
+    ): Boolean = consumeNext(subscriber, now, null, apply)
+
+    private fun consumeNext(
+        subscriber: Subscriber,
+        now: Instant,
+        eventType: String?,
         apply: (Envelope) -> Unit,
     ): Boolean =
         tx.write {
             val event =
                 next(
-                    "SELECT i.* FROM event_inbox i WHERE i.producer<>? AND NOT EXISTS " +
-                        "(SELECT 1 FROM subscriber_receipt r WHERE r.subscriber=? AND r.producer=i.producer AND r.event_id=i.event_id) " +
+                    "SELECT i.* FROM event_inbox i WHERE i.producer<>? AND (? IS NULL OR (i.producer='readiness' AND i.event_type=?)) " +
+                        "AND NOT EXISTS (SELECT 1 FROM subscriber_receipt r WHERE r.subscriber=? " +
+                        "AND r.producer=i.producer AND r.event_id=i.event_id) " +
                         "ORDER BY received_at,producer,event_id LIMIT 1 FOR UPDATE SKIP LOCKED",
                     subscriber.id,
+                    eventType,
+                    eventType,
                     subscriber.id,
                 ) ?: return@write false
             record(subscriber, event, now)
@@ -197,12 +213,12 @@ class JdbcEventStore(
 
     private fun next(
         sql: String,
-        vararg args: Any,
+        vararg args: Any?,
     ) = events(sql, *args).singleOrNull()
 
     private fun events(
         sql: String,
-        vararg args: Any,
+        vararg args: Any?,
     ) = jdbc
         .query(sql, { rs, _ ->
             Envelope(

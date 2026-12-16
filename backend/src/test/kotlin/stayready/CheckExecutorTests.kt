@@ -8,6 +8,10 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.testcontainers.mysql.MySQLContainer
+import stayready.change.application.RoomChangeIntake
+import stayready.change.infrastructure.JdbcChangeIntake
+import stayready.delivery.application.Envelope
+import stayready.delivery.infrastructure.JdbcEventStore
 import stayready.dispatch.application.GuestNoticeCommands
 import stayready.dispatch.application.OperationExecutor
 import stayready.dispatch.application.OperationResults
@@ -22,6 +26,7 @@ import stayready.platform.infrastructure.HttpHousekeepingSource
 import stayready.platform.infrastructure.HttpNoticeSource
 import stayready.platform.infrastructure.HttpServiceClient
 import stayready.platform.infrastructure.MySqlConfiguration
+import stayready.readiness.application.AssignmentProblems
 import stayready.readiness.application.CancellationEffect
 import stayready.readiness.application.CheckAcceptance
 import stayready.readiness.application.CheckControl
@@ -31,6 +36,7 @@ import stayready.readiness.application.CheckRequest
 import stayready.readiness.application.MissingNoticeRecovery
 import stayready.readiness.application.RecheckAfterSuccess
 import stayready.readiness.infrastructure.HttpPmsSource
+import stayready.readiness.infrastructure.JdbcAssignmentProblems
 import stayready.readiness.infrastructure.JdbcCheckQueue
 import stayready.readiness.infrastructure.JdbcCheckStore
 import stayready.readiness.infrastructure.JdbcNoticeState
@@ -247,6 +253,111 @@ class CheckExecutorTests {
                     key,
                 ),
             )
+        }
+
+    @Test
+    fun tc16And20StartOneReviewForEachConfirmedAssignmentProblem() =
+        withSources { jdbc, tx, client ->
+            eventTables(jdbc)
+            historyTable(jdbc)
+            jdbc.execute("ALTER TABLE reservation_history MODIFY change_id VARCHAR(128)")
+            jdbc
+                .execute(
+                    "ALTER TABLE change_case ADD problem_id VARCHAR(128) UNIQUE," +
+                        " ADD original_room_id VARCHAR(128), ADD updated_at DATETIME(6)",
+                )
+            jdbc
+                .execute(
+                    "CREATE TABLE readiness_problem(problem_id VARCHAR(128) PRIMARY KEY," +
+                        "property_id VARCHAR(10),reservation_id VARCHAR(10)," +
+                        "target_key VARCHAR(128),reason_code VARCHAR(128),opened_at DATETIME(6),closed_at DATETIME(6)," +
+                        "active TINYINT AS (IF(closed_at IS NULL,1,NULL))," +
+                        " UNIQUE(property_id,reservation_id,target_key,reason_code,active))",
+                )
+            val mapper = JsonMapper()
+            val events = JdbcEventStore(jdbc, tx)
+            val store = JdbcCheckStore(jdbc, tx)
+            val intake = RoomChangeIntake(events, JdbcChangeIntake(jdbc), JdbcReservationHistory(jdbc, tx), mapper, tx, clock)
+            val executor =
+                CheckExecutor(
+                    JdbcCheckQueue(jdbc, mapper),
+                    store,
+                    tx,
+                    clock,
+                    HttpPmsSource(client, mapper),
+                    HttpHousekeepingSource(client, mapper),
+                    HttpGrantSource(client, mapper, GrantPageSize()),
+                    HttpNoticeSource(client, mapper),
+                    listOf(AssignmentProblems(JdbcAssignmentProblems(jdbc), events, mapper)),
+                )
+
+            fun check() {
+                val ticket = (store.start(CheckRequest("p", "A", "event"), clock.instant()) as CheckAcceptance.Started).ticket
+                assertTrue(executor.run(ticket.id))
+            }
+
+            fun count(table: String) = jdbc.queryForObject("SELECT COUNT(*) FROM $table", Int::class.java)
+
+            fun consume() {
+                assertTrue(events.relayNext(clock.instant()))
+                assertFalse(events.relayNext(clock.instant()))
+                assertTrue(intake.runNext())
+                assertFalse(intake.runNext())
+            }
+            events.receive(Envelope("pms", "reserved", "p", "ReservationChanged", "{}"), start)
+            sources()
+            val original = replies.getValue(booking)
+            val overlap = """[{"roomId":"101","startsOn":"2026-12-17","endsOn":"2026-12-18"}]"""
+            replies[booking] = original.replace("[]", overlap)
+            check()
+            check()
+            assertEquals(1, count("readiness_problem"))
+            consume()
+            check()
+            assertEquals(1, count("change_case"))
+            assertEquals(1, count("event_outbox"))
+            assertTrue(intake.preApprovalRevocations().isEmpty())
+            replies.remove(booking)
+            check()
+            assertEquals(1, count("readiness_problem WHERE closed_at IS NULL"))
+            sources()
+            check()
+            assertEquals(0, count("readiness_problem WHERE closed_at IS NULL"))
+            assertEquals(1, count("change_case WHERE stage='review'"))
+            replies[booking] = original.substringBefore("assignments") + "assignments\":[]}"
+            check()
+            consume()
+            assertEquals(1, count("change_case WHERE original_room_id IS NULL"))
+            sources()
+            check()
+            replies[booking] = original.replace("endsOn\":\"2026-12-18", "endsOn\":\"2026-12-17")
+            check()
+            consume()
+            assertEquals(3, count("change_case"))
+            assertTrue(intake.preApprovalRevocations().isEmpty())
+            sources()
+            check()
+            replies[room] = replies.getValue(room).replace("false", "true")
+            check()
+            assertEquals(1, count("arrival WHERE readiness='not-ready' AND priority='urgent'"))
+            consume()
+            assertEquals("101", intake.preApprovalRevocations().single().room)
+            clock.set(start.plusSeconds(119))
+            assertEquals("101", intake.preApprovalRevocations().single().room)
+            clock.set(start.plusSeconds(120))
+            assertTrue(intake.preApprovalRevocations().isEmpty())
+            assertEquals(4, count("reservation_history WHERE kind='room-change'"))
+            sources()
+            check()
+            assertTrue(intake.preApprovalRevocations().isEmpty())
+            replies[room] = replies.getValue(room).replace("false", "true")
+            check()
+            assertEquals(5, count("readiness_problem"))
+            jdbc.update("UPDATE arrival SET reservation_status='cancelled'")
+            consume()
+            assertEquals(4, count("change_case"))
+            assertEquals(0, count("subscriber_receipt WHERE producer='pms'"))
+            assertTrue(submissions.isEmpty())
         }
 
     private fun exercise(

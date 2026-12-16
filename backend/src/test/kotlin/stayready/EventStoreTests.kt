@@ -15,6 +15,24 @@ import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
+internal fun eventTables(jdbc: JdbcTemplate) {
+    val columns =
+        "producer VARCHAR(128),event_id VARCHAR(128),property_id " +
+            "VARCHAR(128),event_type VARCHAR(128),envelope_json JSON,"
+    jdbc.execute("CREATE TABLE event_inbox (" + columns + "received_at DATETIME(6), PRIMARY KEY(producer,event_id))")
+    jdbc
+        .execute(
+            "CREATE TABLE event_outbox (" + columns +
+                "created_at DATETIME(6),next_attempt_at DATETIME(6),delivered_at " +
+                "DATETIME(6),delivery_attempts INT DEFAULT 0,PRIMARY KEY(producer,event_id))",
+        )
+    jdbc
+        .execute(
+            "CREATE TABLE subscriber_receipt (subscriber VARCHAR(128), " +
+                "producer VARCHAR(128),event_id VARCHAR(128),processed_at DATETIME(6),PRIMARY KEY(subscriber,producer,event_id))",
+        )
+}
+
 class EventStoreTests {
     @Test
     fun atomicPublicationAndIndependentConsumption() {
@@ -32,21 +50,7 @@ class EventStoreTests {
                 context.refresh()
                 val jdbc = context.getBean(JdbcTemplate::class.java)
                 val tx = context.getBean(Transactions::class.java)
-                val columns =
-                    "producer VARCHAR(128),event_id VARCHAR(128),property_id " +
-                        "VARCHAR(128),event_type VARCHAR(128),envelope_json JSON,"
-                jdbc.execute("CREATE TABLE event_inbox (" + columns + "received_at DATETIME(6), PRIMARY KEY(producer,event_id))")
-                jdbc
-                    .execute(
-                        "CREATE TABLE event_outbox (" + columns +
-                            "created_at DATETIME(6),next_attempt_at DATETIME(6),delivered_at " +
-                            "DATETIME(6),delivery_attempts INT DEFAULT 0,PRIMARY KEY(producer,event_id))",
-                    )
-                jdbc
-                    .execute(
-                        "CREATE TABLE subscriber_receipt (subscriber VARCHAR(128), " +
-                            "producer VARCHAR(128),event_id VARCHAR(128),processed_at DATETIME(6),PRIMARY KEY(subscriber,producer,event_id))",
-                    )
+                eventTables(jdbc)
                 jdbc.execute("CREATE TABLE effects (id VARCHAR(128))")
                 val store = JdbcEventStore(jdbc, tx)
                 val event = Envelope("readiness", "e", "p", "ReadinessCheckCompleted", """{"key":1}""")

@@ -33,6 +33,12 @@ interface EventStore {
 
     fun relayNext(now: Instant): Boolean
 
+    fun consumeReadiness(
+        eventType: String,
+        now: Instant,
+        apply: (Envelope) -> Unit,
+    ): Boolean
+
     fun consumeNext(
         subscriber: Subscriber,
         now: Instant,
