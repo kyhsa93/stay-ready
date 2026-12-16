@@ -42,17 +42,18 @@ class JdbcChangeIntake(
 
     override fun preApprovalRevocations(at: Instant) =
         jdbc.query(
-            "SELECT a.property_id,a.reservation_id,c.change_id,a.room_id,a.assignment_version FROM change_case c " +
+            "SELECT a.property_id,a.reservation_id,c.change_id,a.room_id,a.assignment_version,a.check_generation FROM change_case c " +
                 "JOIN readiness_problem p USING(property_id,reservation_id,problem_id) JOIN arrival a USING(property_id,reservation_id) " +
                 "JOIN readiness_check r USING(property_id,reservation_id) JOIN condition_observation o USING(check_id) " +
                 "JOIN condition_observation f ON f.check_id=r.check_id AND f.condition_kind='assignment' " +
-                "WHERE c.stage IN ('review','blocked') AND c.original_room_id=a.room_id AND a.assignment_version IS NOT NULL " +
+                "WHERE c.stage IN ('review','blocked','awaiting-confirmations') AND c.confirmed_assignment_version IS NULL " +
+                "AND c.original_room_id=a.room_id AND a.assignment_version IS NOT NULL " +
                 "AND a.reservation_status='confirmed' AND p.reason_code IN ('out-of-service','fault') AND p.closed_at IS NULL " +
                 "AND r.generation=a.check_generation AND r.status='completed' AND o.condition_kind='notice' AND o.status='met' " +
                 "AND f.status='unmet' AND f.reason_code='out-of-service' " +
                 "AND LEAST(f.last_confirmed_at,o.last_confirmed_at)>? AND GREATEST(f.last_confirmed_at,o.last_confirmed_at)<=? " +
                 "ORDER BY c.created_at,c.change_id",
-            { rs, _ -> FaultRevocation(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5)) },
+            { rs, _ -> FaultRevocation(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5), rs.getLong(6)) },
             Timestamp.from(at.minusSeconds(120)),
             Timestamp.from(at),
         )

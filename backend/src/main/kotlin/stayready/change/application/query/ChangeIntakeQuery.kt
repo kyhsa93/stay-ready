@@ -17,6 +17,7 @@ data class FaultRevocation(
     val changeId: String,
     val room: String,
     val assignmentVersion: Long,
+    val generation: Long,
 )
 
 interface ChangeIntakeQuery {
