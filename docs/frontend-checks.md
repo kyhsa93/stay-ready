@@ -1,6 +1,6 @@
 # Next.js 품질 검사
 
-Node.js 24에서 frontend/로 이동해 `npm ci`를 실행한다. PR과 main 푸시마다 Frontend quality의 12개 작업이 독립적으로 실행된다. 앱이 없으면 CI가 tools/frontend-smoke의 예시를 임시 체크아웃에 복사한다. 예시 통과는 제품 기능의 검증 근거가 될 수 없다. 실제 앱은 frontend/src/app에 구현하고 실제 테스트를 함께 제출한다.
+Node.js 24에서 frontend/로 이동해 `npm ci`를 실행한다. PR과 main 푸시에서 프론트엔드나 화면 예시가 변경되면 Frontend quality의 11개 작업을 실행한다. API 타입 검사는 계약, 생성 코드, 관련 스크립트, 패키지 설정 또는 계약 예시 변경 시 Frontend API contracts에서 별도로 실행한다. 앱이 없으면 CI가 tools/frontend-smoke의 예시를 임시 체크아웃에 복사한다. 예시 통과는 제품 기능의 검증 근거가 될 수 없다. 실제 앱은 frontend/src/app에 구현하고 실제 테스트를 함께 제출한다.
 
 | 작업 | 실행 명령 | 확인 사항 |
 |---|---|---|

@@ -1,9 +1,13 @@
 name: REST API
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    paths: &inputs
+      - 'contracts/**'
+      - '.github/rest/**'
+      - '.github/workflows/rest-api.yml'
   push:
     branches: [main]
+    paths: *inputs
   workflow_dispatch:
 
 permissions:

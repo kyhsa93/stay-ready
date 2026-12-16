@@ -1,6 +1,6 @@
 # Kotlin 백엔드의 DDD 및 계층 검사
 
-PR과 main 푸시에서 **Kotlin Harness and ArchUnit**을 실행한다. 로컬에서는 JDK 21, Bash, curl, unzip, shasum을 준비하고 저장소 루트에서 다음 명령을 실행한다.
+백엔드 본 코드, 빌드 설정 또는 아키텍처 검사 도구가 바뀐 PR과 main 푸시에서 **Kotlin Harness and ArchUnit**을 실행한다. 로컬에서는 JDK 21, Bash, curl, unzip, shasum을 준비하고 저장소 루트에서 다음 명령을 실행한다.
 
 ```sh
 bash tools/architecture/check.sh

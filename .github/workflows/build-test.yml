@@ -1,8 +1,19 @@
 name: Backend build and test
 on:
   pull_request:
+    paths: &inputs
+      - 'backend/src/main/**'
+      - 'backend/*.gradle*'
+      - 'backend/gradle/**'
+      - 'backend/gradlew'
+      - 'backend/gradle.properties'
+      - 'backend/buildSrc/**'
+      - 'backend/gradle.lockfile'
+      - 'backend/src/test/**'
+      - '.github/workflows/build-test.yml'
   push:
     branches: [main]
+    paths: *inputs
   workflow_dispatch:
 
 permissions:

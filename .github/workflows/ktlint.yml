@@ -1,8 +1,15 @@
 name: Kotlin lint
 on:
   pull_request:
+    paths: &inputs
+      - 'backend/**/*.kt'
+      - 'backend/**/*.kts'
+      - '.editorconfig'
+      - 'backend/**/.editorconfig'
+      - '.github/workflows/ktlint.yml'
   push:
     branches: [main]
+    paths: *inputs
   workflow_dispatch:
 
 permissions:
