@@ -7,6 +7,7 @@ from tests.e2e.test_services import COMMANDS, P
 
 def test_receipts(env):
     runtime = Runtime(env.variables)
+    runtime.effects.clear()
     worker = {"Authorization": "Bearer " + env.tokens["worker"]}
     with running(runtime):
         for service, path, body, _ in COMMANDS[1:]:

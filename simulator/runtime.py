@@ -15,7 +15,7 @@ from .messaging import notices
 from .housekeeping import condition
 from .outbox import Delivery
 from .paging import Snapshots
-from .pms import arrivals, available_rooms, reservation
+from .pms import arrivals, assign, available_rooms, reservation
 
 SERVICES = ("pms", "housekeeping", "access", "messaging")
 
@@ -38,7 +38,7 @@ class Runtime:
             json.loads(env.get("SIM_PROPERTIES", '["p1","p2"]'))
         )
         self.seed = env.get("SIM_SEED", "stayready")
-        self.effects = {}
+        self.effects = {"assignment-changes": assign}
         self.delivery = Delivery(self)
         self.snapshots = {name: Snapshots() for name in SERVICES}
         self.random = {name: Random(f"{self.seed}:{name}") for name in SERVICES}
@@ -57,6 +57,7 @@ class Runtime:
     def transaction(self):
         with pymysql.connect(**self.db) as conn:
             with conn.cursor() as cursor:
+                cursor.execute("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED")
                 cursor.execute("SET SESSION time_zone = '+00:00'")
                 cursor.execute(
                     "SET SESSION timestamp = %s", (int(self.clock.timestamp()),)
