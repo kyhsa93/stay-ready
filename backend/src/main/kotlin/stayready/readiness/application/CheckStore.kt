@@ -38,7 +38,7 @@ sealed interface CheckResult {
         val priority: String,
     ) : CheckResult {
         init {
-            require(readiness in setOf("ready", "not-ready"))
+            require(readiness in setOf("ready", "not-ready", "excluded"))
             require(priority in setOf("normal", "watch", "urgent"))
         }
     }
