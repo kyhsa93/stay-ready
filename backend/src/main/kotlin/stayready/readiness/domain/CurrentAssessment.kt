@@ -48,7 +48,14 @@ data class CurrentAssessment(
                     }
                 }
             val verdict = if (ready && conditions.values.all { it.status == "met" }) "ready" else "not-ready"
-            val advice = ResponsePolicy.recommend(Assessment(verdict, conditions), checkInAt, now, blockedReason)
+            val advice =
+                ResponsePolicy.recommend(
+                    Assessment(verdict, conditions),
+                    checkInAt,
+                    now,
+                    blockedReason,
+                    assigneeMissing = observations["housekeeping"]?.assigneeMissing == true,
+                )
             return CurrentAssessment(
                 verdict,
                 advice.priority,

@@ -18,10 +18,14 @@ object ResponsePolicy {
         now: Instant,
         blockedReason: String? = null,
         notifiedRoomFault: Boolean = false,
+        assigneeMissing: Boolean = false,
     ): ResponseAdvice {
         if (assessment.readiness == "excluded") return normal
         val conditions = assessment.conditions
-        val reasons = conditions.values.filter { it.status != "met" }.mapNotNull { it.reasonCode }
+        val missing = assigneeMissing && conditions["housekeeping"]?.status == "unmet"
+        val reasons =
+            conditions.values.filter { it.status != "met" }.mapNotNull { it.reasonCode } +
+                listOfNotNull("assignee-missing".takeIf { missing })
         if (blockedReason != null) {
             return ResponseAdvice("urgent", blockedAction(blockedReason), (listOf(blockedReason) + reasons).distinct())
         }
@@ -56,6 +60,10 @@ object ResponsePolicy {
 
                 housekeeping?.status == "unknown" -> {
                     "정비 상태 재조회"
+                }
+
+                missing -> {
+                    "정비 담당자 지정 후 완료 요청"
                 }
 
                 housekeeping?.status == "unmet" -> {

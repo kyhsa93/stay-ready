@@ -116,6 +116,11 @@ class ExecuteCheckCommandHandler(
                     checkIn,
                     now,
                     blocked.takeUnless { expectedNotice != null && assessment.readiness == "ready" && it != "assignment-superseded" },
+                    assigneeMissing =
+                        evidence.housekeeping
+                            ?.value
+                            ?.assigneeId
+                            .isNullOrBlank(),
                 )
             val completed = CheckCompletedEvent(work, now, evidence, assessment, advice)
             val reason = advice.reasonCodes.joinToString(",").ifBlank { assessment.conditions.getValue("reservation").reasonCode }
