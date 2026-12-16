@@ -35,6 +35,23 @@ jobs:
         with:
           gradle-version: ${{ hashFiles('backend/gradlew') == '' && '8.14.3' || 'wrapper' }}
           cache-read-only: ${{ github.event_name == 'pull_request' }}
+      - name: Prepare pinned Testcontainers images
+        if: hashFiles('backend/gradlew') != ''
+        run: |
+          set -euo pipefail
+          prepare_image() {
+            local name="$1" digest="$2" source
+            for registry in mirror.gcr.io docker.io; do
+              source="$registry/${name%:*}@sha256:$digest"
+              if docker pull "$source"; then
+                docker tag "$source" "$name"
+                return 0
+              fi
+            done
+            return 1
+          }
+          prepare_image library/mysql:26.10.0.1 b2d806b60b499a55279a781a292f057263190c4a769e81cd18af013b31ebee92
+          prepare_image testcontainers/ryuk:0.14.0 7c1a8a9a47c780ed0f983770a662f80deb115d95cce3e2daa3d12115b8cd28f0
       - name: Build and test backend or bootstrap fixture
         run: |
           if [[ -d backend ]]; then
