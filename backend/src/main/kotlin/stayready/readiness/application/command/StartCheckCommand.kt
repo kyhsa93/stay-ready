@@ -10,4 +10,5 @@ data class StartCheckCommand(
     val noticeId: String? = null,
     val assignmentVersion: Long? = null,
     val requestedAt: Instant? = null,
+    val batchId: String? = null,
 )
