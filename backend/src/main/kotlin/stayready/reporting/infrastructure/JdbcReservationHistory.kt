@@ -3,9 +3,9 @@ package stayready.reporting.infrastructure
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
-import stayready.delivery.application.HistoryEntry
-import stayready.delivery.application.ReservationHistory
 import stayready.platform.application.Transactions
+import stayready.reporting.application.HistoryProjection
+import stayready.reporting.application.HistoryRow
 import java.sql.Timestamp
 
 @Repository
@@ -13,8 +13,12 @@ import java.sql.Timestamp
 class JdbcReservationHistory(
     private val jdbc: JdbcTemplate,
     private val tx: Transactions,
-) : ReservationHistory {
-    override fun record(entry: HistoryEntry): Boolean =
+) : HistoryProjection {
+    override fun appendCheck(entry: HistoryRow) {
+        entry.append(Timestamp.from(entry.occurredAt))
+    }
+
+    override fun record(entry: HistoryRow): Boolean =
         with(entry) {
             checkNotNull(
                 tx.withArrivalLock(propertyId, reservationId) {
@@ -26,11 +30,7 @@ class JdbcReservationHistory(
             )
         }
 
-    override fun recordAcceptedCheck(entry: HistoryEntry) {
-        entry.append(Timestamp.from(entry.occurredAt))
-    }
-
-    private fun HistoryEntry.append(at: Timestamp) {
+    private fun HistoryRow.append(at: Timestamp) {
         jdbc.update(
             "INSERT INTO reservation_history(property_id,reservation_id,change_id,operation_key," +
                 "occurred_at,kind,result,reason) " +
@@ -46,7 +46,7 @@ class JdbcReservationHistory(
         )
     }
 
-    private fun HistoryEntry.duplicate(at: Timestamp): Boolean =
+    private fun HistoryRow.duplicate(at: Timestamp): Boolean =
         if (operationKey == null) {
             jdbc
                 .queryForList(

@@ -4,16 +4,16 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.event.EventListener
 import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component
-import stayready.delivery.application.HistoryEntry
-import stayready.delivery.application.ReservationHistory
 import stayready.delivery.application.event.PendingOperationsCancelledEvent
+import stayready.reporting.application.HistoryProjection
+import stayready.reporting.application.HistoryRow
 import stayready.reporting.application.command.CancelledOperationLock
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class OperationHistoryEventHandler(
     private val cancelled: CancelledOperationLock,
-    private val history: ReservationHistory,
+    private val history: HistoryProjection,
 ) {
     @Order(3)
     @EventListener
@@ -21,7 +21,7 @@ class OperationHistoryEventHandler(
         val reservation = event.reservation
         for (key in event.operationKeys) {
             history.record(
-                HistoryEntry(
+                HistoryRow(
                     reservation.propertyId,
                     reservation.reservationId,
                     reservation.occurredAt,

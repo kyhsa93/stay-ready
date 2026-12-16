@@ -1,10 +1,9 @@
 package stayready.readiness.infrastructure
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
-import stayready.delivery.application.HistoryEntry
-import stayready.delivery.application.ReservationHistory
 import stayready.platform.application.BusinessDay
 import stayready.platform.application.Transactions
 import stayready.readiness.application.command.CheckStore
@@ -12,6 +11,7 @@ import stayready.readiness.application.command.CheckTicket
 import stayready.readiness.application.command.ExecuteCheckResult
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckResult
+import stayready.readiness.application.event.CheckConcludedEvent
 import stayready.readiness.domain.CheckBasis
 import java.security.MessageDigest
 import java.sql.Timestamp
@@ -23,7 +23,7 @@ import java.util.UUID
 class JdbcCheckStore(
     private val jdbc: JdbcTemplate,
     private val tx: Transactions,
-    private val history: ReservationHistory? = null,
+    private val events: ApplicationEventPublisher,
 ) : CheckStore {
     private fun current(
         property: String,
@@ -153,16 +153,16 @@ class JdbcCheckStore(
                     ).singleOrNull()
             if (pending != "pending") return@write false
 
-            fun log(
-                status: String,
-                reason: String?,
-            ) {
-                history?.recordAcceptedCheck(HistoryEntry(property, reservation, at, "recheck", status, reason))
-            }
+            val current = state.matches(generation, ticket.reservationVersion, ticket.assignmentVersion)
+            val conclusion =
+                when (result) {
+                    is ExecuteCheckResult.Failed -> state.conclude(current, null, result.code)
+                    is ExecuteCheckResult.Verdict -> state.conclude(current, result.readiness, result.reason)
+                }
+            events.publishEvent(CheckConcludedEvent(property, reservation, at, conclusion.result, conclusion.reason))
             val now = Timestamp.from(at)
             when {
                 state.cancelled -> {
-                    log("excluded", "cancelled")
                     jdbc.update(
                         "UPDATE readiness_check SET status='completed',verdict='excluded',finished_at=? WHERE check_id=?",
                         now,
@@ -170,8 +170,7 @@ class JdbcCheckStore(
                     )
                 }
 
-                !state.matches(generation, ticket.reservationVersion, ticket.assignmentVersion) -> {
-                    log("superseded", "newer-check")
+                !current -> {
                     val replacement =
                         if (generation == state.generation) {
                             insert(StartCheckCommand(property, reservation, "event"), state, at).id
@@ -193,7 +192,6 @@ class JdbcCheckStore(
                 }
 
                 result is ExecuteCheckResult.Failed -> {
-                    log("failed", result.code)
                     jdbc.update(
                         "UPDATE readiness_check SET status='failed',error_code=?,finished_at=? WHERE check_id=?",
                         result.code,
@@ -218,7 +216,6 @@ class JdbcCheckStore(
                         now,
                         id,
                     )
-                    log(result.readiness, result.reason)
                     saveObservationsAndEffects()
                     return@write true
                 }

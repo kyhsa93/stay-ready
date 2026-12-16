@@ -32,6 +32,36 @@ class RoomChange private constructor(
     updatedAt: Instant,
     proposals: List<RoomProposal>,
 ) {
+    internal data class Transition(
+        val at: Instant,
+        val kind: String,
+        val result: String,
+        val reason: String?,
+        val operationKey: String?,
+    )
+
+    private val pending = mutableListOf<Transition>()
+    internal val transitions: List<Transition> get() = pending.toList()
+
+    private fun changed(
+        reason: String? = blockedReason,
+        operationKey: String? = null,
+    ) {
+        pending.add(Transition(updatedAt, "room-change", stage.code, reason, operationKey))
+    }
+
+    private fun proposed(
+        result: String,
+        reason: String?,
+        operationKey: String? = null,
+    ) {
+        pending.add(Transition(updatedAt, "room-proposal", result, reason, operationKey))
+    }
+
+    private fun proposalChanged(proposal: RoomProposal) {
+        proposed(proposal.status, listOfNotNull(proposal.id, proposal.invalidationReason).joinToString(" "))
+    }
+
     private val children = proposals.toMutableList()
     val proposals: List<RoomProposal> get() = children.toList()
     var lastAppliedGeneration = lastAppliedGeneration
@@ -83,8 +113,10 @@ class RoomChange private constructor(
         updatedAt = approval.at
         if (refusal != null) {
             children.replaceAll { if (it.id == proposal.id) it.invalidate(refusal.code) else it }
+            proposalChanged(children.single { it.id == proposal.id })
             return refusal
         }
+        val before = proposals
         children.replaceAll {
             when {
                 it.id == proposal.id -> it.copy(status = "approved")
@@ -95,6 +127,7 @@ class RoomChange private constructor(
         stage = ChangeStage.AWAITING_CONFIRMATIONS
         blockedReason = null
         newApproval = approval
+        children.filterNot(before::contains).forEach(::proposalChanged)
         return null
     }
 
@@ -110,6 +143,8 @@ class RoomChange private constructor(
         proposalId: String,
         result: AssignmentResult,
         at: Instant,
+        operationKey: String,
+        reason: String?,
     ): Boolean {
         if (awaitingAssignment != proposalId) return false
         when (result) {
@@ -130,6 +165,14 @@ class RoomChange private constructor(
             }
         }
         updatedAt = at
+        if (result == AssignmentResult.Conflict) {
+            proposed("superseded", reason, operationKey)
+        } else {
+            changed(
+                blockedReason ?: reason,
+                operationKey,
+            )
+        }
         return true
     }
 
@@ -146,6 +189,7 @@ class RoomChange private constructor(
         }
         stage = ChangeStage.PREPARING_ACCESS
         updatedAt = at
+        changed()
         return true
     }
 
@@ -160,6 +204,7 @@ class RoomChange private constructor(
         stage = ChangeStage.BLOCKED
         blockedReason = reason
         updatedAt = at
+        changed()
         return true
     }
 
@@ -175,6 +220,7 @@ class RoomChange private constructor(
         if (stage != ChangeStage.PREPARING_ACCESS || !matches(review)) return false
         stage = ChangeStage.DISPATCHING_NOTICE
         updatedAt = at
+        changed()
         return true
     }
 
@@ -194,6 +240,7 @@ class RoomChange private constructor(
             blockedReason = failure
         }
         updatedAt = at
+        changed()
         return true
     }
 
@@ -235,6 +282,7 @@ class RoomChange private constructor(
         }
         lastAppliedGeneration = generation
         updatedAt = at
+        changed()
         return true
     }
 
@@ -259,6 +307,7 @@ class RoomChange private constructor(
         blockedReason = "assignment-superseded"
         stage = ChangeStage.BLOCKED
         updatedAt = at
+        changed()
         return true
     }
 
@@ -268,6 +317,7 @@ class RoomChange private constructor(
         stage = ChangeStage.CANCELLED
         blockedReason = null
         updatedAt = at
+        changed()
         return true
     }
 
@@ -284,9 +334,17 @@ class RoomChange private constructor(
         if (plan.additions.isEmpty() && plan.invalidations.isEmpty() && plan.blockedReason == blockedReason) return null
         children.replaceAll { proposal -> plan.invalidations[proposal.id]?.let { proposal.invalidate(it) } ?: proposal }
         children.addAll(plan.additions)
+        val recovered = blockedReason != null
         blockedReason = plan.blockedReason
         stage = if (blockedReason == null) ChangeStage.REVIEW else ChangeStage.BLOCKED
         updatedAt = at
+        plan.invalidations.forEach { (id, reason) -> proposed("invalidated", "$id $reason") }
+        plan.additions.forEach { proposed("pending", "${it.id} ${it.room}") }
+        if (blockedReason != null) {
+            proposed("blocked", blockedReason)
+        } else if (recovered) {
+            proposed("review", null)
+        }
         return plan
     }
 
@@ -297,6 +355,7 @@ class RoomChange private constructor(
             problemId: String,
             room: String?,
             at: Instant,
+            reason: String,
         ) = RoomChange(
             UUID.randomUUID().toString().replace("-", ""),
             property,
@@ -312,7 +371,7 @@ class RoomChange private constructor(
             at,
             at,
             emptyList(),
-        )
+        ).also { it.changed(reason) }
 
         internal fun restore(
             id: String,

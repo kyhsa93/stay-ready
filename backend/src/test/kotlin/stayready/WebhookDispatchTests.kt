@@ -137,7 +137,7 @@ class WebhookDispatchTests {
             WebhookDeliveryWorker(
                 JdbcEventStore(jdbc, tx),
                 ArrivalSourceEventHandler(
-                    StartCheckCommandHandler(JdbcCheckStore(jdbc, tx), Clock.fixed(now, ZoneOffset.UTC)),
+                    StartCheckCommandHandler(JdbcCheckStore(jdbc, tx) {}, Clock.fixed(now, ZoneOffset.UTC)),
                     JdbcImpactedArrivals(jdbc),
                 ),
                 Clock.fixed(now, ZoneOffset.UTC),

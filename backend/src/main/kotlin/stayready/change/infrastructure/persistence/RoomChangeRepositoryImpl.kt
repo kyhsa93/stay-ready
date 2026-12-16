@@ -3,8 +3,10 @@ package stayready.change.infrastructure.persistence
 import jakarta.persistence.EntityManager
 import jakarta.persistence.LockModeType
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
+import stayready.change.application.event.RoomChangeSavedEvent
 import stayready.change.domain.RoomChange
 import stayready.change.domain.RoomChangeRepository
 
@@ -12,6 +14,7 @@ import stayready.change.domain.RoomChangeRepository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class RoomChangeRepositoryImpl(
     private val em: EntityManager,
+    private val events: ApplicationEventPublisher,
 ) : RoomChangeRepository {
     @Transactional
     override fun findRoomChanges(
@@ -71,6 +74,12 @@ class RoomChangeRepositoryImpl(
         em.flush()
         if (change.version != null && managed.version == change.version) {
             em.lock(managed, LockModeType.PESSIMISTIC_FORCE_INCREMENT)
+        }
+        for (t in change.transitions) {
+            events
+                .publishEvent(
+                    RoomChangeSavedEvent(change.property, change.reservation, change.id, t.at, t.kind, t.result, t.reason, t.operationKey),
+                )
         }
         return RoomChangeMapper.toDomain(managed)
     }

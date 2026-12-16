@@ -1,11 +1,10 @@
 package stayready.dispatch.infrastructure
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronizationManager
-import stayready.delivery.application.HistoryEntry
-import stayready.delivery.application.ReservationHistory
 import stayready.dispatch.application.Attempt
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.DispatchWork
@@ -13,7 +12,9 @@ import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.OperationRecovery
 import stayready.dispatch.application.Outcome
 import stayready.dispatch.application.command.ScheduledOperationLock
+import stayready.dispatch.application.event.OperationTransitionedEvent
 import stayready.dispatch.domain.OperationBasis
+import stayready.dispatch.domain.OperationTransition
 import stayready.dispatch.domain.RecoveryPolicy
 import stayready.platform.application.Transactions
 import java.sql.Timestamp
@@ -26,7 +27,7 @@ import java.util.UUID
 class JdbcOperationLedger(
     private val jdbc: JdbcTemplate,
     private val tx: Transactions,
-    private val history: ReservationHistory? = null,
+    private val events: ApplicationEventPublisher,
 ) : OperationLedger,
     OperationRecovery,
     ScheduledOperationLock {
@@ -100,7 +101,7 @@ class JdbcOperationLedger(
                         at,
                     )
                     insertAttempt(key, 0, at)
-                    log(key, command, now, "scheduled")
+                    publish(key, command, now, OperationTransition.scheduled())
                     listOf(key)
                 }?.singleOrNull()
         }
@@ -155,28 +156,16 @@ class JdbcOperationLedger(
                 generation,
                 attached,
             )
-        if (refreshedSchedule != 0) log(key, requireNotNull(lock(key)).attempt.command, now, "scheduled")
+        if (refreshedSchedule != 0) publish(key, requireNotNull(lock(key)).attempt.command, now, OperationTransition.scheduled())
     }
 
-    private fun log(
+    private fun publish(
         key: String,
         command: Command,
-        now: Instant,
-        status: String,
-        reason: String? = null,
-        eligible: Boolean = true,
+        at: Instant,
+        transition: OperationTransition,
     ) {
-        val writer = history ?: return
-        val event = HistoryEntry(command.property, command.reservation, now, command.kind, status, reason, command.changeId, key)
-        if (!writer.record(event) || !eligible || status !in setOf("unknown", "transient-failure", "permanent-failure")) return
-        val held =
-            when (command.kind) {
-                "assignment-change", "access-revocation" -> "access-grant"
-                "access-grant" -> "guest-notice"
-                "guest-notice" -> "recheck"
-                else -> return
-            }
-        writer.record(event.copy(kind = held, result = "blocked", reason = reason ?: status))
+        events.publishEvent(OperationTransitionedEvent(key, command, at, transition.status, transition.reason, transition.blockedStep))
     }
 
     private fun insertAttempt(
@@ -287,7 +276,8 @@ class JdbcOperationLedger(
         val key = row.attempt.key
         val command = row.attempt.command
         val allowed = row.basis.accepts(command) && eligible(command)
-        val status = if (allowed) "in-flight" else "cancelled"
+        val transition = OperationTransition.handoff(allowed)
+        val status = transition.status
         val at = Timestamp.from(now)
         jdbc.update(
             "UPDATE operation_attempt SET status=?,handed_off_at=COALESCE(handed_off_at,?),finished_at=?,reason_code=NULL " +
@@ -299,7 +289,7 @@ class JdbcOperationLedger(
             row.attempt.number,
         )
         update(key, status, at)
-        log(key, command, now, status, if (allowed) null else "ineligible")
+        publish(key, command, now, transition)
         return row.attempt.takeIf { allowed }
     }
 
@@ -416,7 +406,7 @@ class JdbcOperationLedger(
                     key,
                 )
             val eligible = row.basis.accepts(row.attempt.command)
-            log(key, row.attempt.command, now, status, outcome.reason, eligible)
+            publish(key, row.attempt.command, now, OperationTransition.outcome(row.attempt.command.kind, status, outcome.reason, eligible))
             eligible
         }
 
@@ -453,7 +443,7 @@ class JdbcOperationLedger(
             if (!row.due(now)) return@write false
             insertAttempt(key, row.attempt.number + 1, Timestamp.from(now))
             update(key, "scheduled", Timestamp.from(now))
-            log(key, row.attempt.command, now, "scheduled")
+            publish(key, row.attempt.command, now, OperationTransition.scheduled())
             true
         }
 }

@@ -7,8 +7,6 @@ import stayready.change.domain.Approval
 import stayready.change.domain.ApprovalEvidence
 import stayready.change.domain.Refusal
 import stayready.change.domain.RoomChangeRepository
-import stayready.delivery.application.HistoryEntry
-import stayready.delivery.application.ReservationHistory
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
 import stayready.platform.application.ApiFailure
@@ -27,7 +25,6 @@ class ApproveRoomCommandHandler(
     private val candidates: CandidateEvidenceCollector,
     private val changes: RoomChangeRepository,
     private val ledger: OperationLedger,
-    private val history: ReservationHistory,
     private val tx: Transactions,
     private val clock: Clock,
     private val mapper: JsonMapper,
@@ -86,13 +83,6 @@ class ApproveRoomCommandHandler(
         val refusal = change.approve(approval, target.stay, target.version, target.cancelled, evidence)
         if (before != change.proposals) {
             changes.saveRoomChange(change)
-            for (proposal in change.proposals.filterNot(before::contains)) {
-                val reason = listOfNotNull(proposal.id, proposal.invalidationReason).joinToString(" ")
-                history
-                    .record(
-                        HistoryEntry(request.property, target.reservation, at, "room-proposal", proposal.status, reason, request.changeId),
-                    )
-            }
         }
         if (refusal != null) return ApproveRoomResult.Rejected(refusal)
         checkNotNull(ledger.schedule(command(request, target), at))

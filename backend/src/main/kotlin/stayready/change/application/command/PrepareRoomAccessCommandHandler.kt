@@ -3,7 +3,6 @@ package stayready.change.application.command
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.change.domain.RoomChangeRepository
-import stayready.delivery.application.ReservationHistory
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
 import stayready.platform.application.Transactions
@@ -14,7 +13,6 @@ import tools.jackson.databind.json.JsonMapper
 class PrepareRoomAccessCommandHandler(
     private val changes: RoomChangeRepository,
     private val tx: Transactions,
-    private val history: ReservationHistory,
     private val access: AccessPreparationState,
     private val ledger: OperationLedger,
     private val mapper: JsonMapper,
@@ -29,7 +27,7 @@ class PrepareRoomAccessCommandHandler(
                 val change =
                     changes.findRoomChangeById(review.property, review.reservation, review.changeId) ?: return@withArrivalLock false
                 if (!change.prepareAccess(review, at)) return@withArrivalLock false
-                changes.saveWithHistory(change, history, at)
+                changes.saveRoomChange(change)
             }
             val body = mapper.writeValueAsString(plan.payload())
             val operation =
