@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import pymysql
 
 from .commands import command
+from .outbox import Delivery
 from .paging import Snapshots
 
 SERVICES = ("pms", "housekeeping", "access", "messaging")
@@ -34,6 +35,7 @@ class Runtime:
         )
         self.seed = env.get("SIM_SEED", "stayready")
         self.effects = {}
+        self.delivery = Delivery(self)
         self.snapshots = {name: Snapshots() for name in SERVICES}
         self.random = {name: Random(f"{self.seed}:{name}") for name in SERVICES}
         self.db = dict(
@@ -136,4 +138,5 @@ def running(runtime, route=dispatch):
             thread.start()
             stack.callback(thread.join)
             stack.callback(server.shutdown)
+        stack.enter_context(runtime.delivery.running())
         yield servers
