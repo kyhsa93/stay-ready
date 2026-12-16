@@ -32,6 +32,12 @@ fun interface DispatchGuard {
 }
 
 fun interface OperationEffect {
+    fun reconcile(
+        attempt: Attempt,
+        outcome: Outcome,
+        at: Instant,
+    ) {}
+
     fun apply(
         attempt: Attempt,
         outcome: Outcome,
