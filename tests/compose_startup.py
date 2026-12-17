@@ -26,6 +26,8 @@ def run():
 
     def execute(mode, *args, bad=None, timeout=30, check=True):
         options = ["-f", "tests/compose.simulation.yaml"] if mode else []
+        if args[:2] == ("down", "--volumes") and "--rmi" not in args:
+            args = (*args, "--rmi", "local")
         return subprocess.run(
             ["docker", "compose", "--env-file", "/dev/null", "-f", "compose.yaml",
              *options, "-p", project + ("-sim" if mode else ""), *args],
@@ -73,6 +75,12 @@ def test_profiles(run, mode):
     assert "SIM_CLOCK_ORIGIN" not in env
     assert env["SPRING_CONFIG_IMPORT"] == "file:/run/stayready/simulation.properties"
     assert {"simulator", "event-generator"} <= enabled.keys()
+    assert enabled["configure"]["build"]["context"].endswith("/simulator")
+    shared = {enabled[name]["image"] for name in ("simulator", "seed", "event-generator")}
+    assert len(shared) == 1 and shared.pop().endswith("-configure")
+    for name in ("simulator", "seed", "event-generator"):
+        assert "build" not in enabled[name]
+        assert enabled[name]["pull_policy"] == "never"
     assert not {"MYSQL_PWD", "E2E_TOKENS"}.intersection(enabled["backend"]["environment"])
     for name in ("backend", "simulator"):
         assert enabled["event-generator"]["depends_on"][name]["condition"] == "service_healthy"
@@ -209,7 +217,7 @@ def test_repeat_default(run):
     networks = set()
     try:
         for cycle in range(3):
-            run("", "up", "--build", "--wait", timeout=600)
+            run("", "up", "--wait", timeout=600)
             network = docker("network", "ls", "--no-trunc", "-q", "--filter", selector)
             assert network and network not in networks
             networks.add(network)

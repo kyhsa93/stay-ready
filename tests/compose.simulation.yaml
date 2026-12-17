@@ -23,6 +23,10 @@ x-db: &db
 
 x-tokens: &tokens '{"worker":"local-worker","pms":"local-pms","housekeeping":"local-housekeeping","access":"local-access","messaging":"local-messaging"}'
 
+x-built-simulator: &built-simulator
+  image: "${COMPOSE_PROJECT_NAME}-configure"
+  pull_policy: never
+
 services:
   configure:
     build: ./simulator
@@ -45,7 +49,7 @@ services:
       - simulation-data:/simulation
       - ./tests/empty.sql:/docker-entrypoint-initdb.d/05-examples.sql:ro
   seed:
-    build: ./simulator
+    <<: *built-simulator
     depends_on:
       database:
         condition: service_healthy
@@ -63,6 +67,8 @@ services:
     volumes:
       - mode-data:/run/stayready:ro
   simulator:
+    <<: *built-simulator
+    build: !reset null
     volumes:
       - mode-data:/run/stayready:ro
     depends_on:
@@ -78,7 +84,7 @@ services:
         export SIM_CLOCK_ORIGIN=$$(cat /run/stayready/$$SIM_MODE.origin)
         exec python -m simulator
   event-generator:
-    build: ./simulator
+    <<: *built-simulator
     depends_on:
       simulator:
         condition: service_healthy

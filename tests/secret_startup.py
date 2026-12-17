@@ -187,7 +187,7 @@ def test_boot_rotation_and_fail_closed(compose):
     finally:
         if denied:
             subprocess.run(["docker", "rm", "-f", denied], env=settings, check=False)
-        run("down", "--volumes", "--remove-orphans", timeout=120)
+        run("down", "--volumes", "--rmi", "local", "--remove-orphans", timeout=120)
 
 
 def test_localstack_health_probe(compose):
@@ -233,7 +233,7 @@ def test_once_per_process(compose):
                     time.sleep(2)
             assert calls() == expected
     finally:
-        run("down", "--volumes", "--remove-orphans", timeout=120)
+        run("down", "--volumes", "--rmi", "local", "--remove-orphans", timeout=120)
 
 
 @pytest.mark.skipif(os.getenv("RUN_LOCAL_SECRETS") != "1", reason="격리 Compose 실행 선택 필요")
@@ -261,4 +261,4 @@ def test_failed_hook_blocks_backend(compose, tmp_path):
         for name in ("backend", "simulator"):
             assert json.loads(failed("ps", "-a", "--format", "json", name))["State"] == "created"
     finally:
-        failed("down", "--volumes", "--remove-orphans", timeout=120)
+        failed("down", "--volumes", "--rmi", "local", "--remove-orphans", timeout=120)

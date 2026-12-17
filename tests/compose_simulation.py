@@ -24,6 +24,8 @@ def compose(project, mode, *args, timeout=15, stdin=None):
         "FRONTEND_PORT": "0",
     }
     options = ["-f", "tests/compose.simulation.yaml"] if mode else []
+    if args[:2] == ("down", "--volumes") and "--rmi" not in args:
+        args = (*args, "--rmi", "local")
     return subprocess.run(
         ["docker", "compose", "-f", "compose.yaml", *options, "-p", project, *args],
         cwd=ROOT, input=stdin,
