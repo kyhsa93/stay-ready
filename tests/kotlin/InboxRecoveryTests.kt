@@ -127,4 +127,61 @@ class InboxRecoveryTests {
             assertEquals(2, jdbc.number("SELECT COUNT(*) FROM subscriber_receipt"))
         }
     }
+
+    @Test
+    fun metricsTrackUnresolvedWork() {
+        val sql = requireNotNull(javaClass.getResource("/workflow-metrics.sql")) { "workflow-metrics.sql 필요" }.readText()
+        database { jdbc, tx ->
+            val store = JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf())
+            val fields = listOf("pending", "oldest_seconds", "failures", "retrying", "quarantined")
+            val idle = listOf(0, 0, 0, 0, 0)
+
+            fun observe(
+                seconds: Long,
+                outbox: List<Int> = idle,
+                readiness: List<Int> = idle,
+                change: List<Int> = idle,
+            ) {
+                val rows =
+                    tx.snapshot {
+                        val at = Timestamp.from(now.plusSeconds(seconds))
+                        jdbc.queryForList(sql.replace("@observed_at", "?"), at, at)
+                    }
+                assertEquals(3, rows.size)
+                val expected = mapOf("outbox/all" to outbox, "inbox/readiness" to readiness, "inbox/room-change" to change)
+                val actual =
+                    rows.associate { row ->
+                        assertEquals((fields + listOf("job", "subscriber")).toSet(), row.keys.toSet())
+                        "${row["job"]}/${row["subscriber"]}" to fields.map { (row.getValue(it) as Number).toInt() }
+                    }
+                assertEquals(expected, actual)
+            }
+
+            observe(0)
+            val internal = Envelope("readiness", "private-id", "p", "ReadinessCheckCompleted", """{"key":1}""")
+            store.publish(internal, now) {}
+            store.publish(internal.copy(eventId = "second"), now.plusSeconds(4)) {}
+            observe(10, outbox = listOf(2, 10, 0, 0, 0))
+            jdbc.update("UPDATE event_outbox SET delivery_attempts=2 WHERE event_id='second'")
+            jdbc.update("UPDATE event_outbox SET delivery_attempts=3, quarantine_reason='RETRY_EXHAUSTED' WHERE event_id='private-id'")
+            observe(12, outbox = listOf(2, 12, 5, 1, 1))
+            assertEquals(true, store.relayNext(now.plusSeconds(13)))
+            observe(14, outbox = listOf(1, 14, 3, 0, 1), change = listOf(1, 1, 0, 0, 0))
+            assertEquals(true, store.retryQuarantined(internal.producer, internal.eventId, now.plusSeconds(15)))
+            repeat(2) { assertEquals(true, store.consumeNext(Subscriber.ROOM_CHANGE, now.plusSeconds(16)) {}) }
+            observe(17)
+            assertEquals(Receipt.ACCEPTED, receiver(jdbc, tx).receive(event, now.plusSeconds(18)))
+            assertEquals(true, store.consumeNext(Subscriber.ROOM_CHANGE, now.plusSeconds(19)) {})
+            listOf(20L, 21L, 23L).forEachIndexed { i, offset ->
+                kotlin.test.assertFailsWith<IllegalStateException> {
+                    store.consumeNext(target, now.plusSeconds(offset)) { error("mock-private-payload") }
+                }
+                val isolated = if (i == 2) 1 else 0
+                observe(offset, readiness = listOf(1, offset.toInt() - 18, i + 1, 1 - isolated, isolated))
+            }
+            jdbc.update("DELETE FROM subscriber_retry WHERE subscriber='readiness' AND event_id='a'")
+            assertEquals(true, store.consumeNext(target, now.plusSeconds(24)) {})
+            observe(25)
+        }
+    }
 }
