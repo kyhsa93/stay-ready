@@ -144,3 +144,9 @@ JDK 21과 Docker 환경에서 `cd backend && ./gradlew test --tests stayready.Ou
 
 - SC-51 → AC-51 → `conflictDoesNotBlockLaterEvent`에서 충돌 원본 보존과 후속 전달 1건, 충돌 재처리 거부를 확인한다.
 - SC-52 → AC-52 → `rollbackBackoffAndManualRecovery`에서 수신 롤백, 1초·3초 경계, 3회 격리와 수동 재처리 성공 1회를 확인한다.
+
+## 운영 API 경계 사전 검증 (#283)
+
+SC-01·11·30 · AC-01·11·30 및 SC-03 · AC-03의 test_error_category는 403·404·409·503·연결 단절·형식 오류를 구별한다. test_server_only는 가상 자격 표식이 번들·오류·로그·저장소·직렬화 속성에 남는지 검사한다.
+
+`python -B -m pytest tests/operator_ui/test_api_boundary.py -q`는 정상 11건 통과, 같은 명령 앞에 `SR_SAMPLE=invalid`를 붙이면 위반 11건 실패를 기대한다. 정적 관측 예시로 단언만 검증하며 실제 MSW·빌드 산출물 검사는 구현 후 별도로 실행한다.
