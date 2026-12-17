@@ -177,15 +177,21 @@ function LiveDetail({
         </section>
       );
   }
-  if (state.status !== "success" || state.data.reservationId !== reservationId)
+  const detail =
+    state.status === "success"
+      ? state.data
+      : changeId && state.status === "error"
+        ? state.previous
+        : undefined;
+  if (!detail || detail.reservationId !== reservationId)
     return <QueryState state="failed" onRetry={refresh} />;
-  const detail = state.data;
   if (changeId && !verified && detail.activeRoomChangeId === changeId)
     setVerified(true);
   if (changeId)
     return detail.activeRoomChangeId === changeId ||
       (verified && detail.activeRoomChangeId === null) ? (
       <RoomChange
+        stale={state.status === "error"}
         onCompleted={onCompleted}
         timeZone={timeZone}
         detail={detail}

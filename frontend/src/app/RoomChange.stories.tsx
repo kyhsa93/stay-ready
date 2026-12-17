@@ -46,3 +46,4 @@ function blocked(blockedReason: string): Story {
 export const Empty = blocked("no-eligible-room");
 export const Unverified = blocked("candidate-source-unknown");
 export const Blocked = blocked("assignment-superseded");
+export const Interrupted = { args: { stale: true } };

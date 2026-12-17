@@ -184,3 +184,77 @@ for (const change of [true, false]) {
     },
   );
 }
+for (const failure of ["503", "network"]) {
+  test("승인 검토 중 U04 일시 장애와 복구 " + failure, async ({ page }) => {
+    await page.clock.install();
+    const calls = await mockProperties(page);
+    const writes: string[] = [];
+    page.on("request", (req) => {
+      if (req.method() === "PUT") writes.push(req.url());
+    });
+    await page.goto(path + "/fault/room-changes/fault");
+    await page.getByRole("radio").check();
+    await page.getByText("승인 검토").click();
+    const dialog = page.getByRole("dialog");
+    const confirm = dialog.getByRole("button", { name: "승인", exact: true });
+    await expect(confirm).toBeEnabled();
+    await page.route(
+      "**/api/v1/properties/ga/arrivals/fault",
+      (route) =>
+        failure === "503"
+          ? route.fulfill({
+              status: 503,
+              json: { code: "unavailable", message: "retry" },
+            })
+          : route.abort(),
+      { times: 1 },
+    );
+    await page.clock.fastForward(5100);
+    await expect(confirm).toBeDisabled();
+    await expect(dialog).toContainText("최신 예약 확인 후");
+    await confirm.dispatchEvent("click");
+    await page.clock.fastForward(5100);
+    await expect(confirm).toBeEnabled();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("radio")).toBeChecked();
+    expect(calls.filter((x) => x.endsWith("/room-changes/fault"))).toHaveLength(
+      1,
+    );
+    expect(writes).toEqual([]);
+  });
+}
+test("U04 장애 복구 후 U06 최초 60초 기한 유지", async ({ page }) => {
+  await page.clock.install();
+  const calls = await mockProperties(page);
+  await page.goto(path + "/progress-checking/room-changes/progress-checking");
+  const checking = page.getByText("재검증 중");
+  await expect(checking).toBeVisible();
+  await page.route(
+    "**/api/v1/properties/ga/arrivals/progress-checking",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { code: "unavailable", message: "retry" },
+      }),
+    { times: 1 },
+  );
+  const fail = page.waitForResponse((r) => r.status() === 503);
+  await page.clock.fastForward(5100);
+  await (await fail).finished();
+  await expect(checking).toBeVisible();
+  const ok = page.waitForResponse(
+    (r) => r.url().endsWith("/arrivals/progress-checking") && r.ok(),
+  );
+  await page.clock.fastForward(5100);
+  await (await ok).finished();
+  await expect(checking).toBeVisible();
+  await page.clock.fastForward(50100);
+  await expect(page.getByText("결과 미확인")).toBeVisible({ timeout: 1500 });
+  const changes = () =>
+    calls.filter((x) => x.endsWith("/room-changes/progress-checking")).length;
+  const count = changes();
+  await page.clock.fastForward(11000);
+  await expect(page.getByText("결과 미확인")).toBeVisible();
+  expect(changes()).toBe(count);
+});

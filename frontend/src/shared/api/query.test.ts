@@ -264,3 +264,41 @@ it("완료 판정은 이전 U04를 정리하고 동일 URL을 즉시 한 번, �
   expect(get).toHaveBeenCalledTimes(5);
   expect(vi.getTimerCount()).toBe(1);
 });
+
+it("U04 연속 일시 장애에만 직전 상세를 제공하고 취소로 확정되면 폐기한다", async () => {
+  vi.useFakeTimers();
+  const data = { reservationId: "A", reservationVersion: 1 };
+  get
+    .mockResolvedValueOnce({ data })
+    .mockResolvedValueOnce({
+      response: { status: 503 },
+      error: { code: "unavailable" },
+    })
+    .mockRejectedValueOnce(new Error())
+    .mockResolvedValueOnce({
+      response: { status: 404 },
+      error: { code: "reservation-cancelled" },
+    });
+  const hook = renderHook(() =>
+    useOperatorQuery({
+      session: "one",
+      operation: "U04",
+      params: { path: { propertyId: "p1", reservationId: "A" } },
+    }),
+  );
+  for (const httpStatus of [503, 0]) {
+    await tick(5000);
+    expect(hook.result.current.state).toMatchObject({
+      status: "error",
+      httpStatus,
+      previous: data,
+    });
+  }
+  await tick(15000);
+  expect(hook.result.current.state).toMatchObject({
+    status: "error",
+    httpStatus: 404,
+    previous: undefined,
+  });
+  expect(get).toHaveBeenCalledTimes(4);
+});

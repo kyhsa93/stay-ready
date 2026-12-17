@@ -8,6 +8,7 @@ import styles from "./change.module.css";
 
 type Schema = StayReady.components["schemas"];
 type ViewProps = {
+  stale?: boolean;
   propertyId: string;
   changeId: string;
   change: Schema["Change"];
@@ -28,6 +29,7 @@ const revocation = new Map(
   }),
 );
 export function ChangeView({
+  stale,
   propertyId,
   changeId,
   change,
@@ -66,7 +68,8 @@ export function ChangeView({
         ? { ok: false, message: "승인 결과 미확인" }
         : undefined;
   function approve() {
-    if (selected && proposals.includes(selected)) void submit(selected);
+    if (!stale && selected && proposals.includes(selected))
+      void submit(selected);
   }
   const revoke = change.operations.find((o) => o.kind === "access-revocation");
   return (
@@ -104,13 +107,14 @@ export function ChangeView({
         )}
         {proposals.length ? (
           <>
+            {stale && <p role="alert">예약 정보 갱신 중 · 승인 보류</p>}
             <h2>대체 객실 선택</h2>
             {proposals.map((p) => (
               <label className={styles.choice} key={p.id}>
                 <input
                   type="radio"
                   name="proposal"
-                  disabled={pending}
+                  disabled={pending || stale}
                   checked={p === selected}
                   onChange={() => setSelected(p)}
                 />
@@ -127,8 +131,12 @@ export function ChangeView({
                     }
                     title={selected.roomLabel + "로 변경할까요?"}
                     pending={pending}
+                    blocked={stale}
                     onConfirm={approve}
                   >
+                    {stale && (
+                      <p role="alert">최신 예약 확인 후 승인할 수 있습니다.</p>
+                    )}
                     <strong>예약 {change.reservationId}</strong>
                     <div className={styles.compare}>
                       <span>이전 {roomId ? roomId + "호" : "미배정"}</span>
@@ -158,7 +166,11 @@ export function ChangeView({
         ) : (
           <h2>변경 상태 · {change.stage}</h2>
         )}
-        <Button variant="secondary" disabled={pending} onClick={refresh}>
+        <Button
+          variant="secondary"
+          disabled={pending || stale}
+          onClick={refresh}
+        >
           다시 조회
         </Button>
       </section>
@@ -166,6 +178,7 @@ export function ChangeView({
   );
 }
 export function RoomChange({
+  stale,
   onCompleted,
   timeZone,
   detail,
@@ -174,6 +187,7 @@ export function RoomChange({
   reason,
   refreshDetail,
 }: {
+  stale: boolean;
   onCompleted: (change: Schema["Change"]) => void;
   timeZone: string;
   detail: Schema["Detail"];
@@ -238,6 +252,7 @@ export function RoomChange({
     );
   return (
     <ChangeView
+      stale={stale}
       key={JSON.stringify([changeId, detail.reservationVersion, detail.roomId])}
       propertyId={propertyId}
       changeId={changeId}

@@ -17,6 +17,8 @@ export const scenarios = [
   })),
   ...Object.entries({
     dialog: "1205호로 변경할까요?",
+    stale: "최신 예약 확인 후 승인할 수 있습니다.",
+    interrupted: "예약 정보 갱신 중 · 승인 보류",
     success: "1205호 승인 기록",
     pending: "승인 요청 중",
     unknown: "승인 결과 미확인",

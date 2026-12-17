@@ -63,7 +63,7 @@ function read(query: Query, signal: AbortSignal) {
 
 type State<T> =
   | { status: "loading" | "timeout" }
-  | { status: "error"; code: string; httpStatus: number }
+  | { status: "error"; code: string; httpStatus: number; previous?: T }
   | { status: "success"; data: T };
 const initial = { status: "loading" } as const;
 const idle = () => initial;
@@ -122,6 +122,19 @@ function createEntry(query: Query) {
       window.clearTimeout(deadline);
     }
   }
+  function failure(httpStatus: number, code: string) {
+    const transient = httpStatus === 0 || httpStatus >= 500;
+    schedule(transient);
+    const previous =
+      query.operation === "U04" && transient
+        ? state.status === "success"
+          ? state.data
+          : state.status === "error"
+            ? state.previous
+            : undefined
+        : undefined;
+    update({ status: "error", httpStatus, code, previous });
+  }
   async function load() {
     if (paused || !running) return;
     if (job && Date.now() >= expires) return timeout();
@@ -133,12 +146,7 @@ function createEntry(query: Query) {
       if (request.signal.aborted) return;
       if (job && Date.now() >= expires) return timeout();
       if (!data) {
-        schedule(response.status >= 500);
-        update({
-          status: "error",
-          code: error.code,
-          httpStatus: response.status,
-        });
+        failure(response.status, error.code);
         return;
       }
       const polling =
@@ -155,8 +163,7 @@ function createEntry(query: Query) {
       update({ status: "success", data });
     } catch {
       if (request.signal.aborted) return;
-      schedule(true);
-      update({ status: "error", code: "network-error", httpStatus: 0 });
+      failure(0, "network-error");
     }
   }
   function refresh() {
