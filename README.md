@@ -175,6 +175,16 @@ curl -fsS http://127.0.0.1:13001/api/v1/properties/p1/arrivals/A
 
 브라우저에서 [서울의 예약 A](http://127.0.0.1:13001/properties/p1/arrivals/A)를 엽니다. 1203호의 준비 상태와 마지막 검사 시각을 확인합니다. 브라우저의 변경 요청은 로컬 주소와 공개 포트가 일치할 때만 전달됩니다. 확인 후 같은 셸에서 `docker compose -p stayready-operator down`을 실행합니다. 다른 테스트를 시작하기 전에 위 환경 변수를 해제하거나 새 셸을 엽니다.
 
+### 모드별 결과 재현
+
+[검사 환경과 결과](tests/README.md#모드별-모의-원본과-화면-대조-339)에 따라 Chromium과 Python 의존성을 설치하고 저장소 루트에서 실행합니다.
+
+```sh
+RUN_PROFILE_CHECK=1 python -B -m pytest -qs tests/profile_check.py
+```
+
+기본·demo·random·chaos를 순서대로 별도 프로젝트에서 기동하고 검사한 프로젝트의 볼륨만 제거합니다. 같은 시드의 취소 2건을 random에서는 2회, 중복 확률 1인 chaos에서는 4회 전달합니다. 두 모드 모두 수신은 2건이고 신규 안내는 없습니다. [사건별 추적](simulator/trace.md)과 [일시정지·재개 및 초기화](simulator/compose.md)도 확인할 수 있습니다.
+
 ### 로컬에서 개발
 
 JDK 21을 준비하고 저장소 루트에서 다음 명령을 실행합니다. Gradle은 Wrapper가 내려받습니다.
