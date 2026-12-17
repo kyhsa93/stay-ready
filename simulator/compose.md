@@ -71,3 +71,7 @@ python3 -m simulator.local_control "$project" random
 - candidate-taken은 검토 중인 제안의 지점·등급·기간에 해당하는 공실 재조회 시 다른 예약으로 배정을 변경한다. candidate-occupied 로그의 eventId로 PMS 변경 내역을 확인한다.
 
 시뮬레이터의 JSON 로그에서 kind가 fault인 행의 sequence와 target으로 장애 적용 순서와 대상을 확인한다. 종료 시 target이 null이면 해당 요청이 없어 주입하지 못했다. 보류 중인 이벤트는 DB에 미전송 상태로 남고 프로세스를 재시작하면 추첨과 일회성 장애 선택이 초기화된다.
+
+## 테스트 이미지의 수명
+
+격리 프로젝트의 configure가 simulator 이미지를 한 번 빌드한다. seed, simulator, event-generator는 같은 프로젝트의 configure 이미지 태그를 로컬에서 사용한다. Compose 기본 프로젝트별 이미지 이름을 사용하므로 호환 모드로 이름 구분자를 변경하지 않는다. 자동 검사는 임시 프로젝트를 최종 정리할 때만 `down --volumes --rmi local`을 사용한다. 일반 종료와 재기동 사이에는 볼륨과 이미지를 유지한다.
