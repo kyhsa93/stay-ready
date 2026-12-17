@@ -228,6 +228,21 @@ SC-56 → AC-56 → [ServiceLimitTests](kotlin/ServiceLimitTests.kt)를 JDK 21�
 
 ## U03·U04 조회 시점 판정
 
+SC/AC-01·11 (#463)의 당일 목록은 `python -B -m pytest -q tests/arrival_page_bound.py`로 기존 전체 적재 호출이 제거됐는지 확인한다. E2E 환경에서 `python -B -m pytest -q tests/e2e/test_arrival_pages.py`로 같은 입실 시각의 예약 501건에 대해 31건씩 조회한 결과를 필터별 기대 순서와 대조하고 요약 및 잘못된 커서 사용을 확인한다. 정적 검사는 SQL 반환 행 수나 실행 비용을 측정하지 않는다.
+
+JDK 21에서 `cd backend && RUN_ARRIVAL_SCALE=1 ./gradlew test --rerun --tests stayready.ArrivalScaleTests --info`로 첫 페이지의 SQL과 실행 계획을 비교한다. 관측 없는 당일 예약 10만 건에서 기존 10만 행과 변경 후 51행을 읽었다. 실행 스레드의 할당량은 189,819,352→123,064바이트였다. 새 실행 계획은 arrival_by_time 인덱스에서 예약을 제한한 뒤 관측을 결합한다. 관측이 여러 건이면 실제 결합 행 수는 늘어난다.
+
+[규모별 HTTP 실험](scale.md)의 SCALE_DAYS=1, `-k 100000` 조건에서 첫 페이지 64회씩 3회 측정했다. 변경 전 요청 예외가 나온 조건에서 변경 후 오류는 0건이고 p95 중앙값은 22.8ms였다. 필터가 희소하거나 전체 요약을 요청하면 한 번에 읽는 행은 제한해도 하루 전체를 순회할 수 있다.
+
+### 기존 MySQL 인덱스 적용 (#463)
+
+신규 Compose는 schema.sql에서 생성한다. 기존 프로젝트는 쓰기를 멈추고 여유 디스크를 확인한 뒤 다음 명령으로 적용한다. 동일 이름과 열 순서가 있으면 건너뛴다. 이름만 같고 열이 다르면 자동 교체하지 않고 오류로 중단한다.
+
+```sh
+docker compose exec -T database sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u stayready stayready' < database/arrival-index.sql
+```
+
+
 SC-01·TC-01과 SC-10·TC-10의 목록·상세 비교는 `bash tools/e2e/run.sh -k test_u03_u04_current_assessment`로 재현한다. 입실 30분 전 정비 관측 후 119초와 120초, 만료 전 원본 조회 실패, 객실 미배정을 각각 검사한다. 목록과 상세의 준비 상태·우선순위·사유가 일치하고 상세의 권장 조치와 조건 상태가 맞아야 한다. 조회 전후 예약, 관측, 검사, 외부 작업은 동일해야 한다.
 
 ## 워크플로와 입실 검사 실행기 (#268)

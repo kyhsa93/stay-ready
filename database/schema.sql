@@ -28,6 +28,7 @@ CREATE TABLE arrival (
     CHECK (reservation_status <> 'cancelled' OR readiness = 'excluded'),
     FOREIGN KEY (property_id) REFERENCES property(property_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+CREATE INDEX arrival_by_time ON arrival(property_id,check_in_date,reservation_status,check_in_at,reservation_id);
 CREATE INDEX arrival_dashboard ON arrival(property_id, check_in_date, priority, check_in_at, reservation_id);
 
 CREATE TABLE readiness_check (
