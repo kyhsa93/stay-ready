@@ -250,7 +250,9 @@ def verify_examples(page, address, sql, capture):
             expect(row).to_contain_text(f"{room}호")
             expect(row).to_contain_text(labels[status])
             if status == "not-ready":
-                expect(row).to_contain_text("청소 미완료")
+                reason = "객실 사용 불가" if rid == "SAMPLE-1207" else "청소 미완료"
+                expect(row).to_contain_text(reason)
+                expect(row).not_to_contain_text("out-of-service")
                 expect(row).not_to_contain_text("cleaning-incomplete")
         capture("default-" + prop)
         for rid, room, status in sorted(expected):
