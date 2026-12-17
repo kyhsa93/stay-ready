@@ -52,7 +52,12 @@ def services(run, mode, cli=False):
 def test_default(run):
     enabled = services(run, "")
     assert {"frontend", "backend", "database", "localstack"} <= enabled.keys()
-    assert not {"simulator", "event-generator"}.intersection(enabled)
+    assert "event-generator" not in enabled
+    assert "simulator" in enabled
+    assert not enabled["simulator"].get("ports")
+    dependency = enabled["backend"]["depends_on"]["simulator"]
+    assert dependency["condition"] == "service_healthy"
+    assert dependency.get("required", True)
     assert not {"MYSQL_PWD", "E2E_TOKENS"}.intersection(enabled["backend"]["environment"])
 
 

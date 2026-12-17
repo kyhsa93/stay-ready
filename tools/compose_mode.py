@@ -17,7 +17,6 @@ def configure():
     requested = os.environ.get("REQUESTED_PROFILES", "")
     if len(selected) > 1 or (requested and requested != mode):
         sys.exit("COMPOSE_PROFILES 또는 --profile에 시뮬레이션 모드 하나만 지정하세요.")
-    config = {}
     if mode:
         try:
             validate(dict(os.environ, SIM_MODE=mode))
@@ -29,11 +28,15 @@ def configure():
         anchor = ROOT / f"{mode}.origin"
         if not anchor.exists():
             anchor.write_text(datetime.now(timezone.utc).isoformat())
-        urls = {service: f"http://simulator:{port}" for service, port in PORTS.items()}
-        urls["app"] = "http://backend:8080"
-        config = dict(SIM_NETWORK="compose", SIM_CLOCK_ORIGIN=anchor.read_text(),
-                      SIM_PROPERTY_COUNT=int(os.environ["SIM_PROPERTY_COUNT"]),
-                      E2E_CLOCK=clock.isoformat(), E2E_URLS=json.dumps(urls))
+    else:
+        clock = datetime.now(timezone.utc)
+        anchor = ROOT / "default.origin"
+        anchor.write_text(clock.isoformat())
+    urls = {service: f"http://simulator:{port}" for service, port in PORTS.items()}
+    urls["app"] = "http://backend:8080"
+    config = dict(SIM_NETWORK="compose", SIM_CLOCK_ORIGIN=anchor.read_text(),
+                  SIM_PROPERTY_COUNT=int(os.environ["SIM_PROPERTY_COUNT"]) if mode else 2,
+                  E2E_CLOCK=clock.isoformat(), E2E_URLS=json.dumps(urls))
     (ROOT / "mode").write_text(mode)
     (ROOT / "simulation.properties").write_text(
         "".join(f"{key}={value}\n" for key, value in config.items())
