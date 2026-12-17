@@ -256,6 +256,12 @@ bash tools/e2e/run.sh -k 'test_fault_revokes_old_grant_while_operator_withholds_
 | SC-40·AC-40 | 같은 ID를 발신자별로 분리하고 중단 후 누락된 구독자만 복구한다 |
 | SC-41·AC-41 | 접수 거절 뒤 복구와 429의 Retry-After를 대조한다. 대기 9초에는 재전송하지 않고 10초에 같은 웹훅을 전달한다 |
 
+### 비동기 처리 현황 (#265)
+
+저장소 루트에서 MySQL 클라이언트로 가상 DB에 접속한 뒤 `source backend/src/main/resources/workflow-metrics.sql`로 현황을 읽는다. 기본 기준은 조회 시점의 UTC다. 고정 시계의 경우 같은 세션에서 `SET @observed_at = '2026-12-16 06:30:00';`으로 가상 UTC를 지정하고 확인 후 `SET @observed_at = NULL;`로 되돌린다. outbox/all은 내부 발신 합계이고 inbox의 readiness와 room-change는 각 구독자의 현황이다.
+
+REQ-08 · SC-40·41 · TC-40·41의 추가 검사다. JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.InboxRecoveryTests.metricsTrackUnresolvedWork`로 실행한다. [MySQL 검사](kotlin/InboxRecoveryTests.kt)는 가상 UTC 시각에 내부 발신 2건과 외부 수신 1건을 사용한다. 내부 발신 미전달 및 구독자별 미처리 수에는 격리도 포함한다. 가장 오래 기다린 초, 미해결 실패 시도 합, 재시도 대상과 격리 건수를 구별하고 복구 후 0을 확인한다. 누적 이력은 측정하지 않는다. 작업과 구독자 외 태그나 본문이 출력되면 실패한다.
+
 ### PMS 모의 원본 제어 (#333)
 
 Docker와 E2E Python 의존성을 준비하고 루트에서 `python -B -m pytest -p no:cacheprovider tests/sim_events.py -q`를 실행한다. 격리된 MySQL과 루프백 HTTP를 사용하며 웹훅 전송 응답만 503, 202 순서로 대체한다.
