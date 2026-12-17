@@ -2,6 +2,7 @@
 from uuid import uuid4
 
 import os
+from datetime import datetime
 
 import pytest
 
@@ -28,6 +29,14 @@ def test_example_recheck(run):
             origin = start(run)
             api = pw.request.new_context(base_url=origin)
             headers = {"Origin": origin, "Idempotency-Key": str(uuid4())}
+
+            def between_batches():
+                summary = api.get(path + "/readiness-summary")
+                assert summary.ok
+                now = datetime.fromisoformat(summary.json()["asOf"].replace("Z", "+00:00"))
+                return 5 <= now.second <= 40
+
+            until(between_batches, 40)
             first = api.post(target, headers=headers)
             assert first.status == 201
             check = first.json()["id"]
