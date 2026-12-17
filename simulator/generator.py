@@ -9,6 +9,7 @@ from collections import deque
 from http.client import HTTPConnection, HTTPException
 from random import Random
 from .planning import plan
+from .demo import start_demo
 from datetime import datetime, timedelta
 from decimal import Decimal
 from threading import Event
@@ -176,7 +177,10 @@ def main():
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
     validate(os.environ)
-    if os.environ["SIM_MODE"] in ("random", "chaos"):
+    if os.environ["SIM_MODE"] == "demo":
+        event = start_demo(transport(os.environ))
+        print(json.dumps(dict(kind="demo", eventId=event)), flush=True)
+    elif os.environ["SIM_MODE"] in ("random", "chaos"):
         worker = Generator(os.environ, transport(os.environ),
                            lambda row: print(json.dumps(row), flush=True), time.monotonic)
         signal.signal(signal.SIGUSR1, lambda *_: worker.pause())
