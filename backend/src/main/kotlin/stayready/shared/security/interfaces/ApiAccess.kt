@@ -26,6 +26,13 @@ class ApiAccess(
         buildMap {
             val config = mapper.readTree(env.getProperty("E2E_TOKENS", "{}"))
             require(config.isObject)
+            val producerCount =
+                if (env.getProperty("SIM_NETWORK") == "compose") {
+                    env.getProperty("SIM_PROPERTY_COUNT")?.toIntOrNull()?.takeIf { it in 1..10 } ?: 1
+                } else {
+                    1
+                }
+            val producerProperties = (1..producerCount).map { "p$it" }.toSet()
             for ((actor, token) in config.properties()) {
                 require(actor in operators || actor in evaluators || actor in producers || actor == "worker")
                 require(token.isString && token.asString().isNotBlank())
@@ -33,6 +40,7 @@ class ApiAccess(
                     when (actor) {
                         "both", "evaluator" -> setOf("p1", "p2")
                         "empty" -> emptySet()
+                        in producers -> producerProperties
                         else -> setOf("p1")
                     }
                 require(put(token.asString(), AccessScope(actor, properties)) == null)

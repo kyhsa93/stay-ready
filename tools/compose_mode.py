@@ -32,6 +32,7 @@ def configure():
         urls = {service: f"http://simulator:{port}" for service, port in PORTS.items()}
         urls["app"] = "http://backend:8080"
         config = dict(SIM_NETWORK="compose", SIM_CLOCK_ORIGIN=anchor.read_text(),
+                      SIM_PROPERTY_COUNT=int(os.environ["SIM_PROPERTY_COUNT"]),
                       E2E_CLOCK=clock.isoformat(), E2E_URLS=json.dumps(urls))
     (ROOT / "mode").write_text(mode)
     (ROOT / "simulation.properties").write_text(

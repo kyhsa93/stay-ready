@@ -269,6 +269,10 @@ Docker와 E2E Python 의존성을 준비하고 루트에서 `python -B -m pytest
 
 SC-11·36·41 / AC-11·36·41의 공통 기동 조건을 `cd backend && ./gradlew test --tests stayready.StartupSettingsTests`로 검사한다. MockEnvironment와 모의 시크릿 조회기를 사용해 업무·Compose·루프백 설정, 필수 키, 경계값, 모드 충돌, URL과 시각, 오류 키 일괄 보고 및 예외 내 민감값 비노출을 확인한다. 일반 설정 오류와 명시적 E2E는 원격 조회 0회, 정상 업무 기동과 조회 후 토큰 오류는 1회다. 실제 프로세스의 기동·로그와 인증 회귀는 위 #345 절차로 별도 확인한다.
 
+### Compose 모의 발신자 지점 범위 (#359)
+
+SC-36·39·40 및 AC-36·39·40의 [웹훅 접근 검사](kotlin/ComposeWebhookScopeTests.kt)는 Java 21에서 `cd backend && ./gradlew test --tests stayready.ComposeWebhookScopeTests`로 실행한다. 지점 세 곳을 설정한 Compose에서 모의 발신자 네 역할의 범위와 p2·p3 예약 변경 본문 수락을 확인한다. p4, 발신자 불일치, 제한 운영 계정의 p2 접근과 일반 모드 발신자의 p2 요청은 403이어야 한다.
+
 ### Compose 기동 범위 (#332)
 
 Python 3.11 이상과 pytest, Docker Compose v2가 필요하다. 루트에서 `python -B -m pytest tests/compose_startup.py -q`로 기본 구성, CLI와 환경 변수로 고른 세 프로필의 서비스 집합, 포트 격리와 생성기 의존 조건을 검사한다. 실제 기동 7건은 기본적으로 건너뛴다.
