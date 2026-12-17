@@ -2,6 +2,7 @@ package stayready
 
 import org.junit.jupiter.api.Test
 import org.springframework.context.annotation.AnnotationConfigApplicationContext
+import org.springframework.dao.CannotAcquireLockException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.testcontainers.mysql.MySQLContainer
@@ -43,6 +44,38 @@ class InboxRecoveryTests {
     }
 
     private fun JdbcTemplate.number(sql: String) = queryForObject(sql, Int::class.java)
+
+    @Test
+    fun receiptDeadlockAllowsImmediateReselection() {
+        database { jdbc, tx ->
+            val bus = receiver(jdbc, tx)
+            assertEquals(Receipt.ACCEPTED, bus.receive(event, now))
+            val blocked =
+                object : JdbcTemplate(requireNotNull(jdbc.dataSource)) {
+                    override fun update(
+                        sql: String,
+                        vararg args: Any?,
+                    ): Int {
+                        if (sql.startsWith("INSERT INTO subscriber_receipt")) throw CannotAcquireLockException("receipt")
+                        return super.update(sql, *args)
+                    }
+                }
+            var calls = 0
+            try {
+                JdbcEventStore(blocked, tx, bus, eventBusOf()).consumeNext(target, now) { calls++ }
+            } catch (failure: CannotAcquireLockException) {
+                assertEquals("receipt", failure.message)
+            }
+            assertEquals(0, calls)
+            assertEquals(0, jdbc.number("SELECT COUNT(*) FROM subscriber_receipt"))
+            assertEquals(0, jdbc.number("SELECT COUNT(*) FROM subscriber_retry"))
+            val store = JdbcEventStore(jdbc, tx, bus, eventBusOf())
+            assertEquals(true, store.consumeNext(target, now) { calls++ })
+            assertEquals(false, store.consumeNext(target, now) { calls++ })
+            assertEquals(1, calls)
+            assertEquals(1, jdbc.number("SELECT COUNT(*) FROM subscriber_receipt"))
+        }
+    }
 
     @Test
     fun isolatedRetriesSurviveRestart() {
