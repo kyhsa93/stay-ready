@@ -1,6 +1,5 @@
 package stayready.reporting.application.worker
 
-import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
@@ -14,11 +13,11 @@ import stayready.dispatch.application.command.ExecuteOperationCommand
 import stayready.readiness.application.command.ExecuteCheckCommand
 import stayready.readiness.application.worker.OperationConfirmationWorker
 import stayready.readiness.application.worker.WebhookDeliveryWorker
+import stayready.reporting.application.WorkflowTasks
 import stayready.reporting.application.control.LocalControls
 import stayready.shared.cqrs.application.CommandBus
 import java.time.Clock
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -35,10 +34,10 @@ class WorkflowWorker(
     access: AccessPreparationWorker,
     notices: ChangeNoticeWorker,
     finals: FinalCheckWorker,
+    private val executor: WorkflowTasks,
     private val controls: LocalControls? = null,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val executor = Executors.newVirtualThreadPerTaskExecutor()
     private val revision = AtomicLong()
     private val jobs =
         listOf<() -> Boolean>(
@@ -81,7 +80,7 @@ class WorkflowWorker(
                                 log.error("작업 처리 실패", e)
                                 false
                             }
-                        }, executor)
+                        }, executor::execute)
                 }
             }
         }
@@ -99,10 +98,5 @@ class WorkflowWorker(
             idle = if (before == revision.get() && (runnableOnly || work.all { it.isDone })) idle + 1 else 0
             check(System.nanoTime() < deadline)
         }
-    }
-
-    @PreDestroy
-    fun stop() {
-        executor.shutdownNow()
     }
 }

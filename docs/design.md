@@ -63,6 +63,14 @@ domain은 프레임워크 없이 상태 전이와 금지 조건을 판정한다.
 
 화면의 의존 방향은 app → widgets → features → entities → shared다. 동급 기능은 상위에서 공개 API로 조합한다. [프론트엔드 검사](frontend-checks.md)에 따라 OpenAPI 변경 시 npm run api:generate로 src/shared/api/generated/를 갱신하고 api:check로 비교한다. shared/api에서 openapi-fetch와 Zod로 경계를 검사한다. 서버 전용 토큰과 판정 로직은 브라우저로 전달하지 않는다.
 
+## 워크플로와 입실 검사의 실행 계약 (SC-57·AC-57)
+
+WorkflowWorker에는 `reporting.application.WorkflowTasks`, ExecuteCheckCommandHandler에는 `readiness.application.CheckTasks`를 생성자로 주입한다. 두 계약 모두 `execute(task: Runnable)`만 제공한다. 업무 코드는 실행기를 만들거나 닫지 않고 주입된 메서드로 비동기 작업을 제출한다. 기존 워크플로 슬롯과 입실 검사의 출입 조회 대기 조건은 유지한다. 부모 스레드의 트랜잭션을 작업에 전달하지 않는다.
+
+각 컨텍스트의 infrastructure가 작업마다 새 Java 21 가상 스레드를 실행하는 전용 실행기를 소유한다. 이름은 각각 `stayready-workflow-`, `stayready-check-` 뒤에 일련번호를 붙인다. 새 shared 모듈이나 컨텍스트 간 구현 의존성을 추가하지 않는다. 내부 실행기를 Executor 빈으로 노출하지 않고 Spring MVC의 applicationTaskExecutor 선택을 유지한다. 컨텍스트 종료 시 새 제출을 거부하고 진행 작업을 중단한 뒤 종료를 확인한다. 유예 시간과 재시작 후 업무 복구는 #270에서 다룬다.
+
+검증 시 실제 HTTP 요청과 함께 워크플로 작업 본문, 출입 조회 본문에서 스레드 이름과 isVirtual()을 기록한다. 두 작업이 각 접두사의 가상 스레드에서 실행되고 MVC가 두 실행기를 사용하지 않는지 확인한다. SC-01의 준비 완료와 SC-07의 같은 단계 알림 1건을 대조한다. 별도 실행에서는 두 작업을 시작한 뒤 컨텍스트를 닫는다. 종료 반환 시 두 진행 카운터가 모두 0이고 보관한 두 계약 참조로 다시 제출하면 RejectedExecutionException이 발생하며 작업 본문 실행은 0건이어야 한다.
+
 ## MVC 요청 실행과 서버 수명 (SC-54·AC-54)
 
 Java 21 내장 서버에서 application.properties의 spring.threads.virtual.enabled 기본값을 true로 두고 비교 환경에서만 false로 덮어쓴다. spring.main.keep-alive=true로 요청이 없는 동안에도 서버를 유지한다. 실행 방식은 서버 설정에서 선택하고 업무 처리기의 동기 호출과 트랜잭션 경계, HTTP 계약은 유지한다.

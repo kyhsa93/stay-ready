@@ -2,6 +2,7 @@ package stayready.readiness.application.command
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
+import stayready.readiness.application.CheckTasks
 import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.adapter.PmsAdapter
 import stayready.readiness.application.event.CheckCompletedEvent
@@ -25,6 +26,7 @@ import java.util.concurrent.TimeUnit
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ExecuteCheckCommandHandler(
+    private val tasks: CheckTasks,
     private val queue: CheckQueue,
     private val commandBus: CommandBus,
     private val tx: Transactions,
@@ -104,7 +106,7 @@ class ExecuteCheckCommandHandler(
         val access =
             CompletableFuture.supplyAsync(
                 { grants.grants(property, id).toGrantObservation() },
-                { task -> Thread.startVirtualThread(task) },
+                tasks::execute,
             )
         val condition = housekeeping.condition(property, room)?.toObservation()
         val notice = notices.notices(property, id, version).toNoticeObservation()
