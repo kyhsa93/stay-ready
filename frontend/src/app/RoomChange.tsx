@@ -1,7 +1,8 @@
 "use client";
-import { useRef, useState } from "react";
-import { operatorClient, useOperatorQuery, type StayReady } from "@/shared/api";
+import { useState } from "react";
+import { useOperatorQuery, type StayReady } from "@/shared/api";
 import { ConfirmDialog, Button, QueryState, Badge } from "@/shared/ui";
+import { useApproval } from "./ApprovalRecovery";
 import styles from "./change.module.css";
 
 type Schema = StayReady.components["schemas"];
@@ -43,53 +44,28 @@ export function ChangeView({
           ? "객실 변경 처리 차단"
           : "선택 가능한 제안 없음";
   const [selected, setSelected] = useState<Schema["Proposal"]>();
+  const { last, retry, pending, eligible, submit, refresh } = useApproval(
+    propertyId,
+    changeId,
+    onRefresh,
+  );
   const proposals =
     change.stage === "review"
       ? change.proposals.filter(
           (p) =>
-            p.status === "pending" && p.expectedReservationVersion === version,
+            eligible(p) &&
+            p.status === "pending" &&
+            p.expectedReservationVersion === version,
         )
       : [];
-  const lock = useRef(false);
-  const [pending, setPending] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; message: string }>();
-  async function approve() {
-    if (!selected || !proposals.includes(selected) || lock.current) return;
-    lock.current = true;
-    setPending(true);
-    const {
-      id: proposalId,
-      expectedReservationVersion,
-      roomId: target,
-    } = selected;
-    let outcome = { ok: false, message: "승인 결과 미확인" };
-    try {
-      const { data, response } = await operatorClient.PUT(
-        "/api/v1/properties/{propertyId}/room-changes/{changeId}/proposals/{proposalId}/approval",
-        {
-          params: { path: { propertyId, changeId, proposalId } },
-          body: { expectedReservationVersion },
-          signal: AbortSignal.timeout(15000),
-        },
-      );
-      if (
-        data &&
-        [200, 201].includes(response.status) &&
-        data.changeId === changeId &&
-        data.proposalId === proposalId &&
-        data.roomId === target &&
-        data.expectedReservationVersion === expectedReservationVersion
-      ) {
-        outcome = { ok: true, message: selected.roomLabel + " 승인 기록" };
-      } else if (response.status === 409)
-        outcome.message = "이 제안은 더 이상 유효하지 않습니다.";
-      else if (response.status === 503) outcome.message = "승인 요청 미접수";
-    } catch {
-      outcome.message = "승인 결과 미확인";
-    }
-    setSelected(undefined);
-    setPending(false);
-    setResult(outcome);
+  const result =
+    last?.state === "accepted"
+      ? { ok: true, message: last.proposal.roomLabel + " 승인 기록" }
+      : last?.state === "unknown"
+        ? { ok: false, message: "승인 결과 미확인" }
+        : undefined;
+  function approve() {
+    if (selected && proposals.includes(selected)) void submit(selected);
   }
   const revoke = change.operations.find((o) => o.kind === "access-revocation");
   return (
@@ -102,7 +78,20 @@ export function ChangeView({
         {revoke && <div>이전 권한 회수 · {revocation.get(revoke.status)}</div>}
       </section>
       <section>
-        {result ? (
+        {change.proposals
+          .filter((p) => p.status === "superseded")
+          .map((p) => (
+            <p key={p.id}>{p.roomLabel} · 이전 승인 제안 대체됨</p>
+          ))}
+        {last?.state === "conflict" && (
+          <p role="alert">이 제안은 더 이상 유효하지 않습니다.</p>
+        )}
+        {retry && (
+          <p role="alert">
+            {last?.state === "missing" ? "승인 미확인" : "승인 요청 미접수"}
+          </p>
+        )}
+        {result && (
           <div role={result.ok ? "status" : "alert"}>
             <h2>{result.message}</h2>
             <p>
@@ -111,7 +100,8 @@ export function ChangeView({
                 : "변경 상태를 다시 조회하세요."}
             </p>
           </div>
-        ) : proposals.length ? (
+        )}
+        {proposals.length ? (
           <>
             <h2>대체 객실 선택</h2>
             {proposals.map((p) => (
@@ -131,7 +121,9 @@ export function ChangeView({
                 <p role="status">승인 대상 · {selected.roomLabel}</p>
                 <div className={styles.approve}>
                   <ConfirmDialog
-                    trigger="승인 검토"
+                    trigger={
+                      retry?.id === selected.id ? "재승인 검토" : "승인 검토"
+                    }
                     title={selected.roomLabel + "로 변경할까요?"}
                     pending={pending}
                     onConfirm={approve}
@@ -147,7 +139,8 @@ export function ChangeView({
               </>
             )}
           </>
-        ) : change.stage === "review" || change.stage === "blocked" ? (
+        ) : result && change.stage === "review" ? null : change.stage ===
+            "review" || change.stage === "blocked" ? (
           <>
             <Badge tone="urgent">긴급</Badge>
             <h2>{blockedMessage}</h2>
@@ -164,7 +157,7 @@ export function ChangeView({
         ) : (
           <h2>변경 상태 · {change.stage}</h2>
         )}
-        <Button variant="secondary" disabled={pending} onClick={onRefresh}>
+        <Button variant="secondary" disabled={pending} onClick={refresh}>
           다시 조회
         </Button>
       </section>

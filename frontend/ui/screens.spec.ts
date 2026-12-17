@@ -1,3 +1,4 @@
+import { recover } from "./recovery";
 import { mockProperties } from "./properties";
 import { test, expect } from "@playwright/test";
 import { inspectLayout } from "./layout";
@@ -52,6 +53,8 @@ for (const scenario of scenarios) {
           { times: 1 },
         );
       const response = await page.goto(scenario.path);
+      if (scenario.name.startsWith("recovery-"))
+        await recover(page, scenario.name.slice(9));
       if (scenario.name.startsWith("approval-")) {
         await page.route("**/proposals/P/approval", async (route) => {
           if (scenario.name === "approval-pending") return;
