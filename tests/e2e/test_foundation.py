@@ -9,13 +9,13 @@ def test_mysql_schema_and_fk(env):
         env.sql(
             "SELECT COUNT(*) n FROM information_schema.tables WHERE table_schema=DATABASE()"
         )[0]["n"]
-        == 31
+        == 33
     )
     assert (
         env.sql(
             "SELECT COUNT(*) n FROM information_schema.triggers WHERE trigger_schema=DATABASE()"
         )[0]["n"]
-        == 3
+        == 6
     )
     before = env.snapshot("property", "mock_room")
     with pytest.raises(IntegrityError):
@@ -58,3 +58,30 @@ def test_db_sql_returns_list_for_empty_and_populated_queries(env):
     assert env.sql(query) == []
     env.sql("INSERT INTO mock_room VALUES ('p1','R','1203','standard')")
     assert env.sql(query) == [{"property_id": "p1"}]
+
+
+def test_pending_backfill(env):
+    from pathlib import Path
+
+    import pymysql
+    from pymysql.constants import CLIENT
+
+    env.sql("DROP VIEW subscriber_pending_ready")
+    env.sql("DROP TRIGGER enqueue_inbox")
+    env.sql("INSERT INTO event_inbox VALUES ('pms','first','p1','test',JSON_OBJECT(),NOW(6)),"
+            "('pms','later','p1','test',JSON_OBJECT(),NOW(6)),"
+            "('readiness','internal','p1','test',JSON_OBJECT(),NOW(6))")
+    env.sql("INSERT INTO subscriber_receipt VALUES ('room-change','pms','first',NOW(6))")
+    script = (Path(__file__).resolve().parents[2] / "database/pending.sql").read_text()
+    for _ in range(2):
+        with pymysql.connect(**env.config, client_flag=CLIENT.MULTI_STATEMENTS) as db:
+            with db.cursor() as cursor:
+                cursor.execute(script)
+                while cursor.nextset():
+                    pass
+        rows = env.sql("SELECT subscriber,event_id FROM subscriber_pending_ready ORDER BY subscriber,event_id")
+        assert [(r["subscriber"], r["event_id"]) for r in rows] == [
+            ("readiness", "first"), ("readiness", "later"),
+            ("room-change", "internal"), ("room-change", "later"),
+        ]
+        assert env.sql("SELECT COUNT(*) n FROM subscriber_receipt") == [{"n": 1}]
