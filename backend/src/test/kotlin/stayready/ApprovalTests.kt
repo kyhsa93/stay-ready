@@ -17,9 +17,6 @@ import stayready.change.application.worker.ProposalRefreshWorker
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.command.ExecuteOperationCommand
 import stayready.dispatch.application.support.GuestNoticeFactory
-import stayready.platform.application.Transactions
-import stayready.platform.application.VirtualClock
-import stayready.platform.application.bus.CommandBus
 import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.adapter.PmsAdapter
 import stayready.readiness.application.command.CheckTicket
@@ -33,6 +30,9 @@ import stayready.readiness.domain.Observation
 import stayready.readiness.domain.ReadinessEvidence
 import stayready.readiness.domain.ReadinessPolicy
 import stayready.readiness.domain.RoomCondition
+import stayready.shared.clock.application.VirtualClock
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.transaction.application.Transactions
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
 import java.net.URI

@@ -6,7 +6,7 @@ import stayready.change.application.command.ProposalBasis
 import stayready.change.application.command.ProposalState
 import stayready.change.application.command.PublishProposalsCommand
 import stayready.change.application.support.CandidateEvidenceCollector
-import stayready.platform.application.bus.CommandBus
+import stayready.shared.cqrs.application.CommandBus
 import java.time.Clock
 
 @Component

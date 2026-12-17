@@ -3,9 +3,9 @@ package stayready
 import org.junit.jupiter.api.Test
 import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.mock.env.MockEnvironment
-import stayready.platform.application.BusinessDay
-import stayready.platform.application.VirtualClock
-import stayready.platform.infrastructure.ClockConfiguration
+import stayready.shared.arrival.application.BusinessDay
+import stayready.shared.clock.application.VirtualClock
+import stayready.shared.clock.infrastructure.ClockConfiguration
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant

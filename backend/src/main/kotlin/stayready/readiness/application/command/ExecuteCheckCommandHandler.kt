@@ -2,13 +2,6 @@ package stayready.readiness.application.command
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import stayready.platform.application.GrantSource
-import stayready.platform.application.HousekeepingSource
-import stayready.platform.application.NoticeSource
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.CommandHandler
-import stayready.platform.application.bus.EventBus
 import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.adapter.PmsAdapter
 import stayready.readiness.application.event.CheckCompletedEvent
@@ -16,6 +9,13 @@ import stayready.readiness.application.support.ResponsePolicy
 import stayready.readiness.domain.CheckFindings
 import stayready.readiness.domain.ReadinessEvidence
 import stayready.readiness.domain.ReadinessPolicy
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.CommandHandler
+import stayready.shared.cqrs.application.EventBus
+import stayready.shared.integration.application.GrantSource
+import stayready.shared.integration.application.HousekeepingSource
+import stayready.shared.integration.application.NoticeSource
+import stayready.shared.transaction.application.Transactions
 import java.time.Clock
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap

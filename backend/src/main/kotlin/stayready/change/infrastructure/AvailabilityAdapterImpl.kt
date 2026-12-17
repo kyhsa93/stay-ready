@@ -5,10 +5,10 @@ import stayready.change.application.adapter.AvailabilityAdapter
 import stayready.change.domain.Availability
 import stayready.change.domain.AvailableRoom
 import stayready.change.domain.StayRequest
-import stayready.platform.application.ServiceClient
-import stayready.platform.application.Snapshot
-import stayready.platform.application.fieldText
-import stayready.platform.application.snapshot
+import stayready.shared.http.application.ServiceClient
+import stayready.shared.http.application.Snapshot
+import stayready.shared.http.application.fieldText
+import stayready.shared.http.application.snapshot
 import tools.jackson.databind.json.JsonMapper
 
 @Component

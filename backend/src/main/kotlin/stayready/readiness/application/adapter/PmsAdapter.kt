@@ -1,6 +1,6 @@
 package stayready.readiness.application.adapter
 
-import stayready.platform.application.Snapshot
+import stayready.shared.http.application.Snapshot
 import java.time.LocalDate
 
 interface PmsAdapter {

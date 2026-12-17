@@ -13,10 +13,10 @@ import stayready.change.application.command.ApproveRoomCommand
 import stayready.change.application.command.ApproveRoomResult
 import stayready.change.application.query.GetApprovalQuery
 import stayready.change.domain.Refusal
-import stayready.platform.application.AccessScope
-import stayready.platform.application.ApiFailure
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.QueryBus
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.QueryBus
+import stayready.shared.security.application.AccessScope
+import stayready.shared.security.application.ApiFailure
 import tools.jackson.databind.JsonNode
 import java.time.Instant
 

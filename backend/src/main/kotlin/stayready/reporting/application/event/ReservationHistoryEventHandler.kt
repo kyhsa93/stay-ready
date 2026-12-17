@@ -4,9 +4,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component
 import stayready.delivery.application.event.ReservationCancelledEvent
-import stayready.platform.application.bus.EventHandler
 import stayready.reporting.application.HistoryProjection
 import stayready.reporting.application.HistoryRow
+import stayready.shared.cqrs.application.EventHandler
 
 @Order(3)
 @Component

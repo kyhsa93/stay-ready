@@ -8,6 +8,15 @@ bash tools/architecture/check.sh
 
 검사 도구는 임시 디렉터리에 받아 SHA-256을 확인한다. 먼저 정상·위반 Kotlin 예제를 컴파일해 검사기 자체를 검증한다. Gradle Wrapper로 backend의 `clean classes`를 실행한다. 운영 도메인과 JPA 엔티티가 필요하다. 진입점 두 클래스를 제외한 미분류 클래스와 소스 경로·패키지 불일치는 실패한다.
 
+## 공통 모듈 경계
+
+[설계의 소유권 표](design.md#경계와-소유권)에 지정한 여덟 기능은 `stayready.shared.<기능>` 패키지 아래 필요한 `application`, `infrastructure`, `interfaces` 계층만 사용한다. 공통 모듈은 다른 모듈의 application 계약만 사용할 수 있다. 예를 들어 integration은 http의 ServiceClient에, persistence는 transaction의 Transactions에 의존한다. 업무 컨텍스트도 공통 기능을 application을 통해서만 사용한다. 공통 기능별로 계층과 순환 의존을 검사한다.
+
+- `legacy-platform`은 이전 platform 패키지의 재도입을 차단한다.
+- `shared-package`는 등록되지 않은 기능, domain 계층, 임의의 하위 패키지를 차단한다.
+- `shared-to-business`는 공통 모듈에서 업무 코드나 서버 진입점으로 향하는 의존을 차단한다.
+- `shared-internal`은 모듈 경계 밖에서 공통 기능의 구현이나 HTTP 어댑터를 직접 사용하는 경우다.
+
 ## 2단계 설계와 3A 구현
 
 초기 구성은 backend/ 단일 Gradle 모듈이다. backend/src/main/kotlin 아래 디렉터리와 패키지를 일치시킨다. 예를 들어 `stayready.rooms.domain.Room`에서 `stayready.rooms`가 컨텍스트다. 계층 이름은 아래 네 가지를 사용한다.
@@ -27,7 +36,7 @@ ArchUnit은 컴파일된 운영 클래스의 의존성을 읽는다. 다른 컨�
 
 StayReady에 맞춰 아래 항목을 조정했다.
 
-- 예제 패키지를 stayready로 변경했다. 업무 도메인에는 application/command와 application/query에 실제 Kotlin 파일이 필요하다. 공용 platform에는 명령과 조회 구분을 요구하지 않는다. HTTP를 노출하지 않는 내부 컨텍스트도 있어 interfaces는 사용 시 위치와 의존성을 검사한다.
+- 예제 패키지를 stayready로 변경했다. 업무 도메인에는 application/command와 application/query에 실제 Kotlin 파일이 필요하다. 공통 기능은 별도의 패키지 규칙을 적용한다. HTTP를 노출하지 않는 내부 컨텍스트도 있어 interfaces는 사용 시 위치와 의존성을 검사한다.
 - 이벤트 리스너는 application/event에 둔다. delivery의 JdbcEventStore에서 발행·중계·소비 구현을 검사한다. 안내 발송 경합 테스트는 tests/e2e/test_handoff.py에서 확인한다. 테스트 실행과 트랜잭션 원자성 검증은 별도로 수행한다.
 - API는 contracts/stayready/openapi.yaml의 메서드와 경로, 요약, 설명, 오류 응답을 확인한다. 오류 응답은 계약의 필수 code·message와 선택 changeId를 기준으로 검사한다. 웹훅은 발신자 네 경로를 각각 대조한다. 이 검사는 저장소의 YAML 들여쓰기와 컨트롤러의 리터럴 경로를 전제로 한다.
 - 도메인에서 생성하는 UUID와 타입 추론을 쓴 가변 속성도 검사한다. 스키마 자동 변경 설정은 YAML, properties와 Kotlin 설정에서 확인한다. 환경 변수로 주입한 설정이나 런타임 동작은 정적 검사 범위 밖이다.
@@ -58,7 +67,7 @@ Kotlin 구문 트리에서 domain의 private 주 생성자 클래스와 그 comp
 
 ### 동기식 메시지 전달
 
-`platform.application.bus`에 정의한 세 인터페이스를 주입한다. Spring 등록과 타입별 처리기 탐색은 `platform.infrastructure.bus`가 담당한다.
+`shared.cqrs.application`에 정의한 세 인터페이스를 주입한다. Spring 등록과 타입별 처리기 탐색은 `shared.cqrs.infrastructure`가 담당한다.
 
 | 호출 | 입력 | 처리기 | 결과 |
 | --- | --- | --- | --- |

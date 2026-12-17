@@ -4,10 +4,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.event.OperationRecordedEvent
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.CommandHandler
-import stayready.platform.application.bus.EventBus
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.CommandHandler
+import stayready.shared.cqrs.application.EventBus
+import stayready.shared.transaction.application.Transactions
 import java.time.Clock
 
 @Component

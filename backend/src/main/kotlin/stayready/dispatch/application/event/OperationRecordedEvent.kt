@@ -2,7 +2,7 @@ package stayready.dispatch.application.event
 
 import stayready.dispatch.application.Attempt
 import stayready.dispatch.application.Outcome
-import stayready.platform.application.bus.Event
+import stayready.shared.cqrs.application.Event
 import java.time.Instant
 
 data class OperationRecordedEvent(

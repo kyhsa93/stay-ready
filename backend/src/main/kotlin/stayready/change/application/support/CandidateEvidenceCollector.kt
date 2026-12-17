@@ -6,7 +6,7 @@ import stayready.change.application.command.toInspection
 import stayready.change.domain.CandidateEvidence
 import stayready.change.domain.CandidatePolicy
 import stayready.change.domain.StayRequest
-import stayready.platform.application.HousekeepingSource
+import stayready.shared.integration.application.HousekeepingSource
 import java.time.Clock
 
 @Component

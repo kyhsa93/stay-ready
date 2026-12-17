@@ -5,11 +5,11 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestAttribute
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
-import stayready.platform.application.AccessScope
-import stayready.platform.application.ApiFailure
-import stayready.platform.application.bus.QueryBus
 import stayready.reporting.application.query.ListPropertiesQuery
 import stayready.reporting.application.query.ListPropertiesResult
+import stayready.shared.cqrs.application.QueryBus
+import stayready.shared.security.application.AccessScope
+import stayready.shared.security.application.ApiFailure
 
 @RestController
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

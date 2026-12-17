@@ -9,13 +9,13 @@ import org.springframework.web.bind.annotation.RequestAttribute
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.util.UriComponentsBuilder
-import stayready.platform.application.AccessScope
-import stayready.platform.application.ApiFailure
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.QueryBus
 import stayready.readiness.application.command.ScheduleBatchCommand
 import stayready.readiness.application.query.GetBatchQuery
 import stayready.readiness.application.query.GetBatchResult
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.QueryBus
+import stayready.shared.security.application.AccessScope
+import stayready.shared.security.application.ApiFailure
 import tools.jackson.databind.JsonNode
 import java.time.LocalDate
 import java.time.format.DateTimeParseException

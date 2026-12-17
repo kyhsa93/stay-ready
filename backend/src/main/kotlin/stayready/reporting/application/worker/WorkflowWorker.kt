@@ -11,11 +11,11 @@ import stayready.change.application.worker.FinalCheckWorker
 import stayready.change.application.worker.ProposalRefreshWorker
 import stayready.delivery.application.EventStore
 import stayready.dispatch.application.command.ExecuteOperationCommand
-import stayready.platform.application.bus.CommandBus
 import stayready.readiness.application.command.ExecuteCheckCommand
 import stayready.readiness.application.worker.OperationConfirmationWorker
 import stayready.readiness.application.worker.WebhookDeliveryWorker
 import stayready.reporting.application.control.LocalControls
+import stayready.shared.cqrs.application.CommandBus
 import java.time.Clock
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors

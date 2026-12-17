@@ -1,6 +1,6 @@
 package stayready.delivery.application.event
 
-import stayready.platform.application.bus.Event
+import stayready.shared.cqrs.application.Event
 import java.time.Instant
 
 data class ReservationCancelledEvent(

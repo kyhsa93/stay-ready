@@ -15,12 +15,12 @@ import stayready.dispatch.application.command.ExecuteOperationCommand
 import stayready.dispatch.application.command.ExecuteOperationCommandHandler
 import stayready.dispatch.application.command.RecordOperationCommandHandler
 import stayready.dispatch.infrastructure.HttpCommandGateway
-import stayready.platform.application.Transactions
-import stayready.platform.application.VirtualClock
-import stayready.platform.infrastructure.HttpNoticeSource
-import stayready.platform.infrastructure.HttpServiceClient
-import stayready.platform.infrastructure.MySqlConfiguration
 import stayready.readiness.application.event.ScheduleRecheckEventHandler
+import stayready.shared.clock.application.VirtualClock
+import stayready.shared.http.infrastructure.HttpServiceClient
+import stayready.shared.integration.infrastructure.HttpNoticeSource
+import stayready.shared.persistence.infrastructure.MySqlConfiguration
+import stayready.shared.transaction.application.Transactions
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
 import java.time.Duration

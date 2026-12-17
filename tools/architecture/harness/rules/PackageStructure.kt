@@ -29,7 +29,6 @@ fun checkPackageStructure(rootPath: String): RuleResult {
                 result.add(failFinding("$relParent/$layer/", "directory missing"))
             }
         }
-        if (parent.name == "platform") continue
         for (sub in listOf("command", "query")) {
             val dir = File(parent, "application/$sub")
             if (collectKtFiles(dir).isNotEmpty()) {

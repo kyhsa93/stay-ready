@@ -8,7 +8,7 @@ import stayready.dispatch.application.Attempt
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.CommandReply
 import stayready.dispatch.application.CommandResult
-import stayready.platform.infrastructure.HttpServiceClient
+import stayready.shared.http.infrastructure.HttpServiceClient
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
 import java.time.Instant

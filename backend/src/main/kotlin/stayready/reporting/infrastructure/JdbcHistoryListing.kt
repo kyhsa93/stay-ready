@@ -3,10 +3,10 @@ package stayready.reporting.infrastructure
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
-import stayready.platform.application.ApiFailure
 import stayready.reporting.application.query.HistoryItem
 import stayready.reporting.application.query.HistoryReadPort
 import stayready.reporting.application.query.HistoryRecord
+import stayready.shared.security.application.ApiFailure
 import java.sql.Timestamp
 
 @Repository

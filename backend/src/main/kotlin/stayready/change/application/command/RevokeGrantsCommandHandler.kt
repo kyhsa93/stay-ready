@@ -7,9 +7,9 @@ import stayready.change.domain.GrantReview
 import stayready.change.domain.PriorGrant
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.command.ScheduleOperationCommand
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.CommandHandler
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.CommandHandler
+import stayready.shared.transaction.application.Transactions
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.Instant

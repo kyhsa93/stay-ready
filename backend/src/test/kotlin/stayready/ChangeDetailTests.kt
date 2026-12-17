@@ -10,10 +10,10 @@ import stayready.change.application.query.GetRoomChangeQueryHandler
 import stayready.change.infrastructure.JdbcChangeDetails
 import stayready.dispatch.application.query.ListChangeOperationsQueryHandler
 import stayready.dispatch.infrastructure.JdbcChangeOperations
-import stayready.platform.application.AccessScope
-import stayready.platform.application.ApiFailure
-import stayready.platform.application.Transactions
-import stayready.platform.infrastructure.MySqlConfiguration
+import stayready.shared.persistence.infrastructure.MySqlConfiguration
+import stayready.shared.security.application.AccessScope
+import stayready.shared.security.application.ApiFailure
+import stayready.shared.transaction.application.Transactions
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

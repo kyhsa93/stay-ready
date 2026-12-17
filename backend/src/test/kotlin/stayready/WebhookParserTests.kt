@@ -2,8 +2,8 @@ package stayready
 
 import org.junit.jupiter.api.Test
 import stayready.delivery.interfaces.WebhookParser
-import stayready.platform.application.AccessScope
-import stayready.platform.application.ApiFailure
+import stayready.shared.security.application.AccessScope
+import stayready.shared.security.application.ApiFailure
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 

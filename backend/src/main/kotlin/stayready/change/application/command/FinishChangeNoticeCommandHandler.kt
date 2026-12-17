@@ -4,11 +4,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.change.domain.GrantReview
 import stayready.change.domain.RoomChangeRepository
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.CommandHandler
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckResult
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.CommandHandler
+import stayready.shared.transaction.application.Transactions
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

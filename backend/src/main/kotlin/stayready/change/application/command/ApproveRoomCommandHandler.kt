@@ -9,11 +9,11 @@ import stayready.change.domain.Refusal
 import stayready.change.domain.RoomChangeRepository
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
-import stayready.platform.application.ApiFailure
-import stayready.platform.application.BusinessDay
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandHandler
 import stayready.readiness.application.support.ReservationFactsReader
+import stayready.shared.arrival.application.BusinessDay
+import stayready.shared.cqrs.application.CommandHandler
+import stayready.shared.security.application.ApiFailure
+import stayready.shared.transaction.application.Transactions
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.temporal.ChronoUnit

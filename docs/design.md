@@ -4,7 +4,7 @@
 
 ## 경계와 소유권
 
-backend/src/main/kotlin/stayready 아래 컨텍스트마다 domain, application, interfaces, infrastructure를 둔다. 아래 포트명은 application 소유다. 입력은 지점 ID와 예약 ID의 조합을 기본으로 한다. 객실도 지점과 원본 ID로 식별한다.
+backend/src/main/kotlin/stayready 아래 업무 컨텍스트마다 domain, application, interfaces, infrastructure를 둔다. 아래 포트명은 application 소유다. 입력은 지점 ID와 예약 ID의 조합을 기본으로 한다. 객실도 지점과 원본 ID로 식별한다.
 
 | 패키지 | 도메인 책임과 저장 대상 | 주요 포트와 입출력 |
 |---|---|---|
@@ -13,9 +13,21 @@ backend/src/main/kotlin/stayready 아래 컨텍스트마다 domain, application,
 | dispatch | Operation은 논리 작업별 인계·시도 순서와 중복 방지를 소유한다. 실행 가능 여부는 요청한 준비 건 또는 변경 건이 결정한다. | CommandGateway는 작업 키와 요청을 받아 접수 결과를 반환하며 상태 조회와 번호별 재시도를 분리한다. |
 | delivery | 발신자별 수신 기록, 발행 대기, 구독자별 수신 확인을 관리한다. | EventStore는 발신자와 ID로 원문을 저장하고 구독자별 처리 여부를 반환한다. |
 | reporting | 지점·예약 조회 모델과 reservation_history, 평가 실행별 표본·비교·지표를 관리한다. | OperatorQuery는 허용 범위와 검색 조건으로 응답 모델을 반환한다. RunEvaluation은 정답과 관측을 받아 실행 ID를 반환한다. |
-| platform | 가상 시계, 지점 설정, 요청 주체와 실행 기반을 제공한다. | Clock은 UTC 시각, AccessScope는 역할과 허용 지점 집합을 반환한다. |
 
-domain은 프레임워크 없이 상태 전이와 금지 조건을 판정한다. application은 유스케이스와 트랜잭션을 조율한다. interfaces는 인증된 주체의 입력과 HTTP 응답을 변환하고 infrastructure는 SQL과 모의 HTTP 포트를 구현한다. 양쪽 어댑터는 서로 참조하지 않는다. 직접 호출 방향은 reporting → change 또는 readiness → dispatch → delivery → platform으로 제한한다. change와 readiness 사이 및 반대 방향은 발행된 사실을 구독한다. 다른 컨텍스트의 공개 application 타입만 사용한다. 각 Aggregate 저장소는 해당 컨텍스트에 둔다. 부트스트랩은 빈 결합만 맡는다. 실제 클래스는 [계층 검사](architecture-checks.md)로 확인하고 이벤트 의미와 잠금 순서는 리뷰한다.
+공통 기능은 `stayready.shared.<기능>.<계층>`에 둔다. 같은 Gradle 프로젝트 안에서 패키지로 경계를 관리한다. 입실 여부와 변경 승인을 판정하는 규칙, Aggregate와 저장소는 각 업무 컨텍스트가 소유한다.
+
+| 공통 패키지 | 책임 |
+|---|---|
+| cqrs | 메시지 계약과 Spring 처리기 등록 및 동기 전달 |
+| transaction | 쓰기와 일관된 스냅샷을 위한 트랜잭션 계약 |
+| persistence | 데이터소스, JPA와 JDBC 트랜잭션 구성 |
+| security | 요청 주체, 지점 접근 검사와 HTTP 오류 응답 |
+| clock | UTC 시계와 시연용 가상 시계 |
+| http | 모의 HTTP 통신, 응답 해석과 페이지 스냅샷 수집 |
+| integration | 여러 업무에서 사용하는 출입 권한, 정비 및 안내 원본 조회 계약과 구현 |
+| arrival | 지점 시간대에 따른 영업일 경계 |
+
+domain은 프레임워크 없이 상태 전이와 금지 조건을 판정한다. application은 유스케이스와 트랜잭션을 조율한다. interfaces는 인증된 주체의 입력과 HTTP 응답을 변환하고 infrastructure는 SQL과 모의 HTTP 포트를 구현한다. 양쪽 어댑터는 서로 참조하지 않는다. 직접 호출 방향은 reporting → change 또는 readiness → dispatch → delivery → shared으로 제한한다. change와 readiness 사이 및 반대 방향은 발행된 사실을 구독한다. 다른 컨텍스트의 공개 application 타입만 사용한다. 각 Aggregate 저장소는 해당 컨텍스트에 둔다. 부트스트랩은 빈 결합만 맡는다. 실제 클래스는 [계층 검사](architecture-checks.md)로 확인하고 이벤트 의미와 잠금 순서는 리뷰한다.
 
 화면의 의존 방향은 app → widgets → features → entities → shared다. 동급 기능은 상위에서 공개 API로 조합한다. [프론트엔드 검사](frontend-checks.md)에 따라 OpenAPI 변경 시 npm run api:generate로 src/shared/api/generated/를 갱신하고 api:check로 비교한다. shared/api에서 openapi-fetch와 Zod로 경계를 검사한다. 서버 전용 토큰과 판정 로직은 브라우저로 전달하지 않는다.
 

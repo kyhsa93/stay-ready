@@ -6,7 +6,7 @@ import stayready.change.application.support.GrantReviewSources
 import stayready.dispatch.application.Attempt
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.DispatchGuard
-import stayready.platform.application.fieldText
+import stayready.shared.http.application.fieldText
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 

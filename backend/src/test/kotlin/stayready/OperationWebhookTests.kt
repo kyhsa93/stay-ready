@@ -10,8 +10,8 @@ import org.testcontainers.mysql.MySQLContainer
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.command.ExecuteOperationCommand
-import stayready.platform.application.bus.CommandBus
 import stayready.readiness.application.worker.OperationConfirmationWorker
+import stayready.shared.cqrs.application.CommandBus
 import java.net.InetSocketAddress
 import java.net.URI
 import java.net.http.HttpClient

@@ -3,9 +3,9 @@ package stayready.reporting.infrastructure
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
-import stayready.platform.application.Transactions
 import stayready.reporting.application.HistoryProjection
 import stayready.reporting.application.HistoryRow
+import stayready.shared.transaction.application.Transactions
 import java.sql.Timestamp
 
 @Repository

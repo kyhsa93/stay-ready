@@ -7,8 +7,8 @@ import stayready.delivery.application.event.PendingOperationsCancelledEvent
 import stayready.delivery.application.event.ReservationCancelledEvent
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.command.ScheduledOperationLock
-import stayready.platform.application.bus.EventBus
-import stayready.platform.application.bus.EventHandler
+import stayready.shared.cqrs.application.EventBus
+import stayready.shared.cqrs.application.EventHandler
 
 @Order(2)
 @Component

@@ -12,9 +12,9 @@ import stayready.delivery.application.command.ReceiveWebhookCommandHandler
 import stayready.delivery.domain.Receipt
 import stayready.delivery.infrastructure.JdbcEventStore
 import stayready.delivery.infrastructure.persistence.WebhookReceiptRepositoryImpl
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.infrastructure.MySqlConfiguration
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.persistence.infrastructure.MySqlConfiguration
+import stayready.shared.transaction.application.Transactions
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import kotlin.test.assertEquals

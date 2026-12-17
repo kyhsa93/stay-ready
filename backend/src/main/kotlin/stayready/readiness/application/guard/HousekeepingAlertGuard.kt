@@ -5,9 +5,9 @@ import org.springframework.stereotype.Component
 import stayready.dispatch.application.Attempt
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.DispatchGuard
-import stayready.platform.application.HousekeepingSource
-import stayready.platform.application.fieldText
 import stayready.readiness.application.command.HousekeepingDelays
+import stayready.shared.http.application.fieldText
+import stayready.shared.integration.application.HousekeepingSource
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 

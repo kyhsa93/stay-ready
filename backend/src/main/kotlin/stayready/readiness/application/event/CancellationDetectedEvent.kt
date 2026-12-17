@@ -1,6 +1,6 @@
 package stayready.readiness.application.event
 
-import stayready.platform.application.bus.Event
+import stayready.shared.cqrs.application.Event
 
 data class CancellationDetectedEvent(
     val property: String,

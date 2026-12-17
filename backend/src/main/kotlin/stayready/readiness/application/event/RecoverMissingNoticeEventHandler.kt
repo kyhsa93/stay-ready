@@ -4,9 +4,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.support.GuestNoticeFactory
-import stayready.platform.application.bus.EventHandler
 import stayready.readiness.application.command.NoticeState
 import stayready.readiness.application.support.onlyNoticeMissing
+import stayready.shared.cqrs.application.EventHandler
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

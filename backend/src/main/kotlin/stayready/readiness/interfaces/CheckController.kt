@@ -9,14 +9,14 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestAttribute
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.util.UriComponentsBuilder
-import stayready.platform.application.AccessScope
-import stayready.platform.application.ApiFailure
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.QueryBus
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckResult
 import stayready.readiness.application.query.GetCheckQuery
 import stayready.readiness.application.query.GetCheckResult
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.QueryBus
+import stayready.shared.security.application.AccessScope
+import stayready.shared.security.application.ApiFailure
 
 @RestController
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

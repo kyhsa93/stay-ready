@@ -1,7 +1,7 @@
 package stayready.change.application.command
 
 import stayready.change.domain.CandidateEvidence
-import stayready.platform.application.bus.Command
+import stayready.shared.cqrs.application.Command
 
 data class PublishProposalsCommand(
     val basis: ProposalBasis,

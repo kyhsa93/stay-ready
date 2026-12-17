@@ -11,10 +11,10 @@ import stayready.delivery.application.command.ReceiveWebhookCommand
 import stayready.delivery.application.event.HistoricalWebhookEvent
 import stayready.delivery.application.query.PendingWebhookReadPort
 import stayready.delivery.domain.Receipt
-import stayready.platform.application.BusinessDay
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.EventBus
+import stayready.shared.arrival.application.BusinessDay
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.EventBus
+import stayready.shared.transaction.application.Transactions
 import java.sql.Timestamp
 import java.time.Instant
 import java.time.LocalDate

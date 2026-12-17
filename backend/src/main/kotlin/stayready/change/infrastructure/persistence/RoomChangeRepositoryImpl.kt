@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional
 import stayready.change.application.event.RoomChangeSavedEvent
 import stayready.change.domain.RoomChange
 import stayready.change.domain.RoomChangeRepository
-import stayready.platform.application.bus.EventBus
+import stayready.shared.cqrs.application.EventBus
 
 @Repository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

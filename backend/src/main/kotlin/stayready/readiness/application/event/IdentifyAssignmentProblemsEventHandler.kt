@@ -4,10 +4,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.delivery.application.Envelope
 import stayready.delivery.application.EventStore
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.EventHandler
 import stayready.readiness.application.command.AssignmentProblemStore
 import stayready.readiness.application.command.ReviseAssignmentProblemsCommand
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.EventHandler
 import tools.jackson.databind.json.JsonMapper
 import java.util.UUID
 

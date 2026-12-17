@@ -1,9 +1,9 @@
 package stayready.readiness.application.command
 
-import stayready.platform.application.GrantRecord
-import stayready.platform.application.Snapshot
 import stayready.readiness.domain.AccessGrant
 import stayready.readiness.domain.Observation
+import stayready.shared.http.application.Snapshot
+import stayready.shared.integration.application.GrantRecord
 
 fun Snapshot<GrantRecord>.toGrantObservation(): Observation<List<AccessGrant>>? =
     when (this) {

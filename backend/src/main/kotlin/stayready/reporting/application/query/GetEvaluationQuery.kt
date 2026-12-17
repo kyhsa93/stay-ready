@@ -1,7 +1,7 @@
 package stayready.reporting.application.query
 
-import stayready.platform.application.AccessScope
-import stayready.platform.application.bus.Query
+import stayready.shared.cqrs.application.Query
+import stayready.shared.security.application.AccessScope
 
 data class GetEvaluationQuery(
     val scope: AccessScope,

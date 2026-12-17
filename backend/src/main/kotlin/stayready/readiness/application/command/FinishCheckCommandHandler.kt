@@ -2,11 +2,11 @@ package stayready.readiness.application.command
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandHandler
 import stayready.readiness.domain.CheckDecision
 import stayready.readiness.domain.CheckIdentity
 import stayready.readiness.domain.ReadinessCaseRepository
+import stayready.shared.cqrs.application.CommandHandler
+import stayready.shared.transaction.application.Transactions
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

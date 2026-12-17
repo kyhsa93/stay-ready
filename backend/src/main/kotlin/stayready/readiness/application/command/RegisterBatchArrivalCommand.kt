@@ -1,7 +1,7 @@
 package stayready.readiness.application.command
 
-import stayready.platform.application.bus.Command
 import stayready.readiness.application.adapter.Arrival
+import stayready.shared.cqrs.application.Command
 
 data class RegisterBatchArrivalCommand(
     val propertyId: String,

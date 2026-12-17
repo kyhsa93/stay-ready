@@ -1,8 +1,8 @@
 package stayready.readiness.application.event
 
 import stayready.delivery.application.Envelope
-import stayready.platform.application.bus.Event
 import stayready.readiness.application.command.RefreshSourceResult
+import stayready.shared.cqrs.application.Event
 
 data class ExternalFactEvent(
     val event: Envelope,
