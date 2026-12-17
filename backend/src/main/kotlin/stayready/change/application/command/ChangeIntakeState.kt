@@ -8,5 +8,9 @@ interface ChangeIntakeState {
         at: Instant,
     ): Boolean
 
-    fun preApprovalRevocations(at: Instant): List<FaultRevocation>
+    fun preApprovalRevocations(
+        at: Instant,
+        after: String? = null,
+        changeId: String? = null,
+    ): List<FaultRevocation>
 }

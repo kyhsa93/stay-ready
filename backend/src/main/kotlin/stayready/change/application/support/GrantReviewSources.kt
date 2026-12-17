@@ -19,13 +19,18 @@ class GrantReviewSources(
     private val source: GrantSource,
     private val clock: Clock,
 ) {
-    fun pending(): List<GrantReview> {
-        val faults =
-            intake.preApprovalRevocations(clock.instant()).map {
-                GrantReview(it.property, it.reservation, it.changeId, it.room, it.assignmentVersion, false, it.generation)
-            }
-        return faults + state.confirmedAssignments()
+    fun page(
+        confirmed: Boolean,
+        after: String?,
+        changeId: String? = null,
+    ): List<GrantReview> {
+        if (confirmed) return state.confirmedAssignments(after, changeId)
+        return intake.preApprovalRevocations(clock.instant(), after, changeId).map {
+            GrantReview(it.property, it.reservation, it.changeId, it.room, it.assignmentVersion, false, it.generation)
+        }
     }
+
+    fun find(changeId: String): GrantReview? = (page(false, null, changeId) + page(true, null, changeId)).singleOrNull()
 
     fun collect(review: GrantReview): GrantEvidence? {
         val snapshot = source.grants(review.property, review.reservation) as? Snapshot.Complete ?: return null
