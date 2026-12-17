@@ -236,7 +236,7 @@ delivery의 JDBC 저장소는 Wiki DDL에 [격리 사유 컬럼 추가 SQL](../c
 
 ## Compose 시뮬레이션 계약 (#328)
 
-[기본 구성](../compose.yaml)은 프로필 없이 예제 하나만 실행한다. `docker compose up`으로 database, localstack, simulator, backend, frontend를 기동한다. 자동 사건은 0건이다. [로컬 E2E](../tests/e2e/README.md)는 [Python 시뮬레이터](../simulator/README.md)를 별도로 실행한다.
+[기본 구성](../compose.yaml)은 프로필 없이 예제 하나만 실행한다. `docker compose up`으로 database, localstack, simulator, backend, frontend를 기동한다. 두 서비스에 동일한 UTC 기준과 시작 시각을 전달해 시차를 0으로 유지한다. 일반 실행은 시계 파일과 configure 작업을 사용하지 않는다. 테스트 구성에서만 configure가 설정을 검증하고 모드별 기준 시각을 보존한다. 자동 사건은 0건이다. [로컬 E2E](../tests/e2e/README.md)는 [Python 시뮬레이터](../simulator/README.md)를 별도로 실행한다.
 
 ### 생성기 재시작과 일시정지 (#433)
 

@@ -7,23 +7,16 @@ x-db: &db
 
 x-tokens: &tokens '{"worker":"local-worker","pms":"local-pms","housekeeping":"local-housekeeping","access":"local-access","messaging":"local-messaging"}'
 
+x-runtime: &runtime
+  SIM_NETWORK: compose
+  E2E_URLS: '{"app":"http://backend:8080","pms":"http://simulator:8101","housekeeping":"http://simulator:8102","access":"http://simulator:8103","messaging":"http://simulator:8104"}'
+  SIM_PROPERTY_COUNT: "2"
+  E2E_CLOCK: &epoch "2000-01-01T00:00:00+00:00"
+  SIM_CLOCK_ORIGIN: *epoch
+
 services:
-  configure:
-    build: ./simulator
-    entrypoint: ["python", "/compose_mode.py"]
-    user: "0:0"
-    environment:
-      PYTHONPATH: /app
-    volumes:
-      - mode-data:/run/stayready
-      - ./tools/compose_mode.py:/compose_mode.py:ro
-    healthcheck:
-      disable: true
   database:
     image: mysql:26.10.0.1
-    depends_on:
-      configure:
-        condition: service_completed_successfully
     environment:
       MYSQL_DATABASE: stayready
       MYSQL_USER: stayready
@@ -32,7 +25,6 @@ services:
       MYSQL_ROOT_HOST: localhost
     volumes:
       - mysql-data:/var/lib/mysql
-      - mode-data:/run/stayready:ro
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./contracts/events/inbox-retry.sql:/docker-entrypoint-initdb.d/02-inbox.sql:ro
       - ./contracts/events/outbox-quarantine.sql:/docker-entrypoint-initdb.d/03-outbox.sql:ro
@@ -91,24 +83,10 @@ services:
       localstack:
         condition: service_healthy
     environment:
-      <<: *db
-      SIM_NETWORK: compose
-      E2E_URLS: '{"app":"http://backend:8080","pms":"http://simulator:8101","housekeeping":"http://simulator:8102","access":"http://simulator:8103","messaging":"http://simulator:8104"}'
+      <<: [*db, *runtime]
       E2E_TOKENS: *tokens
       E2E_CONTROL_ENABLED: "0"
-      SIM_PROPERTY_COUNT: "2"
-    volumes:
-      - mode-data:/run/stayready:ro
-    command:
-      - sh
-      - -ec
-      - |
-        export SIM_CLOCK_ORIGIN=$$(cat /run/stayready/default.origin)
-        export E2E_CLOCK=$$SIM_CLOCK_ORIGIN
-        exec python -m simulator
   backend:
-    volumes:
-      - mode-data:/run/stayready:ro
     depends_on:
       simulator:
         condition: service_healthy
@@ -121,7 +99,7 @@ services:
       MYSQL_PORT: "3306"
       MYSQL_DATABASE: stayready
       MYSQL_USER: stayready
-      SPRING_CONFIG_IMPORT: file:/run/stayready/simulation.properties
+      <<: *runtime
       STAYREADY_SECRET_SOURCE: localstack
       STAYREADY_SECRET_ID: stayready/local
       AWS_REGION: ap-northeast-2
@@ -165,4 +143,3 @@ services:
 
 volumes:
   mysql-data:
-  mode-data:
