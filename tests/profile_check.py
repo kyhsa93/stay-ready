@@ -249,6 +249,9 @@ def verify_examples(page, address, sql, capture):
             )
             expect(row).to_contain_text(f"{room}호")
             expect(row).to_contain_text(labels[status])
+            if status == "not-ready":
+                expect(row).to_contain_text("청소 미완료")
+                expect(row).not_to_contain_text("cleaning-incomplete")
         capture("default-" + prop)
         for rid, room, status in sorted(expected):
             detail = api(f"/{prop}/arrivals/{rid}")
