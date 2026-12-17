@@ -14,14 +14,18 @@ import stayready.shared.arrival.application.ArrivalLock
 import stayready.shared.cqrs.application.CommandBus
 import stayready.shared.cqrs.application.CommandHandler
 import stayready.shared.cqrs.application.EventBus
+import stayready.shared.http.application.CallDeadline
 import stayready.shared.integration.application.GrantSource
 import stayready.shared.integration.application.HousekeepingSource
 import stayready.shared.integration.application.NoticeSource
 import stayready.shared.transaction.application.Transactions
 import java.time.Clock
-import java.util.concurrent.CompletableFuture
+import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
@@ -87,7 +91,8 @@ class ExecuteCheckCommandHandler(
         val ticket = work.ticket
         val property = ticket.property
         val id = ticket.reservation
-        val source = (pms.reservation(property, id) as? GetReservationResult.Found)?.observation
+        val deadline = CallDeadline(Duration.ofSeconds(1))
+        val source = (deadline.within { pms.reservation(property, id) } as? GetReservationResult.Found)?.observation
         val booking = source?.value
         val version = booking?.assignmentVersion
         if (booking == null || booking.reservationVersion < ticket.reservationVersion ||
@@ -103,19 +108,35 @@ class ExecuteCheckCommandHandler(
             return onlyBooking
         }
         val room = booking.assignments.first().roomId
-        val access =
-            CompletableFuture.supplyAsync(
-                { grants.grants(property, id).toGrantObservation() },
-                tasks::execute,
-            )
-        val condition = housekeeping.condition(property, room)?.toObservation()
-        val notice = notices.notices(property, id, version).toNoticeObservation()
-        return ReadinessEvidence(
-            source,
-            condition,
-            access.completeOnTimeout(null, 1, TimeUnit.SECONDS).join(),
-            notice,
-        )
+        val reads = mutableListOf<FutureTask<*>>()
+
+        fun <T> submit(read: () -> T): FutureTask<T?> {
+            val task = FutureTask<T?> { if (deadline.remaining() == 0L) null else deadline.within(read) }
+            reads.add(task)
+            tasks.execute(task)
+            return task
+        }
+
+        fun <T> FutureTask<T>.result(): T? =
+            try {
+                get(deadline.remaining(), TimeUnit.NANOSECONDS)
+            } catch (_: TimeoutException) {
+                null
+            } catch (failure: ExecutionException) {
+                throw IllegalStateException(failure.cause)
+            }
+
+        try {
+            val access = submit { grants.grants(property, id).toGrantObservation() }
+            val condition = submit { housekeeping.condition(property, room)?.toObservation() }
+            val notice = submit { notices.notices(property, id, version).toNoticeObservation() }
+            return ReadinessEvidence(source, condition.result(), access.result(), notice.result())
+        } catch (failure: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw IllegalStateException(failure)
+        } finally {
+            reads.forEach { it.cancel(true) }
+        }
     }
 
     private fun complete(

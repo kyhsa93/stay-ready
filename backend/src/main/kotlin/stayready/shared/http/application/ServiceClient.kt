@@ -60,6 +60,7 @@ fun <T> ServiceClient.snapshot(
     decodeItem: (JsonNode) -> T,
 ): Snapshot<T> =
     SnapshotReader.read { cursor ->
+        if (CallDeadline.limit(Long.MAX_VALUE) == 0L || Thread.currentThread().isInterrupted) return@read null
         val params = if (cursor == null) query else query + ("cursor" to cursor)
         exchange(service, propertyId, path, params)?.decode(mapper) {
             SourcePage(
