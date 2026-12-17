@@ -60,6 +60,7 @@ import stayready.readiness.infrastructure.JdbcCheckQueue
 import stayready.readiness.infrastructure.JdbcHousekeepingDelays
 import stayready.readiness.infrastructure.JdbcNoticeState
 import stayready.readiness.infrastructure.PmsAdapterImpl
+import stayready.readiness.infrastructure.VirtualCheckTasks
 import stayready.readiness.infrastructure.persistence.BatchArrivalRepositoryImpl
 import stayready.readiness.infrastructure.persistence.BatchRepositoryImpl
 import stayready.reporting.application.event.CheckConcludedEventHandler
@@ -71,6 +72,7 @@ import stayready.shared.clock.application.VirtualClock
 import stayready.shared.cqrs.application.EventHandler
 import stayready.shared.http.infrastructure.HttpServiceClient
 import stayready.shared.integration.application.GrantPageSize
+import stayready.shared.integration.application.GrantSource
 import stayready.shared.integration.application.HousekeepingSource
 import stayready.shared.integration.infrastructure.HttpGrantSource
 import stayready.shared.integration.infrastructure.HttpHousekeepingSource
@@ -115,8 +117,13 @@ class CheckExecutorTests {
             start()
         }
 
+    private val tasks = VirtualCheckTasks()
+
     @AfterEach
-    fun close() = server.stop(0)
+    fun close() {
+        tasks.close()
+        server.stop(0)
+    }
 
     private fun sources() {
         val at = clock.instant()
@@ -214,6 +221,7 @@ class CheckExecutorTests {
             val checks =
                 commandBusOf(
                     ExecuteCheckCommandHandler(
+                        tasks,
                         JdbcCheckQueue(jdbc),
                         store.finishBus,
                         tx,
@@ -334,6 +342,7 @@ class CheckExecutorTests {
             val executor =
                 commandBusOf(
                     ExecuteCheckCommandHandler(
+                        tasks,
                         JdbcCheckQueue(jdbc),
                         store.finishBus,
                         tx,
@@ -341,7 +350,16 @@ class CheckExecutorTests {
                         clock,
                         pms,
                         housekeeping,
-                        grantsSource,
+                        object : GrantSource {
+                            override fun grants(
+                                propertyId: String,
+                                reservationId: String,
+                                assignmentVersion: Long?,
+                            ) = grantsSource.grants(propertyId, reservationId, assignmentVersion).also {
+                                assertTrue(Thread.currentThread().isVirtual)
+                                assertTrue(Thread.currentThread().name.startsWith("stayready-check-"))
+                            }
+                        },
                         messages,
                         eventBusOf(
                             recovery,
@@ -455,6 +473,7 @@ class CheckExecutorTests {
             val executor =
                 commandBusOf(
                     ExecuteCheckCommandHandler(
+                        tasks,
                         JdbcCheckQueue(jdbc),
                         store.finishBus,
                         tx,
@@ -610,6 +629,7 @@ class CheckExecutorTests {
             val executor =
                 commandBusOf(
                     ExecuteCheckCommandHandler(
+                        tasks,
                         JdbcCheckQueue(jdbc),
                         store.finishBus,
                         tx,
@@ -728,6 +748,7 @@ class CheckExecutorTests {
             val executor =
                 commandBusOf(
                     ExecuteCheckCommandHandler(
+                        tasks,
                         JdbcCheckQueue(jdbc),
                         store.finishBus,
                         tx,
@@ -838,6 +859,7 @@ class CheckExecutorTests {
             val pms = PmsAdapterImpl(client, mapper)
             val checks =
                 ExecuteCheckCommandHandler(
+                    tasks,
                     JdbcCheckQueue(jdbc),
                     store.finishBus,
                     tx,
@@ -922,6 +944,7 @@ class CheckExecutorTests {
         val executor =
             commandBusOf(
                 ExecuteCheckCommandHandler(
+                    tasks,
                     queue,
                     store.finishBus,
                     tx,

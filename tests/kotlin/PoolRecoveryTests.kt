@@ -215,6 +215,7 @@ class PoolRecoveryTests {
             val checks =
                 commandBusOf(
                     ExecuteCheckCommandHandler(
+                        stayready.readiness.application.CheckTasks { it.run() },
                         JdbcCheckQueue(jdbc),
                         store.finishBus,
                         tx,
