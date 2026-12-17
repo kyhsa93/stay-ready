@@ -1,6 +1,8 @@
 # 모의 서비스 컨테이너 실행 (#330)
 
-SC-36·37·41 검증용 이미지다. 저장소 루트에서 `docker build -t stayready-simulator ./simulator`로 빌드한다. 기본 Compose 서비스에는 자동으로 추가되지 않는다. 프로필과 시계 연결은 #332에서 구성한다.
+SC-36·37·41 검증용 이미지다. 저장소 루트에서 `docker build -t stayready-simulator ./simulator`로 빌드한다. 기본 Compose에서도 `docker compose up`을 실행하면 모의 서비스가 시작된다. 새 기본 볼륨에서는 [예제 예약과 원본](../database/examples.sql)을 함께 초기화한다. 서울과 부산의 PMS·정비·출입·안내 원본은 재기동해도 유지된다.
+
+기본 모드에서는 E2E_CLOCK과 SIM_CLOCK_ORIGIN에 같은 UTC 시각을 사용해 실제 경과 시간에 맞춰 원본을 조회한다. 제어 API와 장애 주입은 꺼 두고 사건 생성기를 실행하지 않는다. 별도 시드와 사건 생성기가 필요하면 demo, random, chaos 프로필 중 하나를 선택한다.
 
 ## 격리된 내부 네트워크
 

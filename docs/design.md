@@ -90,8 +90,8 @@ Java 21 내장 서버에서 application.properties의 spring.threads.virtual.ena
 
 | 모드 | 필수 조건과 허용 범위 |
 |---|---|
-| 업무 서버와 기본 Compose | STAYREADY_SECRET_SOURCE는 aws 또는 localstack이다. AWS_REGION은 `[a-z]{2}(-[a-z]+)+-[0-9]+`, STAYREADY_SECRET_ID는 공백이 아닌 문자열이다. localstack은 http://localstack:4566으로 고정한다. 주소 재지정과 평문 자격 주입은 허용하지 않는다. 모의 연동이 없으면 시스템 UTC 시계로 실행하고 모의 URL·가상 시각·제어 활성화는 거부한다. |
-| #332 Compose 시뮬레이션 | localstack과 SIM_NETWORK=compose를 명시한다. MYSQL_HOST=database, MYSQL_PORT=3306과 E2E_CLOCK·E2E_URLS가 필수다. [내부 주소](../simulator/compose.md)대로 pms·housekeeping·access·messaging은 각각 http://simulator:8101부터 8104까지, app은 http://backend:8080만 허용한다. |
+| 업무 서버 | STAYREADY_SECRET_SOURCE는 aws 또는 localstack이다. AWS_REGION은 `[a-z]{2}(-[a-z]+)+-[0-9]+`, STAYREADY_SECRET_ID는 공백이 아닌 문자열이다. localstack은 http://localstack:4566으로 고정한다. 주소 재지정과 평문 자격 주입은 허용하지 않는다. 모의 연동이 없으면 시스템 UTC 시계로 실행하고 모의 URL·가상 시각·제어 활성화는 거부한다. |
+| 기본 Compose 및 #332 시뮬레이션 | 기본 구성에서는 시작 시각과 기준 시각을 동일한 UTC로 맞춰 실제 경과 시간을 반영하고 두 지점의 모의 원본을 제공한다. 사건 생성기와 제어 API는 끈다. localstack과 SIM_NETWORK=compose를 명시한다. MYSQL_HOST=database, MYSQL_PORT=3306과 E2E_CLOCK·E2E_URLS가 필수다. [내부 주소](../simulator/compose.md)대로 pms·housekeeping·access·messaging은 각각 http://simulator:8101부터 8104까지, app은 http://backend:8080만 허용한다. |
 | 로컬 E2E | [실행기](../tools/e2e/stack.py)가 명령행에 STAYREADY_SECRET_SOURCE=test와 server.address=127.0.0.1을 모두 지정하고 실제 바인딩 설정도 일치해야 한다. MYSQL_HOST는 localhost 또는 127.0.0.1이다. SIM_NETWORK는 생략하고 [테스트 구성](../tests/e2e/conftest.py)의 E2E_CLOCK·E2E_URLS와 MYSQL_PWD·E2E_TOKENS를 사용한다. 다섯 URL은 http://127.0.0.1과 1~65535의 명시적 포트만 허용한다. |
 | 독립 테스트 | 테스트 클래스패스의 stayready-unit-test.marker가 있고 시크릿 소스를 지정하지 않은 경우에만 독립 빈 검사와 DB 없는 기동을 허용한다. 필요한 자격과 시계는 테스트별 모의 설정으로 제공한다. 업무 서버에서 환경 변수만으로 이 경로를 선택할 수 없다. |
 

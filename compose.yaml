@@ -149,7 +149,6 @@ services:
     entrypoint: ["python3", "/init.py"]
     volumes:
       - ./tools/local_secret.py:/init.py:ro
-      - mode-data:/run/stayready:ro
   seed:
     build: ./simulator
     profiles: [demo, random, chaos]
@@ -163,9 +162,11 @@ services:
       disable: true
   simulator:
     build: ./simulator
-    profiles: [demo, random, chaos]
     depends_on:
+      database:
+        condition: service_healthy
       seed:
+        required: false
         condition: service_completed_successfully
       secret-init:
         condition: service_completed_successfully
@@ -177,7 +178,18 @@ services:
       E2E_CONTROL_ENABLED: "1"
     volumes:
       - mode-data:/run/stayready:ro
-    command: ["sh", "-ec", "export SIM_MODE=$$(cat /run/stayready/mode); export SIM_CLOCK_ORIGIN=$$(cat /run/stayready/$$SIM_MODE.origin); exec python -m simulator"]
+    command:
+      - sh
+      - -ec
+      - |
+        export SIM_MODE=$$(cat /run/stayready/mode)
+        if [ -n "$$SIM_MODE" ]; then
+          export SIM_CLOCK_ORIGIN=$$(cat /run/stayready/$$SIM_MODE.origin)
+        else
+          export SIM_CLOCK_ORIGIN=$$(cat /run/stayready/default.origin)
+          export E2E_CLOCK=$$SIM_CLOCK_ORIGIN SIM_PROPERTY_COUNT=2 E2E_CONTROL_ENABLED=0
+        fi
+        exec python -m simulator
   event-generator:
     build: ./simulator
     profiles: [demo, random, chaos]
@@ -202,7 +214,6 @@ services:
     depends_on:
       simulator:
         condition: service_healthy
-        required: false
       secret-init:
         condition: service_completed_successfully
       database:

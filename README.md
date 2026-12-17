@@ -45,14 +45,14 @@ docker compose up --build --wait
 docker compose ps
 ```
 
-MySQL과 LocalStack이 준비되고 secret-init이 성공하면 서버와 운영 화면이 차례로 시작합니다. 상시 서비스 네 개가 healthy가 되면 [운영 화면](http://127.0.0.1:3000/)에서 서울과 부산을 확인합니다. 아래 명령으로 서버 상태와 Next.js를 거친 지점 조회를 검증합니다.
+MySQL과 LocalStack이 준비되고 secret-init이 성공하면 모의 서비스, 서버와 운영 화면이 차례로 시작합니다. 상시 서비스 다섯 개가 healthy가 되면 [운영 화면](http://127.0.0.1:3000/)에서 서울과 부산을 확인합니다. 아래 명령으로 서버 상태와 Next.js를 거친 지점 조회를 검증합니다.
 
 ```sh
 curl -fsS http://127.0.0.1:8080/actuator/health
 curl -fsS http://127.0.0.1:3000/api/v1/properties
 ```
 
-새 기본 볼륨에서 `docker compose up`을 실행하면 [예제 예약](database/examples.sql)이 자동으로 등록됩니다. 서울과 부산의 입실 예정 목록에서 지점별로 준비 완료 1건과 청소 미완료 1건을 열어 보세요. 입실일은 처음 기동한 날(한국 시간)이며 입실 시각은 16시입니다. 기본 구성은 저장된 결과를 조회합니다. 실제 모의 서비스로 승인과 재검사를 시연하려면 [고정 데모](simulator/demo.md)를 사용하세요.
+새 기본 볼륨에서 `docker compose up`을 실행하면 [예제 예약](database/examples.sql)이 자동으로 등록됩니다. 서울과 부산의 입실 예정 목록에서 지점별로 준비 완료 1건과 청소 미완료 1건을 열어 보세요. 입실일은 처음 기동한 날(한국 시간)이며 입실 시각은 16시입니다. 기본 구성은 내부 가상 PMS·정비·출입·안내 서비스와 연동하며 사건 생성기는 실행하지 않습니다. 예제 원본이 없는 기존 볼륨에는 자동으로 원본을 추가하지 않습니다. 1203호 고장부터 승인까지 시연하려면 [고정 데모](simulator/demo.md)를 사용하세요.
 
 재시작하면 변경한 값과 기존 입실일이 유지됩니다. 예제 기능 도입 전부터 사용한 볼륨에도 추가로 데이터를 넣지 않습니다. 다음 날에도 당일 예제를 보려면 기존 프로젝트를 종료한 뒤 별도 프로젝트를 만드세요. 아래 명령은 이전 볼륨을 보존합니다.
 
@@ -127,8 +127,8 @@ RUN_LOCAL_SECRETS=1 python -B -m pytest tests/secret_startup.py -q
 
 | 모드 | 필수 설정과 제한 |
 |---|---|
-| 기본 Compose·업무 서버 | 앞의 시크릿 소스·리전·식별자 및 아래 DB 필수 키를 지정합니다. AWS_REGION은 ap-northeast-2와 같은 소문자 리전, STAYREADY_SECRET_ID는 공백이 아닌 문자열입니다. 평문 DB 비밀번호·토큰과 엔드포인트 재지정은 거부합니다. 모의 연동은 꺼져 있습니다. |
-| Compose 시뮬레이션 | localstack, SIM_NETWORK=compose, MYSQL_HOST=database, MYSQL_PORT=3306과 가상 시각 및 내부 주소 5개를 사용합니다. [시뮬레이터 주소](simulator/compose.md)를 참고하세요. |
+| 모의 연동 없는 업무 서버 | 앞의 시크릿 소스·리전·식별자 및 아래 DB 필수 키를 지정합니다. AWS_REGION은 ap-northeast-2와 같은 소문자 리전, STAYREADY_SECRET_ID는 공백이 아닌 문자열입니다. 평문 DB 비밀번호·토큰과 엔드포인트 재지정은 거부합니다. 모의 연동은 꺼져 있습니다. |
+| 기본 Compose 및 시뮬레이션 | localstack, SIM_NETWORK=compose, MYSQL_HOST=database, MYSQL_PORT=3306과 가상 시각 및 내부 주소 5개를 사용합니다. [시뮬레이터 주소](simulator/compose.md)를 참고하세요. |
 | 루프백 통합 테스트 | [실행기](tools/e2e/stack.py)가 명령행에서 test와 서버 주소 127.0.0.1을 지정합니다. MYSQL_HOST는 localhost 또는 127.0.0.1입니다. MYSQL_PWD와 E2E_TOKENS는 격리 환경에서만 주입하며 DB 비밀번호와 역할별 모의 자격을 사용합니다. |
 | 독립 테스트 | 테스트 클래스패스의 표식과 시크릿 소스 생략을 함께 확인합니다. 이 경로에서만 DB 없는 독립 검사를 실행할 수 있습니다. |
 

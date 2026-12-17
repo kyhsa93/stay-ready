@@ -47,3 +47,16 @@ def test_shared_clock():
     assert runtime.clock.day == 17
     for fixed in (settings(), dict(settings(False), SIM_CLOCK_ORIGIN=origin.isoformat())):
         assert Runtime(fixed).clock == datetime.fromisoformat(fixed["E2E_CLOCK"])
+
+
+def test_default_compose_clock():
+    origin = datetime.now(timezone.utc) - timedelta(minutes=3)
+    runtime = Runtime(dict(
+        settings(), SIM_MODE="", SIM_PROPERTY_COUNT="2", E2E_CONTROL_ENABLED="0",
+        E2E_CLOCK=origin.isoformat(), SIM_CLOCK_ORIGIN=origin.isoformat(),
+    ))
+    assert runtime.properties == {"p1", "p2"}
+    assert not runtime.controls and not runtime.chaos.enabled
+    before = datetime.now(timezone.utc)
+    observed = runtime.observation_time(origin)
+    assert before <= observed <= datetime.now(timezone.utc)

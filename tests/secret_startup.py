@@ -148,8 +148,10 @@ def test_boot_rotation_and_fail_closed(compose):
         run("up", "--wait", "--wait-timeout", "180", timeout=240)
         assert sql("SELECT n FROM tc345") == "345"
         assert properties("frontend").status_code == 200
+        services = json.loads(run("config", "--format", "json"))["services"]
+        tokens = json.loads(services["secret-init"]["environment"]["SIM_TOKENS"])
         secret("put-secret-value", "--secret-string",
-               json.dumps({"dbPassword": password, "tokens": {"both": new}}))
+               json.dumps({"dbPassword": password, "tokens": dict(tokens, both=new)}))
         assert properties("backend", new).status_code == 401
         assert properties("backend", old).status_code == 200
         count = lookups()

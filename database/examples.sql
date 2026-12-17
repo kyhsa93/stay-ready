@@ -17,12 +17,45 @@ SELECT property_id, CONCAT('SAMPLE-', room_id), 1, 1, room_id, grade,
        IF(room_id IN ('1203', '801'), 'normal', 'watch'), @observed, 1
 FROM mock_room;
 
+INSERT INTO mock_reservation (
+    property_id, reservation_id, reservation_version, assignment_version, status,
+    required_grade, check_in_at, check_in_date, check_out_date, observed_at
+)
+SELECT property_id, reservation_id, reservation_version, assignment_version, reservation_status,
+       required_room_grade, check_in_at, check_in_date, check_out_date, @observed
+FROM arrival;
+
+INSERT INTO mock_assignment (property_id, reservation_id, room_id, starts_on, ends_on, origin)
+SELECT property_id, reservation_id, room_id, check_in_date, check_out_date, 'import'
+FROM arrival;
+
+INSERT INTO mock_room_condition (
+    property_id, room_id, cleaned, inspected, out_of_service, assignee_id, source_version, observed_at
+)
+SELECT property_id, room_id, readiness = 'ready', 1, 0, 'staff', 1, @observed
+FROM arrival;
+
+INSERT INTO mock_access_grant (
+    property_id, grant_id, reservation_id, assignment_version, room_id, prepare_key, prepared_at, source_version
+)
+SELECT property_id, CONCAT('g-', reservation_id), reservation_id, assignment_version, room_id,
+       CONCAT('seed-grant-', reservation_id), @observed, 1
+FROM arrival;
+
+INSERT INTO mock_guest_notice (
+    property_id, operation_key, reservation_id, assignment_version, room_id,
+    notice_kind, status, notice_id, dispatched_at, source_version
+)
+SELECT property_id, CONCAT('seed-notice-', reservation_id), reservation_id, assignment_version, room_id,
+       'initial', 'succeeded', CONCAT('n-', reservation_id), @observed, 1
+FROM arrival;
+
 INSERT INTO readiness_check (
     check_id, property_id, reservation_id, generation, trigger_kind,
-    assignment_version, requested_at, finished_at, status, verdict
+    assignment_version, notice_id, requested_at, finished_at, status, verdict
 )
 SELECT CONCAT(property_id, '-', reservation_id), property_id, reservation_id,
-       check_generation, 'scheduled', assignment_version, @observed, @observed, 'completed', readiness
+       check_generation, 'scheduled', assignment_version, CONCAT('n-', reservation_id), @observed, @observed, 'completed', readiness
 FROM arrival;
 
 INSERT INTO condition_observation (
