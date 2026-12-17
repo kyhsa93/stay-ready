@@ -1,11 +1,5 @@
 "use client";
-import {
-  useState,
-  useLayoutEffect,
-  useRef,
-  useEffect,
-  useCallback,
-} from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import {
   operatorClient,
   useOperatorQuery,
@@ -26,7 +20,6 @@ type Result =
   | Check;
 function checkKey() {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  // HTTP 개발 환경에서도 UUID v4의 버전과 변형 비트를 유지한다.
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
@@ -148,7 +141,7 @@ export function useRecheck({ propertyId, reservationId }: Target) {
         : next,
     );
   }, []);
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (
       ["failed", "completed", "superseded", "excluded", "missing"].includes(
         result.status,

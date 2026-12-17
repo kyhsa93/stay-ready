@@ -79,3 +79,81 @@ for (const fallback of [false, true])
       expect(keys[2]).not.toBe(keys[0]);
     },
   );
+const detailApi = "**/api/v1/properties/ga/arrivals/C";
+const cancelled = {
+  status: 404,
+  json: { code: "reservation-cancelled", message: "cancelled" },
+};
+test("접수 직후 U04 취소가 먼저 와도 U08 제외까지 추적한다", async ({
+  page,
+}) => {
+  await mockProperties(page);
+  await page.goto(path);
+  const submit = page.getByRole("button", { name: "입실 준비 재검사" });
+  await expect(submit).toBeVisible();
+  await page.route(detailApi, (route) => route.fulfill(cancelled));
+  const seen = page.waitForResponse(
+    (res) => res.status() === 404 && res.url().endsWith("/arrivals/C"),
+  );
+  let reads = 0;
+  await page.route(post, (route) =>
+    route.fulfill({
+      status: 201,
+      headers: { Location: location + "c1" },
+      json: pending,
+    }),
+  );
+  await page.route("**" + location + "c1", (route) =>
+    route.fulfill({ json: ++reads === 1 ? pending : outcome("excluded") }),
+  );
+  await submit.click();
+  await seen;
+  await expect(page.getByText(recheckScreens.pending)).toBeVisible();
+  await expect(page.getByText(recheckScreens.excluded)).toBeVisible();
+  expect(reads).toBe(2);
+  await expect(submit).toHaveCount(0);
+});
+for (const status of [404, 401, 403]) {
+  test("접수 응답 유실 중 U04 " + status, async ({ page }) => {
+    await page.clock.install();
+    await mockProperties(page);
+    await page.goto(path);
+    const submit = page.getByRole("button", { name: "입실 준비 재검사" });
+    await expect(submit).toBeVisible();
+    const keys: string[] = [];
+    await page.route(post, (route) => {
+      keys.push(route.request().headers()["idempotency-key"]);
+      return keys.length === 1
+        ? route.abort()
+        : route.fulfill({
+            status: 200,
+            headers: { Location: location + "c1" },
+            json: outcome("excluded"),
+          });
+    });
+    await submit.click();
+    const recover = page.getByRole("button", { name: "같은 요청 복구" });
+    await expect(recover).toBeVisible();
+    await page.route(detailApi, (route) =>
+      route.fulfill({ ...cancelled, status }),
+    );
+    const seen = page.waitForResponse(
+      (res) => res.status() === status && res.url().endsWith("/arrivals/C"),
+    );
+    await page.clock.fastForward(5100);
+    await seen;
+    if (status !== 404) {
+      await expect(
+        page.getByText(status === 401 ? "인증 복구 필요" : "접근 불가", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(recover).toHaveCount(0);
+      expect(keys).toHaveLength(1);
+      return;
+    }
+    await recover.click();
+    await expect(page.getByText(recheckScreens.excluded)).toBeVisible();
+    expect(keys).toEqual([keys[0], keys[0]]);
+  });
+}

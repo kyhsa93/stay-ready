@@ -158,30 +158,13 @@ function LiveDetail({
   });
   const recheck = useRecheck({ propertyId, reservationId });
   if (
-    !changeId &&
     state.status === "error" &&
     (state.httpStatus === 401 || state.httpStatus === 403)
   )
     return <AccessDenied status={state.httpStatus} />;
-  if (
-    !changeId &&
-    recheck.blocking &&
-    !(state.status === "error" && state.httpStatus === 404)
-  )
-    return recheck.blocking;
+  if (!changeId && recheck.blocking) return recheck.blocking;
   if (state.status === "loading") return <QueryState state="loading" />;
   if (state.status === "error") {
-    if (changeId && (state.httpStatus === 401 || state.httpStatus === 403))
-      return <AccessDenied status={state.httpStatus} />;
-    if (state.httpStatus === 403)
-      return (
-        <section role="alert">
-          <h2>접근 불가</h2>
-          <Link href="/" prefetch={false}>
-            지점 선택
-          </Link>
-        </section>
-      );
     if (state.httpStatus === 404)
       return (
         <>
