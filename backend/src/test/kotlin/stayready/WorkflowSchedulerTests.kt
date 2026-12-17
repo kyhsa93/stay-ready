@@ -2,38 +2,75 @@ package stayready
 
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
+import stayready.readiness.application.worker.OperationConfirmationWorker
+import stayready.readiness.application.worker.WebhookDeliveryWorker
 import stayready.reporting.application.worker.WorkflowWorker
 import stayready.reporting.infrastructure.WorkflowScheduler
-import java.util.concurrent.CompletableFuture
+import stayready.shared.cqrs.application.CommandBus
+import java.time.Clock
 
 class WorkflowSchedulerTests {
+    private inline fun <reified T> mock(): T = Mockito.mock(T::class.java)
+
+    private val webhook = mock<WebhookDeliveryWorker>()
+    private val confirmations = mock<OperationConfirmationWorker>()
+    private var holdNext = false
+    private val held = mutableListOf<Runnable>()
+    private val worker =
+        WorkflowWorker(
+            mock(),
+            Clock.systemUTC(),
+            webhook,
+            confirmations,
+            Mockito.mock(CommandBus::class.java) { false },
+            mock(),
+            mock(),
+            mock(),
+            mock(),
+            mock(),
+            {
+                if (holdNext) {
+                    holdNext = false
+                    held.add(it)
+                } else {
+                    it.run()
+                }
+            },
+        )
+    private val scheduler = WorkflowScheduler(worker)
+
     @Test
     fun idlePollResumesWithinFourTicksAndProgressRestoresFullRate() {
-        val worker = Mockito.mock(WorkflowWorker::class.java)
-        val idle = CompletableFuture.completedFuture(false)
-        val progress = CompletableFuture.completedFuture(true)
-        Mockito
-            .`when`(worker.poll())
-            .thenReturn(listOf(idle, idle))
-            .thenReturn(listOf(idle, progress))
-        val scheduler = WorkflowScheduler(worker)
+        Mockito.`when`(webhook.readinessNext()).thenReturn(false, true, true)
         repeat(4) { scheduler.poll() }
-        Mockito.verify(worker).poll()
-        scheduler.poll()
-        Mockito.verify(worker, Mockito.times(2)).poll()
-        scheduler.poll()
-        Mockito.verify(worker, Mockito.times(3)).poll()
+        Mockito.verify(webhook).readinessNext()
+        repeat(2) { scheduler.poll() }
+        Mockito.verify(webhook, Mockito.times(3)).readinessNext()
+        Mockito.verify(confirmations, Mockito.times(2)).runNext()
     }
 
     @Test
-    fun busyOrFailedSlotDoesNotSlowOtherSlots() {
-        val worker = Mockito.mock(WorkflowWorker::class.java)
-        val slot = CompletableFuture<Boolean>()
-        Mockito.`when`(worker.poll()).thenReturn(listOf(CompletableFuture.completedFuture(false), slot))
-        val scheduler = WorkflowScheduler(worker)
-        repeat(2) { scheduler.poll() }
-        slot.completeExceptionally(IllegalStateException())
+    fun drainDoesNotWaitForIdleSlots() {
         scheduler.poll()
-        Mockito.verify(worker, Mockito.times(3)).poll()
+        worker.drain(false)
+        Mockito.verify(webhook, Mockito.times(4)).readinessNext()
+    }
+
+    @Test
+    fun busySlotDoesNotDelayOtherSlots() {
+        holdNext = true
+        Mockito.`when`(confirmations.runNext()).thenReturn(true)
+        repeat(5) { scheduler.poll() }
+        Mockito.verify(confirmations, Mockito.times(5)).runNext()
+        held.single().run()
+    }
+
+    @Test
+    fun failedSlotDoesNotSlowOtherSlots() {
+        Mockito.`when`(webhook.readinessNext()).thenThrow(IllegalStateException())
+        Mockito.`when`(confirmations.runNext()).thenReturn(true)
+        repeat(5) { scheduler.poll() }
+        Mockito.verify(webhook, Mockito.times(2)).readinessNext()
+        Mockito.verify(confirmations, Mockito.times(5)).runNext()
     }
 }

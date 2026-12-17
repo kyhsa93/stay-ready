@@ -232,6 +232,8 @@ SC-01·TC-01과 SC-10·TC-10의 목록·상세 비교는 `bash tools/e2e/run.sh 
 
 ## 워크플로와 입실 검사 실행기 (#268)
 
+SC/AC-01~07 (#460)의 슬롯별 유휴 대기는 JDK 21로 `cd backend && ./gradlew test --tests stayready.ActiveSlotTests`를 실행해 확인한다. 준비 검사 웹훅이 연속으로 20회 활성일 때 유휴 확인 작업은 5~6회 실행돼야 한다. 실제 SQL 수와 지연은 별도 측정한다.
+
 SC-57 → AC-57 → [TaskLifecycleTests](kotlin/TaskLifecycleTests.kt)의 `namedWorkersLeaveMvcAvailableAndStopWithContext`를 JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.TaskLifecycleTests`로 실행한다. 두 실행 계약에 지연 작업을 제출하고 이름과 가상 스레드 여부, MVC 기본 실행기, U04 준비 완료, 종료 후 중단과 추가 제출 거부를 확인한다. 실제 업무 작업과 정비 알림 중복 방지는 백엔드 회귀 검사에서 확인한다.
 
 ## 내부 Outbox 격리와 복구 (#261)

@@ -7,7 +7,6 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler
 import org.springframework.stereotype.Component
 import stayready.reporting.application.worker.WorkflowWorker
-import java.util.concurrent.CompletableFuture
 
 @Component
 @ConditionalOnBooleanProperty(name = ["stayready.workflow.enabled"], matchIfMissing = true)
@@ -15,9 +14,6 @@ import java.util.concurrent.CompletableFuture
 class WorkflowScheduler(
     private val worker: WorkflowWorker,
 ) {
-    private var previous = emptyList<CompletableFuture<Boolean>>()
-    private var idleTicks = 0
-
     @Bean
     fun workflowTimer() =
         ThreadPoolTaskScheduler().apply {
@@ -26,12 +22,6 @@ class WorkflowScheduler(
 
     @Scheduled(scheduler = "workflowTimer", fixedDelay = 120)
     fun poll() {
-        if (previous.isNotEmpty() &&
-            previous.all { it.isDone && !it.isCompletedExceptionally && !it.getNow(false) }
-        ) {
-            if (++idleTicks < 4) return
-        }
-        idleTicks = 0
-        previous = worker.poll()
+        worker.poll(scheduled = true)
     }
 }

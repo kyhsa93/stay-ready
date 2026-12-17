@@ -71,6 +71,8 @@ class WorkflowWorker(
         }
     private val tasks = Array(jobs.size) { CompletableFuture.completedFuture(false) }
 
+    private val idleTicks = IntArray(jobs.size) { 3 }
+
     @Volatile
     private var started = controls == null
 
@@ -81,10 +83,15 @@ class WorkflowWorker(
     private fun changeEnabled() = controls?.enabled("room-change") != false
 
     @Synchronized
-    fun poll(): List<CompletableFuture<Boolean>> {
+    fun poll(scheduled: Boolean = false): List<CompletableFuture<Boolean>> {
         if (started && executor.accepting()) {
             jobs.forEachIndexed { i, job ->
-                if (tasks[i].isDone) {
+                val previous = tasks[i]
+                if (previous.isDone) {
+                    if (scheduled && !previous.isCompletedExceptionally && !previous.getNow(false) && ++idleTicks[i] < 4) {
+                        return@forEachIndexed
+                    }
+                    idleTicks[i] = 0
                     try {
                         tasks[i] =
                             CompletableFuture.supplyAsync({
