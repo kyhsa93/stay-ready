@@ -35,7 +35,7 @@ for (const id of ["na", "other"]) {
         ).toBeVisible();
         expect(calls.slice(0, 2)).toEqual([first, second]);
         expect(calls.slice(2).sort()).toEqual([
-          first + "/na/arrivals",
+          first + "/na/arrivals?limit=100",
           first + "/na/readiness-summary",
         ]);
       } else {
@@ -71,7 +71,7 @@ test("긴급 이동은 예약만 필터링한다", async ({ page }) => {
   await expect(page.getByText("예약 C")).toBeVisible();
   await expect(page.getByText("예약 A")).toHaveCount(0);
   await expect(panel).toContainText("전체 2건");
-  expect(calls).toContain(first + "/ga/arrivals?priority=urgent");
+  expect(calls).toContain(first + "/ga/arrivals?limit=100&priority=urgent");
   expect(calls.filter((path) => path.includes("readiness-summary"))).toEqual([
     first + "/ga/readiness-summary",
   ]);

@@ -21,11 +21,30 @@
       - text: ""
       - strong: 1건
   - region "오늘의 입실 예약":
+    - text: 우선순위
+    - combobox "우선순위":
+      - option "전체" [selected]
+      - option "일반 대기"
+      - option "주의"
+      - option "긴급"
+    - text: 준비 여부
+    - combobox "준비 여부":
+      - option "전체" [selected]
+      - option "준비 완료"
+      - option "미준비"
     - list:
       - listitem:
+        - time: /\d+:\d+/
         - strong: /\d+호/
-        - text: 예약 A 준비 완료 일반 대기
+        - text: 예약 A 일반 대기 준비 완료
+        - link "예약 A 상세 보기":
+          - /url: /properties/ga/arrivals/A
+          - text: ""
       - listitem:
+        - time: /\d+:\d+/
         - strong: /\d+호/
-        - text: 예약 C 미준비 긴급
+        - text: 예약 C 긴급 미준비
+        - link "예약 C 상세 보기":
+          - /url: /properties/ga/arrivals/C
+          - text: ""
 - alert

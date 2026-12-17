@@ -1,0 +1,10 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - link "← 입실 목록":
+    - /url: /properties/ga/arrivals?priority=urgent&readiness=not-ready
+  - heading "예약 상세" [level=1]
+  - heading "예약 C" [level=2]
+  - paragraph: 상세 정보를 표시할 수 없습니다.
+- alert

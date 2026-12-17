@@ -27,6 +27,13 @@ for (const scenario of scenarios) {
         await page.route("**/api/v1/properties", (route) =>
           route.fulfill(mock),
         );
+      if (scenario.name === "arrivals-error")
+        await page.route("**/api/v1/properties/ga/arrivals**", (route) =>
+          route.fulfill({
+            status: 503,
+            json: { code: "failed", message: "retry" },
+          }),
+        );
       if (scenario.name === "summary-error")
         await page.route("**/readiness-summary", (route) =>
           route.fulfill({
@@ -35,12 +42,19 @@ for (const scenario of scenarios) {
           }),
         );
       const response = await page.goto(scenario.path);
+      if (scenario.name === "arrival-detail")
+        await expect(
+          page.getByRole("link", { name: "← 입실 목록" }),
+        ).toHaveAttribute(
+          "href",
+          "/properties/ga/arrivals?priority=urgent&readiness=not-ready",
+        );
       expect(response?.ok()).toBe(true);
       await expect(page.getByRole("main")).toBeVisible();
       await expect(
         page.getByText(scenario.ready, { exact: true }),
       ).toBeVisible();
-      if (scenario.name === "arrivals")
+      if (scenario.name.startsWith("arrivals"))
         await expect(
           page.getByRole("link", { name: "긴급 1건" }),
         ).toBeVisible();
