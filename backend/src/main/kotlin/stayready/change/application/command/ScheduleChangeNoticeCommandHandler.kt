@@ -7,16 +7,16 @@ import stayready.change.domain.RoomChangeRepository
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.support.GuestNoticeFactory
 import stayready.readiness.application.support.GuestNoticeVerifier
+import stayready.shared.arrival.application.ArrivalLock
 import stayready.shared.cqrs.application.CommandBus
 import stayready.shared.cqrs.application.CommandHandler
-import stayready.shared.transaction.application.Transactions
 import java.time.Clock
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ScheduleChangeNoticeCommandHandler(
     private val changes: RoomChangeRepository,
-    private val tx: Transactions,
+    private val arrivalLock: ArrivalLock,
     private val access: AccessPreparationState,
     private val ledger: OperationLedger,
     private val commands: GuestNoticeFactory,
@@ -32,7 +32,7 @@ class ScheduleChangeNoticeCommandHandler(
         val operation =
             commands.create(review.property, review.reservation, review.version, review.room, review.changeId, review.generation)
         if (status == null && !verify.ready(operation, plan.grantId, null, false)) return false
-        return tx.withArrivalLock(review.property, review.reservation) {
+        return arrivalLock.withArrivalLock(review.property, review.reservation) {
             if (plan !in access.prepared()) return@withArrivalLock false
             val now = clock.instant()
             val change = change(review) ?: return@withArrivalLock false

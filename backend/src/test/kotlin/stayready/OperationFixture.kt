@@ -11,6 +11,7 @@ import stayready.dispatch.application.command.ResubmitOperationCommandHandler
 import stayready.dispatch.application.command.RetryOperationCommandHandler
 import stayready.dispatch.application.command.ScheduleOperationCommandHandler
 import stayready.dispatch.infrastructure.persistence.OperationRepositoryImpl
+import stayready.shared.arrival.infrastructure.JdbcArrivalLock
 import stayready.shared.cqrs.application.CommandBus
 import stayready.shared.cqrs.application.EventBus
 import stayready.shared.transaction.application.Transactions
@@ -23,9 +24,13 @@ internal fun operationLedger(
     val operations = OperationRepositoryImpl(jdbc, events)
     val commands =
         commandBusOf(
-            ScheduleOperationCommandHandler(operations, tx, commandBusOf(RefreshOperationCommandHandler(operations, tx))),
+            ScheduleOperationCommandHandler(
+                operations,
+                JdbcArrivalLock(jdbc, tx),
+                commandBusOf(RefreshOperationCommandHandler(operations, tx)),
+            ),
             CompleteOperationCommandHandler(operations, tx),
-            CancelOperationsCommandHandler(operations, tx),
+            CancelOperationsCommandHandler(operations, JdbcArrivalLock(jdbc, tx)),
             RetryOperationCommandHandler(operations, tx),
             HandoffOperationCommandHandler(operations, tx),
             ResubmitOperationCommandHandler(operations, tx),

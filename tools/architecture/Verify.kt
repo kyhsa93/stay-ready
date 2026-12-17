@@ -66,7 +66,12 @@ internal fun JavaClass.location(): Location? {
     return Location(parts.take(index).joinToString("."), parts[index])
 }
 
-private val sharedModules = setOf("cqrs", "arrival", "transaction", "persistence", "clock", "security", "http", "integration")
+private val technicalModules = setOf("cqrs", "transaction", "persistence", "clock", "security", "http")
+private val serviceModules = setOf("arrival", "integration")
+private val sharedModules = technicalModules + serviceModules
+
+private val Location.sharedModule: String?
+    get() = context.takeIf { it.startsWith("stayready.shared.") }?.substringAfterLast('.')
 
 private fun checkModule(type: JavaClass, errors: MutableSet<String>) {
     val parts = type.packageName.split('.')
@@ -156,6 +161,9 @@ fun main(args: Array<String>) {
                 }
             }
         }
+        if (from.sharedModule in technicalModules && origin.methods.any { it.name == "withArrivalLock" }) {
+            errors.add("arrival-lock-owner: ${origin.name}")
+        }
         for (dep in origin.directDependenciesFromSelf) {
             val target = dep.targetClass
             val to = target.location()
@@ -169,11 +177,14 @@ fun main(args: Array<String>) {
                 errors.add("persistence-boundary: $edge")
             }
             if (target !in classes) continue
-            if (from.context.startsWith("stayready.shared.") && !target.name.startsWith("stayready.shared.")) {
+            if (from.sharedModule != null && !target.name.startsWith("stayready.shared.")) {
                 errors.add("shared-to-business: $edge")
             }
             if (to == null) continue
-            if (from.context != to.context && to.context.startsWith("stayready.shared.") && to.layer != "application") {
+            if (from.sharedModule in technicalModules && to.sharedModule in serviceModules) {
+                errors.add("shared-technical-dependency: $edge")
+            }
+            if (from.context != to.context && to.sharedModule != null && to.layer != "application") {
                 errors.add("shared-internal: $edge")
             }
             cqrsViolation(origin.packageName, target.packageName)?.let { errors.add("$it: $edge") }

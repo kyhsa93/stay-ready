@@ -10,10 +10,10 @@ import stayready.change.domain.RoomChangeRepository
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
 import stayready.readiness.application.support.ReservationFactsReader
+import stayready.shared.arrival.application.ArrivalLock
 import stayready.shared.arrival.application.BusinessDay
 import stayready.shared.cqrs.application.CommandHandler
 import stayready.shared.security.application.ApiFailure
-import stayready.shared.transaction.application.Transactions
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.temporal.ChronoUnit
@@ -26,7 +26,7 @@ class ApproveRoomCommandHandler(
     private val candidates: CandidateEvidenceCollector,
     private val changes: RoomChangeRepository,
     private val ledger: OperationLedger,
-    private val tx: Transactions,
+    private val arrivalLock: ArrivalLock,
     private val clock: Clock,
     private val mapper: JsonMapper,
 ) : CommandHandler<ApproveRoomCommand, ApproveRoomResult> {
@@ -34,7 +34,7 @@ class ApproveRoomCommandHandler(
         val before = target(command)
         existing(before, command)?.let { return it }
         val evidence = collect(before)
-        return tx.withArrivalLock(command.property, before.reservation) {
+        return arrivalLock.withArrivalLock(command.property, before.reservation) {
             val current = target(command)
             existing(current, command)?.let { return@withArrivalLock it }
             if (current.reservation != before.reservation || current.room != before.room) throw ApiFailure.missing()

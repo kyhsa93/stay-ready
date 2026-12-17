@@ -6,21 +6,21 @@ import stayready.change.domain.GrantReview
 import stayready.change.domain.RoomChangeRepository
 import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckResult
+import stayready.shared.arrival.application.ArrivalLock
 import stayready.shared.cqrs.application.CommandBus
 import stayready.shared.cqrs.application.CommandHandler
-import stayready.shared.transaction.application.Transactions
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class FinishChangeNoticeCommandHandler(
     private val changes: RoomChangeRepository,
-    private val tx: Transactions,
+    private val arrivalLock: ArrivalLock,
     private val access: AccessPreparationState,
     private val commandBus: CommandBus,
 ) : CommandHandler<FinishChangeNoticeCommand, Unit> {
     override fun execute(command: FinishChangeNoticeCommand) {
         val (review, key, reason, at) = command
-        tx.withArrivalLock(review.property, review.reservation) {
+        arrivalLock.withArrivalLock(review.property, review.reservation) {
             val plan =
                 access.prepared().singleOrNull {
                     it.review == review && it.noticeKey == key && it.noticeOwner == review.changeId

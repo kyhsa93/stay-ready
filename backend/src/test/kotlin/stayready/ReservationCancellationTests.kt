@@ -18,6 +18,7 @@ import stayready.readiness.application.worker.WebhookDeliveryWorker
 import stayready.readiness.domain.ReadinessCaseRepository
 import stayready.reporting.application.HistoryProjection
 import stayready.reporting.application.HistoryRow
+import stayready.shared.arrival.application.ArrivalLock
 import stayready.shared.cqrs.application.CommandBus
 import stayready.shared.transaction.application.Transactions
 import java.time.Instant
@@ -234,7 +235,7 @@ class ReservationCancellationTests {
                 assertTrue(gate.await(5, TimeUnit.SECONDS))
                 ledger.handoff(scheduled, now.plusSeconds(11)) { error("cancelled") }
             }
-        tx.withArrivalLock("p", "A") {
+        app.getBean(ArrivalLock::class.java).withArrivalLock("p", "A") {
             gate.countDown()
             assertTrue(dispatch.readinessNext())
         }

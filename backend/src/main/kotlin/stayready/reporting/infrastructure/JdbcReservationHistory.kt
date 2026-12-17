@@ -5,14 +5,14 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import stayready.reporting.application.HistoryProjection
 import stayready.reporting.application.HistoryRow
-import stayready.shared.transaction.application.Transactions
+import stayready.shared.arrival.application.ArrivalLock
 import java.sql.Timestamp
 
 @Repository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class JdbcReservationHistory(
     private val jdbc: JdbcTemplate,
-    private val tx: Transactions,
+    private val arrivalLock: ArrivalLock,
 ) : HistoryProjection {
     override fun appendCheck(entry: HistoryRow) {
         entry.append(Timestamp.from(entry.occurredAt))
@@ -21,7 +21,7 @@ class JdbcReservationHistory(
     override fun record(entry: HistoryRow): Boolean =
         with(entry) {
             checkNotNull(
-                tx.withArrivalLock(propertyId, reservationId) {
+                arrivalLock.withArrivalLock(propertyId, reservationId) {
                     val at = Timestamp.from(occurredAt)
                     if (duplicate(at)) return@withArrivalLock false
                     append(at)

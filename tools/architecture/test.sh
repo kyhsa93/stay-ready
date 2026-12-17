@@ -232,6 +232,13 @@ printf 'package stayready.shared.unknown.application\nclass Misc\n' > bad/stayre
 printf 'package stayready.shared.arrival.domain\nclass HiddenAggregate\n' > bad/stayready/shared/arrival/domain/HiddenAggregate.kt
 printf 'package stayready.platform.application\nclass Legacy\n' > bad/stayready/platform/application/Legacy.kt
 for sample in good bad; do
+  mkdir -p "$sample"/stayready/shared/{arrival,transaction}/application
+  printf 'package stayready.shared.arrival.application\ninterface ArrivalLock { fun withArrivalLock() }\n' > "$sample"/stayready/shared/arrival/application/ArrivalLock.kt
+done
+printf 'package stayready.shared.transaction.application\ninterface Transactions { fun write() }\n' > good/stayready/shared/transaction/application/Transactions.kt
+printf 'package stayready.shared.arrival.application\nclass Arrival(val tx: stayready.shared.transaction.application.Transactions)\n' > good/stayready/shared/arrival/application/Arrival.kt
+printf 'package stayready.shared.transaction.application\ninterface Transactions { fun withArrivalLock(); fun lock(): stayready.shared.arrival.application.ArrivalLock }\n' > bad/stayready/shared/transaction/application/Transactions.kt
+for sample in good bad; do
   kotlinc "$sample" -d "$sample-classes"
 done
 unlink good-classes/org/springframework/stereotype/Repository.class
@@ -253,7 +260,7 @@ grep -Fq 'repository-missing: sample.rooms.domain.Orphan' result || { cat result
 grep -Fq 'repository-root: sample.rooms.domain.RoomRepository -> sample.rooms.domain.RoomRepository.savePart' result || { cat result; exit 1; }
 grep -Fq 'shared-package: stayready.shared.arrival.domain.HiddenAggregate' result || { cat result; exit 1; }
 grep -Fq 'shared-package: stayready.shared.unknown.application.Misc' result || { cat result; exit 1; }
-for expected in shared-internal shared-to-business legacy-platform repository-save-missing message-location message-contract handler-contract handler-result duplicate-handler command-cycle handler-reference handler-call handler-injection domain-bus command-query-bus query-command-bus direct-write direct-sql command-write-order repository-write command-load command-save command-domain openapi-operation-documented read-port-bypass event-listener handler-entry handler-input unhandled-message mutable-message aggregate-missing command-bypass aggregate-command shared-command command-to-query-qualified domain-to-query-import query-to-domain-import domain-to-query query-to-domain command-to-query-import query-to-command-import command-to-query query-to-command adapter-name service-name command-name query-name handler-name event-name result-name role-file domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
+for expected in arrival-lock-owner shared-technical-dependency shared-internal shared-to-business legacy-platform repository-save-missing message-location message-contract handler-contract handler-result duplicate-handler command-cycle handler-reference handler-call handler-injection domain-bus command-query-bus query-command-bus direct-write direct-sql command-write-order repository-write command-load command-save command-domain openapi-operation-documented read-port-bypass event-listener handler-entry handler-input unhandled-message mutable-message aggregate-missing command-bypass aggregate-command shared-command command-to-query-qualified domain-to-query-import query-to-domain-import domain-to-query query-to-domain command-to-query-import query-to-command-import command-to-query query-to-command adapter-name service-name command-name query-name handler-name event-name result-name role-file domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
   grep -q "^$expected:" result || { cat result; echo "누락된 규칙 $expected"; exit 1; }
 done
 grep -Fq 'query-to-command: sample.reservations.application.query.GetBookingService -> sample.rooms.application.command.write.CreateRoomCommandHandler' result

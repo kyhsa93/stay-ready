@@ -4,10 +4,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.delivery.application.event.ReservationCancelledEvent
 import stayready.readiness.domain.ReadinessCaseRepository
+import stayready.shared.arrival.application.ArrivalLock
 import stayready.shared.cqrs.application.CommandBus
 import stayready.shared.cqrs.application.CommandHandler
 import stayready.shared.cqrs.application.EventBus
-import stayready.shared.transaction.application.Transactions
 import java.time.Clock
 
 @Component
@@ -15,13 +15,13 @@ import java.time.Clock
 class CancelReservationCommandHandler(
     private val cases: ReadinessCaseRepository,
     private val commandBus: CommandBus,
-    private val tx: Transactions,
+    private val arrivalLock: ArrivalLock,
     private val clock: Clock,
     private val publisher: EventBus,
 ) : CommandHandler<CancelReservationCommand, Boolean> {
     override fun execute(command: CancelReservationCommand): Boolean {
         val (property, reservation, version) = command
-        return tx.withArrivalLock(property, reservation) {
+        return arrivalLock.withArrivalLock(property, reservation) {
             val event = ReservationCancelledEvent(property, reservation, version, clock.instant())
             val case = cases.lockCase(property, reservation) ?: return@withArrivalLock false
             if (!case.cancel(version)) return@withArrivalLock false

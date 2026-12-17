@@ -9,6 +9,7 @@ import stayready.readiness.application.support.ResponsePolicy
 import stayready.readiness.domain.CheckFindings
 import stayready.readiness.domain.ReadinessEvidence
 import stayready.readiness.domain.ReadinessPolicy
+import stayready.shared.arrival.application.ArrivalLock
 import stayready.shared.cqrs.application.CommandBus
 import stayready.shared.cqrs.application.CommandHandler
 import stayready.shared.cqrs.application.EventBus
@@ -27,6 +28,7 @@ class ExecuteCheckCommandHandler(
     private val queue: CheckQueue,
     private val commandBus: CommandBus,
     private val tx: Transactions,
+    private val arrivalLock: ArrivalLock,
     private val clock: Clock,
     private val pms: PmsAdapter,
     private val housekeeping: HousekeepingSource,
@@ -119,7 +121,7 @@ class ExecuteCheckCommandHandler(
         raw: ReadinessEvidence,
     ) {
         val ticket = work.ticket
-        tx.withArrivalLock(ticket.property, ticket.reservation) {
+        arrivalLock.withArrivalLock(ticket.property, ticket.reservation) {
             val evidence = raw.copy(lastConfirmed = queue.lastConfirmed(ticket))
             val blocked = queue.blockedReason(ticket)
             val now = clock.instant()
