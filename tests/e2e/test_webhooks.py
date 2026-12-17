@@ -247,6 +247,10 @@ def test_fault_revokes_old_grant_while_operator_withholds_approval(env, approve)
             "WHERE property_id='p1' AND reservation_id='A'"
         )
         assert arrival["room_id"] == "1205" and arrival["readiness"] == "ready"
+        response = env.request("app", "GET", "/api/v1/properties/p1/arrivals/A")
+        assert response.status_code == 200
+        detail = response.json()
+        assert (detail["roomId"], detail["readiness"]) == ("1205", "ready")
         version = arrival["assignment_version"]
         assert env.sql(
             "SELECT room_id FROM mock_assignment WHERE property_id='p1' "
@@ -571,6 +575,14 @@ def test_sender_retries_original_outbox_event(env, failure):
         final["event_id"],
         final["envelope_json"],
     )
+    envelope = json.loads(final["envelope_json"])
+    (source,) = env.sql(
+        "SELECT grant_id,source_version FROM mock_access_grant "
+        "WHERE property_id='p1' AND revoke_key='k-revoke'"
+    )
+    assert envelope["sourceId"] == source["grant_id"]
+    assert envelope["sourceVersion"] == source["source_version"]
+    assert envelope["eventId"] == final["event_id"]
     received = env.sql("SELECT event_id FROM event_inbox WHERE producer='access'")
     assert received == [{"event_id": event["event_id"]}]
     env.until(
