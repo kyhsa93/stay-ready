@@ -4,6 +4,7 @@ SET @today = DATE(@observed + INTERVAL 9 HOUR);
 
 INSERT INTO mock_room (property_id, room_id, label, grade) VALUES
     ('p1', '1203', '1203', 'A'), ('p1', '1205', '1205', 'A'),
+    ('p1', '1207', '1207', 'A'), ('p1', '1209', '1209', 'A'),
     ('p2', '801', '801', 'A'), ('p2', '802', '802', 'A');
 
 INSERT INTO arrival (
@@ -14,8 +15,8 @@ INSERT INTO arrival (
 SELECT property_id, CONCAT('SAMPLE-', room_id), 1, 1, room_id, grade,
        TIMESTAMP(@today, '07:00:00'), @today, @today + INTERVAL 1 DAY,
        'confirmed', IF(room_id IN ('1203', '801'), 'ready', 'not-ready'),
-       IF(room_id IN ('1203', '801'), 'normal', 'watch'), @observed, 1
-FROM mock_room;
+       CASE WHEN room_id = '1207' THEN 'urgent' WHEN room_id IN ('1203', '801') THEN 'normal' ELSE 'watch' END, @observed, 1
+FROM mock_room WHERE room_id <> '1209';
 
 INSERT INTO mock_reservation (
     property_id, reservation_id, reservation_version, assignment_version, status,
@@ -32,8 +33,8 @@ FROM arrival;
 INSERT INTO mock_room_condition (
     property_id, room_id, cleaned, inspected, out_of_service, assignee_id, source_version, observed_at
 )
-SELECT property_id, room_id, readiness = 'ready', 1, 0, 'staff', 1, @observed
-FROM arrival;
+SELECT property_id, room_id, room_id NOT IN ('1205', '802'), 1, room_id = '1207', 'staff', 1, @observed
+FROM mock_room;
 
 INSERT INTO mock_access_grant (
     property_id, grant_id, reservation_id, assignment_version, room_id, prepare_key, prepared_at, source_version
@@ -61,13 +62,27 @@ FROM arrival;
 INSERT INTO condition_observation (
     check_id, condition_kind, status, reason_code, observed_at, last_confirmed_at
 )
-SELECT check_id, kind,
-       IF(verdict = 'not-ready' AND kind = 'housekeeping', 'unmet', 'met'),
-       IF(verdict = 'not-ready' AND kind = 'housekeeping', 'cleaning-incomplete', NULL),
-       @observed, @observed
-FROM readiness_check
-CROSS JOIN (
-    SELECT 'reservation' AS kind UNION ALL SELECT 'assignment' UNION ALL
-    SELECT 'housekeeping' UNION ALL SELECT 'access' UNION ALL SELECT 'notice'
-) AS conditions;
+SELECT check_id, kind, IF(issue IS NULL, 'met', 'unmet'), issue, @observed, @observed
+FROM (
+    SELECT check_id, kind,
+           CASE WHEN reservation_id = 'SAMPLE-1207' AND kind = 'assignment' THEN 'out-of-service'
+                WHEN reservation_id IN ('SAMPLE-1205', 'SAMPLE-802') AND kind = 'housekeeping' THEN 'cleaning-incomplete'
+           END AS issue
+    FROM readiness_check
+    CROSS JOIN (
+        SELECT 'reservation' AS kind UNION ALL SELECT 'assignment' UNION ALL
+        SELECT 'housekeeping' UNION ALL SELECT 'access' UNION ALL SELECT 'notice'
+    ) AS conditions
+) AS observations;
+
+INSERT INTO readiness_problem (problem_id, property_id, reservation_id, target_key, reason_code, opened_at)
+VALUES ('fault-1207', 'p1', 'SAMPLE-1207', '1207', 'out-of-service', @observed);
+
+INSERT INTO change_case (
+    change_id, property_id, reservation_id, problem_id, original_room_id, stage, created_at, updated_at
+)
+VALUES ('change-1207', 'p1', 'SAMPLE-1207', 'fault-1207', '1207', 'review', @observed, @observed);
+
+INSERT INTO reservation_history (property_id, reservation_id, change_id, occurred_at, kind, result, reason)
+VALUES ('p1', 'SAMPLE-1207', 'change-1207', @observed, 'room-change', 'review', 'out-of-service');
 COMMIT;
