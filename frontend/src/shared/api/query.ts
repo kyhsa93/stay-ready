@@ -1,0 +1,186 @@
+"use client";
+
+import { useCallback, useSyncExternalStore } from "react";
+import type { operations } from "./generated/stayready/openapi";
+import { operatorClient } from "./operator";
+
+type Read = "U01" | "U02" | "U03" | "U04" | "U05" | "U06" | "U08" | "U10";
+type Query = {
+  [K in Read]: {
+    session: string;
+    operation: K;
+    params: operations[K]["parameters"];
+  };
+}[Read];
+type Data<K extends Read> =
+  operations[K]["responses"][200]["content"]["application/json"];
+
+function read(query: Query, signal: AbortSignal) {
+  switch (query.operation) {
+    case "U01":
+      return operatorClient.GET("/api/v1/properties", {
+        params: query.params,
+        signal,
+      });
+    case "U02":
+      return operatorClient.GET(
+        "/api/v1/properties/{propertyId}/readiness-summary",
+        { params: query.params, signal },
+      );
+    case "U03":
+      return operatorClient.GET("/api/v1/properties/{propertyId}/arrivals", {
+        params: query.params,
+        signal,
+      });
+    case "U04":
+      return operatorClient.GET(
+        "/api/v1/properties/{propertyId}/arrivals/{reservationId}",
+        { params: query.params, signal },
+      );
+    case "U05":
+      return operatorClient.GET(
+        "/api/v1/properties/{propertyId}/reservations/{reservationId}/history",
+        { params: query.params, signal },
+      );
+    case "U06":
+      return operatorClient.GET(
+        "/api/v1/properties/{propertyId}/room-changes/{changeId}",
+        { params: query.params, signal },
+      );
+    case "U08":
+      return operatorClient.GET(
+        "/api/v1/properties/{propertyId}/reservations/{reservationId}/readiness-checks/{checkId}",
+        { params: query.params, signal },
+      );
+    case "U10":
+      return operatorClient.GET(
+        "/api/v1/properties/{propertyId}/room-changes/{changeId}/proposals/{proposalId}/approval",
+        { params: query.params, signal },
+      );
+  }
+}
+
+type State<T> =
+  | { status: "loading" | "timeout" }
+  | { status: "error"; code: string; httpStatus: number }
+  | { status: "success"; data: T };
+const initial = { status: "loading" } as const;
+const idle = () => initial;
+
+function createEntry(query: Query) {
+  const listeners = new Set<() => void>();
+  let state: State<Data<Read>> = initial;
+  let controller: AbortController | undefined;
+  let timer: number | undefined;
+  let deadline: number | undefined;
+  function update(next: State<Data<Read>>) {
+    state = next;
+    listeners.forEach((listener) => listener());
+  }
+  function stop() {
+    controller?.abort();
+    window.clearTimeout(timer);
+    window.clearTimeout(deadline);
+  }
+  async function load() {
+    const request = new AbortController();
+    controller = request;
+    try {
+      const { data, error, response } = await read(query, request.signal);
+      if (request.signal.aborted) return;
+      if (!data) {
+        window.clearTimeout(deadline);
+        update({
+          status: "error",
+          code: error.code,
+          httpStatus: response.status,
+        });
+        return;
+      }
+      const polling =
+        ("status" in data && data.status === "pending") ||
+        ("stage" in data &&
+          [
+            "awaiting-confirmations",
+            "preparing-access",
+            "dispatching-notice",
+            "rechecking",
+          ].includes(data.stage));
+      if (polling) timer = window.setTimeout(load, 2000);
+      else window.clearTimeout(deadline);
+      update({ status: "success", data });
+    } catch {
+      if (request.signal.aborted) return;
+      window.clearTimeout(deadline);
+      update({ status: "error", code: "network-error", httpStatus: 0 });
+    }
+  }
+  function refresh() {
+    stop();
+    update(initial);
+    if (query.operation === "U06" || query.operation === "U08") {
+      deadline = window.setTimeout(() => {
+        stop();
+        update({ status: "timeout" });
+      }, 60000);
+    }
+    void load();
+  }
+  return { query, listeners, refresh, stop, snapshot: () => state };
+}
+
+const active = new Map<string, ReturnType<typeof createEntry>>();
+function subscribe(key: string, listener: () => void) {
+  let entry = active.get(key);
+  if (!entry) {
+    entry = createEntry(JSON.parse(key));
+    active.set(key, entry);
+    window.addEventListener("online", entry.refresh);
+    entry.refresh();
+  }
+  entry.listeners.add(listener);
+  return () => {
+    entry.listeners.delete(listener);
+    if (!entry.listeners.size) {
+      window.removeEventListener("online", entry.refresh);
+      entry.stop();
+      active.delete(key);
+    }
+  };
+}
+
+export function invalidateProperty(
+  session: string,
+  propertyId: string,
+  reservationId?: string,
+) {
+  for (const entry of active.values()) {
+    const { query } = entry;
+    const path = query.params.path;
+    if (query.session !== session || path?.propertyId !== propertyId) continue;
+    if (
+      reservationId &&
+      "reservationId" in path &&
+      path.reservationId !== reservationId
+    )
+      continue;
+    entry.refresh();
+  }
+}
+
+export function useOperatorQuery<Q extends Query>(query: Q) {
+  const key = JSON.stringify(query, (_, value) =>
+    value && typeof value === "object"
+      ? Object.fromEntries(
+          Object.entries(value).sort(([a], [b]) => a.localeCompare(b)),
+        )
+      : value,
+  );
+  const state = useSyncExternalStore(
+    useCallback((listener: () => void) => subscribe(key, listener), [key]),
+    () => active.get(key)?.snapshot() ?? initial,
+    idle,
+  ) as State<Data<Q["operation"]>>;
+  const refresh = useCallback(() => active.get(key)?.refresh(), [key]);
+  return { state, refresh };
+}
