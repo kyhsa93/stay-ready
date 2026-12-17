@@ -36,6 +36,10 @@ SC-53 → AC-53 → [InboxRecoveryTests](kotlin/InboxRecoveryTests.kt)의 `isola
 
 루트에서 `python -B -m pytest tests/operator_ui/test_refresh.py -q`로 정상 예시 30건 통과, `SR_SAMPLE=invalid python -B -m pytest tests/operator_ui/test_refresh.py -q`로 위반 예시 30건 실패를 확인한다. 실제 요청 수와 승인 창 초점·잠금, 화면 잔류는 구현 후 가짜 타이머와 Playwright로 검증한다.
 
+## 예약 이력 사전 검증 (#290)
+
+[U05 예시](operator_ui/test_history.py)는 SC-02·04·06·26 → AC-02·04·06·26의 최신순 시각·결과, 커서, 회수 미확인과 후속 보류, 취소 전 이력, 유실 후 작업별 성공 1회와 독립 재조회를 검사한다. 루트에서 `python -B -m pytest tests/operator_ui/test_history.py -q` 정상 9건 통과, `SR_SAMPLE=invalid python -B -m pytest tests/operator_ui/test_history.py -q` 위반 9건 실패를 기대한다. 정적 예시이며 실제 타임라인과 다음 페이지 버튼의 접근성은 구현 후 확인한다.
+
 ## 조회 수명 사전 검증 (#284)
 
 SC-11 · AC-11의 test_late_property_response와 test_request_identity는 늦은 지점 응답 폐기와 조회 키별 중복 방지를 검사한다. SC-06 · AC-06의 test_cancel_invalidates_all_pages와 test_poll_stops는 취소 후 잔존 데이터와 종료 후 요청을 탐지한다. SC-13 · AC-13의 test_reconnect_reads_current_day는 날짜 변경 후 재접속 시 당일 목록을 대조한다.
