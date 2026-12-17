@@ -40,7 +40,7 @@ jobs:
         if: matrix.suite == 'secrets'
         env:
           RUN_LOCAL_SECRETS: '1'
-        run: python -B -m pytest -q --tb=short --show-capture=no --junitxml=results.xml tests/secret_startup.py
+        run: python -B -m pytest -q --tb=no --no-summary --show-capture=no --junitxml=results.xml tests/secret_startup.py
       - name: 기본 예제와 세 프로필 검증
         if: matrix.suite == 'profiles'
         env:
@@ -48,7 +48,7 @@ jobs:
           RUN_DEFAULT_SEED: '1'
         run: |
           shopt -s nullglob
-          python -B -m pytest -q --tb=short --show-capture=no --junitxml=results.xml tests/profile_check.py tests/example_*.py
+          python -B -m pytest -q --tb=no --no-summary --show-capture=no --junitxml=results.xml tests/profile_check.py tests/example_*.py
       - name: 검사 누락 및 건너뜀 확인
         run: |
           python - <<'PY'
