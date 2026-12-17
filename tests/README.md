@@ -2,6 +2,10 @@
 
 [시나리오](../docs/scenarios.md)의 지점 가, 2026-12-16 16시 입실, 객실 1203·1205호를 사용한다. 사건 시각과 변형 순서는 해당 행을 따른다. 준비 정책은 [요구사항](../docs/requirements.md), 관측 지점은 [설계](../docs/design.md)를 참조한다.
 
+## 연결 풀 포화 복구 (#267)
+
+SC-55 → AC-55 → [PoolRecoveryTests](kotlin/PoolRecoveryTests.kt)를 Docker와 JDK 21에서 `cd backend && ./gradlew test --tests stayready.PoolRecoveryTests`로 실행한다. defaultBudget과 invalidSettings는 기본값과 잘못된 입력 거부를 검사한다. concurrentReadAndWorkerRecover는 MySQL 연결 두 개를 모두 점유한 상태에서 당일 예약 조회와 정비 검사 명령을 동시에 실행한다. 두 요청의 획득 실패 후 점유를 해제하고 같은 서버에서 준비 완료 조회, 주의 단계 처리와 재검사 후 알림 이벤트 한 건을 확인한다. 모의 원본과 서울 시각 14시 00분 01초를 사용한다.
+
 ## 구독자별 Inbox 복구 (#262)
 
 SC-53 → AC-53 → [InboxRecoveryTests](kotlin/InboxRecoveryTests.kt)의 `isolatedRetriesSurviveRestart`는 실패 롤백, 다른 구독자와 예약, 재시도 경계, 격리와 단건 해제를 검사한다. `olderWebhookCannotReplaceRecoveredVersion`은 웹훅 재시도 시 구버전의 효과가 없는지 확인한다. JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.InboxRecoveryTests`로 실행한다.
