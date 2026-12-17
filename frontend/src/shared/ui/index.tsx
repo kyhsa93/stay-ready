@@ -41,12 +41,14 @@ export function ConfirmDialog({
   children,
   onConfirm,
   pending = false,
+  blocked = false,
 }: {
   trigger: string;
   title: string;
   children: ReactNode;
   onConfirm: () => void;
   pending?: boolean;
+  blocked?: boolean;
 }) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -57,6 +59,7 @@ export function ConfirmDialog({
     <>
       <Button
         ref={opener}
+        disabled={blocked}
         aria-haspopup="dialog"
         onClick={() => {
           dialog.current?.showModal();
@@ -109,9 +112,9 @@ export function ConfirmDialog({
           </Button>
           <Button
             ref={confirm}
-            aria-disabled={pending}
+            aria-disabled={pending || blocked}
             onClick={() => {
-              if (!pending) onConfirm();
+              if (!pending && !blocked) onConfirm();
             }}
           >
             <span aria-live="polite">{pending ? "승인 요청 중" : "승인"}</span>

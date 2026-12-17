@@ -63,7 +63,7 @@ function read(query: Query, signal: AbortSignal) {
 
 type State<T> =
   | { status: "loading" | "timeout" }
-  | { status: "error"; code: string; httpStatus: number }
+  | { status: "error"; code: string; httpStatus: number; previous?: T }
   | { status: "success"; data: T };
 const initial = { status: "loading" } as const;
 const idle = () => initial;
@@ -78,24 +78,75 @@ function createEntry(query: Query) {
     state = next;
     listeners.forEach((listener) => listener());
   }
-  function stop() {
+  const periodic = ["U02", "U03", "U04", "U05"].includes(query.operation);
+  const job = query.operation === "U06" || query.operation === "U08";
+  let online = navigator.onLine;
+  let paused = document.hidden || !online;
+  let running = false;
+  let expires = 0;
+  function pause() {
     controller?.abort();
     window.clearTimeout(timer);
+  }
+  function stop() {
+    running = false;
+    pause();
     window.clearTimeout(deadline);
   }
+  function timeout() {
+    stop();
+    update({ status: "timeout" });
+  }
+  function activity(event: Event) {
+    if (event.type === "offline") online = false;
+    if (event.type === "online") online = true;
+    const inactive = document.hidden || !online;
+    if (paused === inactive) return;
+    paused = inactive;
+    if (paused) pause();
+    else if (running) void load();
+  }
+  window.addEventListener("online", activity);
+  window.addEventListener("offline", activity);
+  document.addEventListener("visibilitychange", activity);
+  function dispose() {
+    stop();
+    window.removeEventListener("online", activity);
+    window.removeEventListener("offline", activity);
+    document.removeEventListener("visibilitychange", activity);
+  }
+  function schedule(retry: boolean) {
+    if (periodic && retry) timer = window.setTimeout(load, 5000);
+    else {
+      running = false;
+      window.clearTimeout(deadline);
+    }
+  }
+  function failure(httpStatus: number, code: string) {
+    const transient = httpStatus === 0 || httpStatus >= 500;
+    schedule(transient);
+    const previous =
+      query.operation === "U04" && transient
+        ? state.status === "success"
+          ? state.data
+          : state.status === "error"
+            ? state.previous
+            : undefined
+        : undefined;
+    update({ status: "error", httpStatus, code, previous });
+  }
   async function load() {
+    if (paused || !running) return;
+    if (job && Date.now() >= expires) return timeout();
+
     const request = new AbortController();
     controller = request;
     try {
       const { data, error, response } = await read(query, request.signal);
       if (request.signal.aborted) return;
+      if (job && Date.now() >= expires) return timeout();
       if (!data) {
-        window.clearTimeout(deadline);
-        update({
-          status: "error",
-          code: error.code,
-          httpStatus: response.status,
-        });
+        failure(response.status, error.code);
         return;
       }
       const polling =
@@ -107,27 +158,25 @@ function createEntry(query: Query) {
             "dispatching-notice",
             "rechecking",
           ].includes(data.stage));
-      if (polling) timer = window.setTimeout(load, 2000);
-      else window.clearTimeout(deadline);
+      if (job && polling) timer = window.setTimeout(load, 2000);
+      else schedule(true);
       update({ status: "success", data });
     } catch {
       if (request.signal.aborted) return;
-      window.clearTimeout(deadline);
-      update({ status: "error", code: "network-error", httpStatus: 0 });
+      failure(0, "network-error");
     }
   }
   function refresh() {
     stop();
     update(initial);
-    if (query.operation === "U06" || query.operation === "U08") {
-      deadline = window.setTimeout(() => {
-        stop();
-        update({ status: "timeout" });
-      }, 60000);
+    running = true;
+    if (job) {
+      expires = Date.now() + 60000;
+      deadline = window.setTimeout(timeout, 60000);
     }
     void load();
   }
-  return { query, listeners, refresh, stop, snapshot: () => state };
+  return { query, listeners, refresh, dispose, snapshot: () => state };
 }
 
 const active = new Map<string, ReturnType<typeof createEntry>>();
@@ -136,15 +185,13 @@ function subscribe(key: string, listener: () => void) {
   if (!entry) {
     entry = createEntry(JSON.parse(key));
     active.set(key, entry);
-    window.addEventListener("online", entry.refresh);
     entry.refresh();
   }
   entry.listeners.add(listener);
   return () => {
     entry.listeners.delete(listener);
     if (!entry.listeners.size) {
-      window.removeEventListener("online", entry.refresh);
-      entry.stop();
+      entry.dispose();
       if (active.get(key) === entry) active.delete(key);
     }
   };
@@ -153,8 +200,7 @@ function subscribe(key: string, listener: () => void) {
 export function clearSession(session: string) {
   for (const [key, entry] of active) {
     if (entry.query.session !== session) continue;
-    window.removeEventListener("online", entry.refresh);
-    entry.stop();
+    entry.dispose();
     active.delete(key);
     for (const listener of entry.listeners) listener();
   }

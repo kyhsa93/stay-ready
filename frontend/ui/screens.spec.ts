@@ -52,6 +52,10 @@ for (const scenario of scenarios) {
             }),
           { times: 1 },
         );
+      const interrupted = ["approval-stale", "approval-interrupted"].includes(
+        scenario.name,
+      );
+      if (interrupted) await page.clock.install();
       const response = await page.goto(scenario.path);
       if (scenario.name.startsWith("recovery-"))
         await recover(page, scenario.name.slice(9));
@@ -73,7 +77,17 @@ for (const scenario of scenarios) {
         });
         await page.getByRole("radio").check();
         await page.getByRole("button", { name: "승인 검토" }).click();
-        if (scenario.name !== "approval-dialog")
+        if (interrupted) {
+          if (scenario.name === "approval-interrupted")
+            await page.keyboard.press("Escape");
+          await page.route("**/api/v1/properties/ga/arrivals/fault", (route) =>
+            route.fulfill({
+              status: 503,
+              json: { code: "unavailable", message: "retry" },
+            }),
+          );
+          await page.clock.fastForward(5100);
+        } else if (scenario.name !== "approval-dialog")
           await page.getByRole("button", { name: "승인", exact: true }).click();
       }
       if (scenario.name === "change-selected")

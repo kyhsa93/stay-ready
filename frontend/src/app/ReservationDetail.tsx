@@ -1,4 +1,7 @@
 "use client";
+import { useState } from "react";
+import { Progress } from "./Progress";
+import { AccessDenied } from "./ApprovalRecovery";
 import { RoomChange } from "./RoomChange";
 import Link from "next/link";
 import { useOperatorQuery, type StayReady } from "@/shared/api";
@@ -103,19 +106,49 @@ export function DetailView({
     </div>
   );
 }
-export function ReservationDetail({
-  propertyId,
-  search,
-  changeId,
-  reservationId,
-  timeZone,
-}: {
+type Props = {
   propertyId: string;
   search: string;
   changeId?: string;
   reservationId: string;
   timeZone: string;
-}) {
+};
+type Change = StayReady.components["schemas"]["Change"];
+export function ReservationDetail(props: Props) {
+  return (
+    <DetailSession
+      key={JSON.stringify([
+        props.propertyId,
+        props.reservationId,
+        props.changeId,
+      ])}
+      {...props}
+    />
+  );
+}
+function DetailSession(props: Props) {
+  const [completed, setCompleted] = useState<Change>();
+  if (completed && props.changeId)
+    return (
+      <Progress
+        change={completed}
+        propertyId={props.propertyId}
+        changeId={props.changeId}
+        timeZone={props.timeZone}
+        onRefresh={() => setCompleted(undefined)}
+      />
+    );
+  return <LiveDetail {...props} onCompleted={setCompleted} />;
+}
+function LiveDetail({
+  propertyId,
+  search,
+  changeId,
+  reservationId,
+  timeZone,
+  onCompleted,
+}: Props & { onCompleted: (change: Change) => void }) {
+  const [verified, setVerified] = useState(false);
   const { state, refresh } = useOperatorQuery({
     session: "operator",
     operation: "U04",
@@ -123,6 +156,8 @@ export function ReservationDetail({
   });
   if (state.status === "loading") return <QueryState state="loading" />;
   if (state.status === "error") {
+    if (changeId && (state.httpStatus === 401 || state.httpStatus === 403))
+      return <AccessDenied status={state.httpStatus} />;
     if (state.httpStatus === 403)
       return (
         <section role="alert">
@@ -142,12 +177,22 @@ export function ReservationDetail({
         </section>
       );
   }
-  if (state.status !== "success" || state.data.reservationId !== reservationId)
+  const detail =
+    state.status === "success"
+      ? state.data
+      : changeId && state.status === "error"
+        ? state.previous
+        : undefined;
+  if (!detail || detail.reservationId !== reservationId)
     return <QueryState state="failed" onRetry={refresh} />;
-  const detail = state.data;
+  if (changeId && !verified && detail.activeRoomChangeId === changeId)
+    setVerified(true);
   if (changeId)
-    return detail.activeRoomChangeId === changeId ? (
+    return detail.activeRoomChangeId === changeId ||
+      (verified && detail.activeRoomChangeId === null) ? (
       <RoomChange
+        stale={state.status === "error"}
+        onCompleted={onCompleted}
         timeZone={timeZone}
         detail={detail}
         propertyId={propertyId}
