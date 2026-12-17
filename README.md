@@ -1,20 +1,77 @@
 # StayReady
 
-비대면 숙박 시설의 체크인 준비 상태를 자동으로 검증하는 운영 도구입니다.
+비대면 숙박 시설의 운영자가 **입실 전에 문제가 생긴 예약을 찾고 객실 변경을 끝까지 확인**할 수 있도록 돕습니다. 예약·배정·정비·출입·안내 기록을 대조해 미준비 사유를 보여 줍니다. 운영자가 대체 객실을 승인하면 배정 변경과 이전 권한 회수를 확인한 뒤 새 출입 권한을 발급하고 변경 안내를 보냅니다.
 
-[제품 기획안과 검증 지표는 StayReady Wiki에서 확인하세요.](https://github.com/kyhsa93/stay-ready/wiki)
+[빠른 실행](#빠른-실행) · [5분 시연](docs/demo.md) · [검증 결과](docs/verification.md) · [기술 선택](docs/decisions.md) · [운영 제약](docs/limitations.md) · [AI 활용](docs/ai-usage.md)
 
-[운영 화면 시연과 검증 기록](docs/operator-demo.md)에서 1203호 고장, 1205호 승인과 재검사, 다른 예약의 후보 선점을 재현할 수 있습니다.
+![서울 입실 목록에서 고장 예약과 청소 미완료 예약을 구분하는 화면](docs/screens/list.png)
 
-## 서버 작업 현황
+## 빠른 실행
 
-[열린 이슈](https://github.com/kyhsa93/stay-ready/issues)에서 우선순위와 선행 조건을 확인하세요. 단계별 검색에는 종료된 이슈도 포함됩니다.
+Docker 엔진과 Compose v2를 준비하고 저장소 루트에서 실행합니다. 기본 포트 3000과 8080이 비어 있어야 합니다. 호스트에 Node.js, npm, JDK를 설치할 필요가 없습니다. 첫 빌드는 Node.js 24와 Temurin 21 이미지 및 잠금 파일에 지정된 npm 패키지와 Gradle 의존성을 내려받습니다.
 
-[1 시나리오](https://github.com/kyhsa93/stay-ready/issues?q=is%3Aissue%20in%3Atitle%20%22%5B%EC%9E%91%EC%97%85%5D%201%22) · [2 설계](https://github.com/kyhsa93/stay-ready/issues?q=is%3Aissue%20in%3Atitle%20%22%5B%EC%9E%91%EC%97%85%5D%202%22) · [2T 인수 테스트](https://github.com/kyhsa93/stay-ready/issues?q=is%3Aissue%20in%3Atitle%20%22%5B%EC%9E%91%EC%97%85%5D%202T%22) · [3A 서버](https://github.com/kyhsa93/stay-ready/issues?q=is%3Aissue%20in%3Atitle%20%22%5B%EC%9E%91%EC%97%85%5D%203A%22) · [3C 모의 서비스](https://github.com/kyhsa93/stay-ready/issues?q=is%3Aissue%20in%3Atitle%20%22%5B%EC%9E%91%EC%97%85%5D%203C%22) · [4 통합](https://github.com/kyhsa93/stay-ready/issues?q=is%3Aissue%20in%3Atitle%20%22%5B%EC%9E%91%EC%97%85%5D%204%22)
+```sh
+unset COMPOSE_PROFILES
+docker compose up --build --wait
+docker compose ps
+```
+
+MySQL과 LocalStack이 준비되고 secret-init이 성공하면 모의 서비스, 서버와 운영 화면이 차례로 시작합니다. 상시 서비스 다섯 개가 healthy가 되면 [운영 화면](http://127.0.0.1:3000/)에서 서울과 부산을 확인합니다. 아래 명령으로 서버 상태와 Next.js를 거친 지점 조회를 검증합니다.
+
+```sh
+curl -fsS http://127.0.0.1:8080/actuator/health
+curl -fsS http://127.0.0.1:3000/api/v1/properties
+```
+
+기본 구성은 내부 가상 PMS·정비·출입·안내 서비스와 연동합니다. 무작위 사건은 생성하지 않습니다. 고장이 발생하는 순간부터 보려면 [1203호 고정 데모](simulator/demo.md)를 사용하세요.
+
+### 1207호에서 1209호로 변경하기
+
+새 볼륨의 [예제 예약](database/examples.sql)은 서울 3건과 부산 2건입니다. 두 지점 모두 준비 완료와 청소 미완료 사례가 있고, 서울에는 1207호 고장이 접수돼 있습니다. 실제 고객에게 안내를 보내지 않습니다.
+
+1. 서울 지점에서 **긴급** 필터를 선택하고 **SAMPLE-1207**의 객실 사용 불가 사유를 확인합니다.
+2. **객실 변경 확인**에서 **1209호**를 선택하고 **승인 검토**를 누릅니다. 취소하면 1207호 배정이 유지되고 변경 안내가 발송되지 않습니다. 안전을 위해 기존 출입 권한은 승인 전에 회수될 수 있습니다.
+3. 다시 검토하고 **승인**을 한 번 누릅니다. 배정 변경과 이전 권한 회수가 모두 확인되면 새 권한이 발급되고 가상 변경 안내가 한 번 발송됩니다.
+4. **준비 완료**가 표시되면 예약 상세에서 새 객실과 **이력 보기**를 확인하고 **입실 준비 재검사**를 눌러 종료 결과를 확인합니다.
+
+[상세 시연 순서와 예상 화면](docs/demo.md) · [승인 취소와 후보 선점 검증](docs/operator-demo.md)
+
+실습이 끝나면 `docker compose down`으로 종료합니다. 처리 결과와 최초 기동일의 입실 시각(한국 시간 16시)은 같은 볼륨에 유지됩니다. 기존 볼륨에는 예제가 자동으로 추가되지 않습니다.
+
+**당일 예약이 없거나 처음부터 다시 실습하려면** 기존 프로젝트를 종료하고 새 프로젝트 이름으로 실행합니다. 기존 볼륨은 유지됩니다.
+
+```sh
+docker compose down
+project=stayready-example-$(date +%s)
+docker compose -p "$project" up --build --wait
+docker compose -p "$project" ps
+```
+
+확인 후 같은 셸에서 `docker compose -p "$project" down`으로 종료합니다. 이 예제 프로젝트의 데이터까지 영구 삭제하려면 프로젝트 이름을 확인한 후에만 종료 명령에 `--volumes`를 추가하세요.
+
+## 무엇을 검증했나요?
+
+| 질문 | 확인 방법 |
+|---|---|
+| 승인하기 전에도 배정이 바뀌나요? | [승인 검사](tests/example_approval.py)에서 확인 창을 취소한 시점에 새 배정과 변경 안내가 없는지 검사합니다. |
+| 재기동하면 같은 안내가 다시 가나요? | 승인 기록과 가상 발송 원장을 재기동 전후로 대조합니다. [전체 인수 결과](docs/acceptance.md)에서 실패·재실행 내역도 확인할 수 있습니다. |
+| 검토할 예약을 줄이면 얼마나 절약하나요? | [가상 비교 실험](docs/verification.md)에서 100건을 건당 30초씩 검토하면 50분입니다. 예외 5~10건을 건당 1~2분씩 검토하는 네 조건에서는 5~20분입니다. 검토 시간은 입력 가정이며 실제 업무 시간은 측정하지 않았습니다. |
+
+### 시스템 구성
+
+브라우저는 Next.js를 통해 Kotlin·Spring Boot 서버를 호출합니다. 서버는 MySQL에 처리 이력과 명령 상태를 저장합니다. 모의 서비스가 보낸 웹훅과 분 단위 원본 조회를 함께 사용합니다. 외부 요청의 응답을 놓치면 기존 작업 키로 결과를 확인합니다.
+
+[시스템 구성도](https://github.com/kyhsa93/stay-ready/wiki/System-Overview) · [설계 선택과 대안](docs/decisions.md) · [요구사항](docs/requirements.md) · [운영 API](contracts/stayready/openapi.yaml)
+
+### 검토 자료
+
+- [검증 보고서](docs/verification.md)와 [테스트별 재현 명령](tests/README.md)
+- [MVP 범위와 운영 전환 조건](docs/limitations.md), [AI 활용과 검토 사례](docs/ai-usage.md)
+- [제품 Wiki](https://github.com/kyhsa93/stay-ready/wiki)와 [이슈 및 변경 이력](https://github.com/kyhsa93/stay-ready/issues?q=is%3Aissue)
 
 ## 서버 개발
 
-Kotlin 2.4.21과 Spring Boot 4.2.0을 사용합니다. 기본 기동으로 서버 상태를 확인할 수 있습니다. 예약 판정과 객실 변경을 검증하려면 아래 통합 테스트를 실행하세요.
+Kotlin 2.4.21과 Spring Boot 4.2.0을 사용합니다. 아래 명령은 서버 개발 및 HTTP 인수 검증용입니다.
 
 ### 서버와 네 모의 서비스 통합 실행
 
@@ -36,43 +93,7 @@ bash tools/e2e/run.sh -k test_success_webhook_before_original_http_response -v
 
 테스트는 가상 예약과 Testcontainers MySQL을 사용합니다. 각 사례에서 독립 DB를 만들고 HTTP가 필요한 경우 앱과 PMS·정비·출입·메시지 모의 서비스를 서로 다른 루프백 포트에 띄웁니다. 사례 종료 시 프로세스와 DB를, 세션 종료 시 컨테이너와 임시 가상 환경을 정리합니다. [로컬 제어 API](docs/e2e/openapi.yaml)는 테스트에서만 켭니다. [검사기 설명](docs/architecture-checks.md)에 따라 `bash tools/architecture/check.sh`를 별도로 실행하세요. 이 명령은 빌드 디렉터리를 초기화하므로 통합 테스트가 끝난 뒤 실행합니다.
 
-### Docker Compose로 운영 화면, 서버와 MySQL 실행
-
-Docker 엔진과 Compose 플러그인을 준비하고 저장소 루트에서 실행합니다. 호스트에 Node.js, npm, JDK를 설치할 필요가 없습니다. 첫 빌드는 Node.js 24와 Temurin 21 이미지 및 잠금 파일에 지정된 npm 패키지와 Gradle 의존성을 내려받습니다.
-
-```sh
-docker compose up --build --wait
-docker compose ps
-```
-
-MySQL과 LocalStack이 준비되고 secret-init이 성공하면 모의 서비스, 서버와 운영 화면이 차례로 시작합니다. 상시 서비스 다섯 개가 healthy가 되면 [운영 화면](http://127.0.0.1:3000/)에서 서울과 부산을 확인합니다. 아래 명령으로 서버 상태와 Next.js를 거친 지점 조회를 검증합니다.
-
-```sh
-curl -fsS http://127.0.0.1:8080/actuator/health
-curl -fsS http://127.0.0.1:3000/api/v1/properties
-```
-
-새 기본 볼륨에서 `docker compose up`을 실행하면 [예제 예약](database/examples.sql)이 자동으로 등록됩니다. 서울과 부산의 입실 예정 목록에서 지점별로 준비 완료 1건과 청소 미완료 1건을 열어 보세요. 입실일은 처음 기동한 날(한국 시간)이며 입실 시각은 16시입니다. 기본 구성은 내부 가상 PMS·정비·출입·안내 서비스와 연동하며 사건 생성기는 실행하지 않습니다. 예제 원본이 없는 기존 볼륨에는 자동으로 원본을 추가하지 않습니다. 1203호 고장부터 승인까지 시연하려면 [고정 데모](simulator/demo.md)를 사용하세요.
-
-### 기본 예제로 객실 변경 체험하기
-
-새 기본 볼륨에 서울 3건, 부산 2건이 등록됩니다. 무작위 사건 없이 서울의 1207호 고장이 이미 접수된 상태로 시작합니다. 실제 고객에게 안내를 보내지 않습니다.
-
-1. 서울 지점에서 **긴급** 필터를 선택하고 **SAMPLE-1207**의 객실 사용 불가 사유를 확인합니다.
-2. **객실 변경 확인**에서 **1209호**를 선택하고 **승인 검토**를 누릅니다. 취소하면 1207호 배정이 유지되고 변경 안내가 발송되지 않습니다. 안전을 위해 기존 출입 권한은 승인 전에 회수될 수 있습니다.
-3. 다시 검토하고 **승인**을 한 번 누릅니다. 배정 변경과 이전 권한 회수가 모두 확인되면 새 권한이 발급되고 가상 변경 안내가 한 번 발송됩니다.
-4. **준비 완료**가 표시되면 예약 상세에서 새 객실과 **이력 보기**를 확인하고 **입실 준비 재검사**를 눌러 종료 결과를 확인합니다.
-
-같은 프로젝트로 재기동하면 처리 결과가 유지됩니다. 다시 승인 전부터 체험하거나 이전 버전의 볼륨을 보존하려면 아래와 같이 새 프로젝트로 실행합니다.
-
-```sh
-docker compose down
-project=stayready-example-$(date +%s)
-docker compose -p "$project" up --build --wait
-docker compose -p "$project" ps
-```
-
-확인 후 같은 셸에서 `docker compose -p "$project" down`으로 종료합니다. 이 예제 프로젝트의 데이터까지 영구 삭제하려면 프로젝트 이름을 확인한 후에만 종료 명령에 `--volumes`를 추가하세요.
+### 기본 구성과 종료
 
 - MySQL은 내부 주소 `database:3306`에서만 접근합니다. 빈 `mysql-data` 볼륨의 첫 기동에 [E2E 기준 위키 DDL](https://github.com/kyhsa93/stay-ready/wiki/Database-DDL/877cdf6409748f4ac9146c06ba8760ca8d188f9e) 리비전 `877cdf6`에서 추출한 `database/schema.sql`, Inbox·Outbox 보완 SQL, `database/properties.sql`, 기본 모드 전용 `database/examples.sql` 순서로 적용합니다. 일반 종료와 재시작 시 데이터는 유지됩니다. 기존 볼륨에 스키마 변경이나 비밀번호 변경은 자동 적용되지 않습니다.
 - 기본 자격은 로컬 가상 데이터 전용입니다. 최초 기동 전에 `STAYREADY_DB_PASSWORD`로 앱 계정 비밀번호를 지정할 수 있습니다. `STAYREADY_OPERATOR_TOKEN`은 두 지점에 접근하는 모의 운영자 값이며 Next.js 서버와 백엔드가 공유합니다. 영문·숫자·하이픈으로 구성된 모의 값을 사용하세요.
