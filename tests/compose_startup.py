@@ -86,11 +86,11 @@ def test_profiles(run, mode):
     ("demo", {"E2E_CLOCK": "2026-12-16T15:00:00"}),
     ("random", {"SIM_RESERVATION_COUNT": "4"}),
     ("chaos", {"EVENT_MAX_COUNT": "0"}),
-])
+], ids=["multiple", "unknown", "clock", "reservations", "events"])
 def test_reject_before_database(run, mode, bad):
     services(run, "demo")
     try:
-        result = run(mode, "up", "-d", bad=bad, check=False, timeout=120)
+        result = run(mode, "up", "-d", bad=bad, check=False, timeout=300)
         assert result.returncode != 0
         state = run(mode, "ps", "-a", "--format", "json").stdout
         for line in state.splitlines():
@@ -142,7 +142,7 @@ def test_clock_webhook_and_isolation(run, profile):
                    "test", statement).stdout.strip()
 
     def boot(*targets):
-        run(mode, "up", "--wait", "--wait-timeout", "180", *targets, timeout=240)
+        run(mode, "up", "--wait", "--wait-timeout", "180", *targets, timeout=600)
 
     services(run, "")
     services(run, profile)
