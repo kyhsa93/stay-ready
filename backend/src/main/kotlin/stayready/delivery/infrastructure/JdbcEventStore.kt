@@ -145,6 +145,29 @@ class JdbcEventStore(
         apply: (Envelope) -> Unit,
     ): Boolean = consumeNext(subscriber, now, null, apply)
 
+    private val indexed by lazy {
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND " +
+                "((table_name='subscriber_pending' AND table_type='BASE TABLE') OR " +
+                "(table_name='subscriber_pending_ready' AND table_type='VIEW'))",
+            Int::class.java,
+        ) == 2
+    }
+
+    private val source: String
+        get() =
+            if (indexed) {
+                "SELECT i.* FROM event_inbox i JOIN subscriber_pending p " +
+                    "ON i.producer=p.producer AND i.event_id=p.event_id WHERE p.subscriber=? AND "
+            } else {
+                "SELECT i.* FROM event_inbox i WHERE "
+            }
+
+    private val position: String
+        get() = if (indexed) "p.received_at,p.producer,p.event_id" else "i.received_at,i.producer,i.event_id"
+
+    private fun subscriberFilter(subscriber: Subscriber) = if (indexed) arrayOf(subscriber.id) else emptyArray<String>()
+
     private fun consumeNext(
         subscriber: Subscriber,
         now: Instant,
@@ -153,9 +176,10 @@ class JdbcEventStore(
     ): Boolean =
         consumeLocked(subscriber, now, {
             next(
-                "SELECT i.* FROM event_inbox i WHERE i.producer<>? AND (? IS NULL OR (i.producer='readiness' AND i.event_type=?)) " +
+                source + "i.producer<>? AND (? IS NULL OR (i.producer='readiness' AND i.event_type=?)) " +
                     eligible +
-                    "ORDER BY received_at,producer,event_id LIMIT 1 FOR UPDATE SKIP LOCKED",
+                    "ORDER BY $position LIMIT 1 FOR UPDATE OF i SKIP LOCKED",
+                *subscriberFilter(subscriber),
                 subscriber.id,
                 eventType,
                 eventType,
@@ -264,12 +288,12 @@ class JdbcEventStore(
         after: Envelope?,
     ): List<Envelope> {
         val sql =
-            "SELECT i.* FROM event_inbox i WHERE i.producer IN ('pms','housekeeping','access','messaging') " + eligible
-        val order = "ORDER BY i.received_at,i.producer,i.event_id LIMIT 100"
-        val args = arrayOf<Any>(subscriber.id, subscriber.id, Timestamp.from(now))
+            source + "i.producer IN ('pms','housekeeping','access','messaging') " + eligible
+        val order = "ORDER BY $position LIMIT 100"
+        val args = arrayOf<Any>(*subscriberFilter(subscriber), subscriber.id, subscriber.id, Timestamp.from(now))
         if (after == null) return events(sql + order, *args)
         val cursor =
-            "AND (i.received_at,i.producer,i.event_id) > " +
+            "AND ($position) > " +
                 "(SELECT received_at,producer,event_id FROM event_inbox WHERE producer=? AND event_id=?) "
         return events(sql + cursor + order, *args, after.producer, after.eventId)
     }

@@ -42,6 +42,23 @@ SC-01·08·11 · AC-01·08·11의 test_visible_state와 test_retry_replaces_fail
 
 `python -B -m pytest tests/operator_ui/test_states.py -q`는 정상 8건 통과, 같은 명령 앞에 `SR_SAMPLE=invalid`를 붙이면 위반 8건 실패를 기대한다. 정적 관측 예시의 검출력만 확인하며 실제 제품 동작은 구현 후 별도로 검사한다.
 
+## 누적 수신 이력 탐색 (#462)
+
+신규 Compose와 HTTP 인수 환경은 [미처리 키 SQL](../database/pending.sql)을 초기화 시 적용한다. 기존 DB는 적용 전까지 이력 대조 방식으로 계속 작동한다. 전환이 필요하면 서버와 모의 서비스 등 쓰기 주체를 모두 정지하고 백업한 뒤 해당 DB에서 트리거·뷰 생성 권한이 있는 관리 계정으로 파일 전체를 실행한다. 오류를 무시하고 다음 문장으로 진행하지 않는다. 이력은 유지하고 미처리 키만 재구성한다. 오류가 있으면 원인을 해결한 후 파일 처음부터 재실행한다. 완료 후 아래 쿼리로 두 구독자의 누락이 0건인지 확인하고 서버를 다시 기동한다. 이전 방식으로 돌아가려면 서버를 정지하고 준비 뷰만 제거한 뒤 재기동한다.
+
+```sql
+SELECT COUNT(*) AS missing
+FROM event_inbox i
+JOIN (SELECT 'readiness' AS id UNION ALL SELECT 'room-change') s ON i.producer<>s.id
+LEFT JOIN subscriber_receipt r ON r.subscriber=s.id AND r.producer=i.producer AND r.event_id=i.event_id
+LEFT JOIN subscriber_pending_ready p ON p.subscriber=s.id AND p.producer=i.producer AND p.event_id=i.event_id
+WHERE r.event_id IS NULL AND p.event_id IS NULL;
+```
+
+SC/AC-02·04·06 검증은 저장소 루트에서 `RUN_SQL_SCALE=1 python -B -m pytest -qs tests/inbox_scale.py`로 실행한다. 격리 MySQL에서 pms 이력 1천·1만·10만 건에 미처리 0건 및 3건을 두고 readiness 구독자의 첫 페이지를 조회한다. 첫 실행을 제외한 20회 SQL 시간 중 19번째 값과 EXPLAIN ANALYZE를 기록한다. 재생·격리 검사는 아래 구독자별 복구 절차를 따른다.
+
+로컬 MySQL에서 완료 이력 10만 건을 두고 측정한 첫 페이지 p95는 미처리 0건에서 235.663ms → 2.003ms, 3건에서 241.213ms → 0.656ms였다. 변경 후 1건을 잠그는 조회는 0.099ms였다. 트리거가 쓰기마다 키를 갱신하며 미처리 건수가 많으면 추가 공간이 필요하다.
+
 ## 구독자별 Inbox 복구 (#262)
 
 SC-53 → AC-53 → [InboxRecoveryTests](kotlin/InboxRecoveryTests.kt)의 `isolatedRetriesSurviveRestart`는 실패 롤백, 다른 구독자와 예약, 재시도 경계, 격리와 단건 해제를 검사한다. `olderWebhookCannotReplaceRecoveredVersion`은 웹훅 재시도 시 구버전의 효과가 없는지 확인한다. JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.InboxRecoveryTests`로 실행한다.

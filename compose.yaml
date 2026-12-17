@@ -17,6 +17,7 @@ services:
     volumes:
       - mysql-data:/var/lib/mysql
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/pending.sql:/docker-entrypoint-initdb.d/02-pending.sql:ro
       - ./contracts/events/inbox-retry.sql:/docker-entrypoint-initdb.d/02-inbox.sql:ro
       - ./contracts/events/outbox-quarantine.sql:/docker-entrypoint-initdb.d/03-outbox.sql:ro
       - ./database/examples.sql:/docker-entrypoint-initdb.d/05-examples.sql:ro
