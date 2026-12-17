@@ -19,6 +19,33 @@ SR_SAMPLE=invalid python -m pytest 'tests/test_acceptance.py::test_observation[T
 
 각 사례는 관측된 상태와 외부 효과를 기록한 정적 표본, 위반 시 덮어쓸 필드, 두 표본에 공통 적용할 판정식 순이다. 배열은 시나리오 순서로 나열한 관측값이다. 예를 들어 TC-07의 levels는 경계 시각 여섯 개에 대응하고 TC-35의 metrics는 정시·시간 감소·자동 해결·미탐·오탐 순서의 분자와 분모다. 위반 표본은 명령 추가, 중복 성공, 잘못된 객실, 시간 경계 오류 등을 주입한다. HTTP 서버, DB, 실제 시간 이동이나 화면을 사용하지 않으므로 이 결과는 검사 자체의 검출력만 보여 준다.
 
+## 운영 화면 브라우저 인수 예시 (#280)
+
+Python 가상 환경에서 저장소 루트 기준으로 실행한다. 각각 10건을 수집한다.
+
+```sh
+python -m pip install -r tests/operator_ui/requirements.txt
+python -m playwright install chromium
+python -m pytest tests/operator_ui -q
+SR_SAMPLE=invalid python -m pytest tests/operator_ui -q --tb=short
+SR_SAMPLE=duplicate python -m pytest tests/operator_ui -q --tb=short
+SR_CAPTURE_DIR="$(mktemp -d)" python -m pytest tests/operator_ui -q
+```
+
+[브라우저 테스트](operator_ui/test_operator.py)의 `test_operator`는 가상 동작 버튼에서 Enter를 눌러 미리 정한 요청과 결과 문구를 재생한다. 정상 예시는 10건 통과하고 화면 문구를 바꾼 invalid와 마지막 요청을 추가한 duplicate는 각각 10건 실패해야 한다. 브라우저 시작 오류와 수집 실패는 제외한다. 캡처 실행은 여섯 크기에서 60건을 수집하고 PNG와 ARIA를 지정한 디렉터리에 저장한다.
+
+| 시나리오와 조건 | 테스트 매개변수 | 관찰 지점 |
+|---|---|---|
+| SC-01 · AC-01 | ready | 상세와 이력, 준비 완료와 승인 부재 |
+| SC-02 · AC-02 | approved, lost | 1205호 승인 PUT 1회, 처리 이력과 재검증 또는 응답 유실 후 승인 GET과 진행 조회 |
+| SC-03 · AC-03 | taken | 409 이후 상세와 후보 재조회, 승인 반복 금지 |
+| SC-04 · AC-04 | revoke | 회수 확인 전 긴급과 안내 보류 |
+| SC-06 · AC-06 | cancel | 취소 후 0건과 쓰기 요청 부재 |
+| SC-11 · AC-11 | switch, empty | 가의 목록 응답을 나보다 늦게 전달, 나의 집계와 예약만 표시, 빈 필터 결과 |
+| SC-30 · AC-30 | expired, excluded | 같은 키와 Location으로 재생 후 미확인, 검사 도중 취소 시 제외 |
+
+제품 화면이 없어 이 단계는 단언이 위반을 검출하는지만 확인한다. 실제 API 응답 해석, 화면 전환, 승인 대화상자와 중복 클릭 방지, 서버 부작용 및 접근성은 구현 후 별도 검증한다. 캡처는 제품의 기준 이미지로 사용하지 않는다.
+
 ## 시나리오별 명령 대상
 
 | 시나리오 | 인수 조건 | 사례 | pytest 경로 |
