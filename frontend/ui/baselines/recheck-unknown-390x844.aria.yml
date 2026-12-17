@@ -1,0 +1,12 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - link "← 입실 목록":
+    - /url: /properties/ga/arrivals?priority=urgent&readiness=not-ready
+  - text: 지점 가 · Asia/Seoul
+  - heading "예약 상세" [level=1]
+  - region "입실 준비 재검사":
+    - alert: 재검사 접수 미확인
+    - button "같은 요청 복구"
+- alert

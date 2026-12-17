@@ -39,6 +39,8 @@
         - strong: 안내
         - text: 실패 현재 객실 안내 발송 기록 없음 마지막 확인 ·
         - time: /\d+\. \d+\. \d+\. \d+:\d+/
+  - region "입실 준비 재검사":
+    - button "입실 준비 재검사"
   - region "처리 이력":
     - heading "처리 이력" [level=2]
     - button "이력 닫기" [expanded]

@@ -1,3 +1,4 @@
+import { expiredConditions, expiredPages } from "./recheck";
 import { progressChange } from "./progress";
 import type { Page } from "@playwright/test";
 export async function mockProperties(page: Page) {
@@ -90,6 +91,7 @@ export async function mockProperties(page: Page) {
         ["progress-ready", "progress-withdrawn"].includes(id) &&
         calls.filter((call) => call === url.pathname).length > 1;
       const ready = id === "A" || (final && id === "progress-ready");
+      const expired = id === "C" && expiredPages.has(page);
       const unknown = id === "unknown";
       const reason = ready
         ? null
@@ -106,9 +108,11 @@ export async function mockProperties(page: Page) {
           reservationId: id,
           roomId: final ? "1205" : id === "C" ? "1207" : "1203",
           checkInAt: "2026-12-16T16:00:00+09:00",
-          lastCheckedAt: final
-            ? "2026-12-16T15:34:00+09:00"
-            : "2026-12-16T15:30:00+09:00",
+          lastCheckedAt: expired
+            ? "2026-12-16T15:33:00+09:00"
+            : final
+              ? "2026-12-16T15:34:00+09:00"
+              : "2026-12-16T15:30:00+09:00",
           reservationVersion: 1,
           activeRoomChangeId: final
             ? null
@@ -127,33 +131,38 @@ export async function mockProperties(page: Page) {
                 : null,
           readiness: ready ? "ready" : "not-ready",
           priority: ready ? "normal" : "urgent",
-          reasonCodes:
-            id === "fault" || id === "empty"
+          reasonCodes: expired
+            ? ["expired"]
+            : id === "fault" || id === "empty"
               ? ["fault"]
               : reason
                 ? [reason]
                 : [],
-          recommendedAction: ready
-            ? null
-            : unknown
-              ? "이전 권한 회수 확인"
-              : "객실 검수 요청",
-          conditions: {
-            reservation: met,
-            assignment: met,
-            housekeeping:
-              ready || unknown
-                ? met
-                : { ...met, status: "unmet", reasonCode: reason },
-            access: unknown
-              ? {
-                  status: "unknown",
-                  lastConfirmedAt: "2026-12-16T15:26:00+09:00",
-                  reasonCode: reason,
-                }
-              : met,
-            notice: met,
-          },
+          recommendedAction: expired
+            ? "출입 권한 확인"
+            : ready
+              ? null
+              : unknown
+                ? "이전 권한 회수 확인"
+                : "객실 검수 요청",
+          conditions: expired
+            ? expiredConditions
+            : {
+                reservation: met,
+                assignment: met,
+                housekeeping:
+                  ready || unknown
+                    ? met
+                    : { ...met, status: "unmet", reasonCode: reason },
+                access: unknown
+                  ? {
+                      status: "unknown",
+                      lastConfirmedAt: "2026-12-16T15:26:00+09:00",
+                      reasonCode: reason,
+                    }
+                  : met,
+                notice: met,
+              },
         },
       });
     }
