@@ -347,3 +347,7 @@ REQ-08 · SC-40·41 · TC-40·41의 추가 회귀 검사다. Java 21과 Docker�
 ### 모의 원본의 재확인 시각 (#369)
 
 SC-02·15 / AC-02·15에서 가상 시계로 PMS와 정비 원본을 두 번 읽는다. Compose에서는 4분이 지난 후에도 성공한 재조회 시각을 사용하고 원본 버전과 검수 미완료 상태를 유지한다. 고정 시계에서는 명시된 과거 관측을 보존한다. 저장소 루트에서 E2E 의존성을 설치한 뒤 `python -B -m pytest tests/source_observation.py -q`로 실행한다.
+
+### 생성 제어와 격리 초기화 (#340)
+
+SC-06·AC-06 및 SC-39·AC-39의 추가 검사로 `python -B -m pytest tests/simulation_control.py tests/random_generation.py -q`를 실행한다. 일시정지 전 커밋 기록, 재개 후 순번과 같은 시드의 계획을 대조한다. 초기화는 가상 Docker 명령과 pytest 임시 디렉터리로 범위 오류·소유 불일치·실행 중 거부와 다른 모드 보존을 확인한다. 실제 Compose 신호와 접수 후 전달 추적은 별도 통합 검증 대상이다.

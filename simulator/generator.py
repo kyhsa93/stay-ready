@@ -84,6 +84,13 @@ class Generator:
         self.window = deque()
         self.sequence = 0
         self.due = None
+        self.paused = False
+
+    def pause(self):
+        self.paused = True
+
+    def resume(self):
+        self.paused = False
 
     def schedule(self, now):
         delay = self.rng.randint(self.minimum, self.maximum)
@@ -91,7 +98,7 @@ class Generator:
         self.due = now + delay
 
     def tick(self, now, stopped):
-        if stopped() or self.sequence >= self.count:
+        if self.paused or stopped() or self.sequence >= self.count:
             return
         if self.due is None:
             self.schedule(now)
@@ -108,9 +115,13 @@ class Generator:
         except (OSError, HTTPException, ValueError):
             self.emit(dict(kind="wait", reason="state-unavailable"))
             return
-        if stopped() or snapshot["pending"] >= 100 or snapshot["failed"]:
+        if self.paused or stopped() or snapshot["pending"] >= 100 or snapshot["failed"]:
             return
+        before = self.rng.getstate()
         change = plan(snapshot, self.weights, self.rng)
+        if self.paused:
+            self.rng.setstate(before)
+            return
         if change is None:
             return
         service, action, details = change
@@ -168,10 +179,16 @@ def main():
     if os.environ["SIM_MODE"] == "random":
         worker = Generator(os.environ, transport(os.environ),
                            lambda row: print(json.dumps(row), flush=True), time.monotonic)
+        signal.signal(signal.SIGUSR1, lambda *_: worker.pause())
+        signal.signal(signal.SIGUSR2, lambda *_: worker.resume())
+        print("생성 제어 준비 완료", flush=True)
         while not stop.is_set() and worker.sequence < worker.count:
+            if worker.paused:
+                stop.wait(0.2)
+                continue
             worker.tick(time.monotonic(), stop.is_set)
             if worker.due is not None:
-                stop.wait(max(0, worker.due - time.monotonic()))
+                stop.wait(min(0.2, max(0, worker.due - time.monotonic())))
     else:
         print(f"{os.environ['SIM_MODE']} 생성기 설정 확인 완료, 사건 생성 대기", flush=True)
     stop.wait()

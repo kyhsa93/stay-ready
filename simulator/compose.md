@@ -20,3 +20,31 @@ SC-36·37·41 검증용 이미지다. 저장소 루트에서 `docker build -t st
 컨테이너에서 `python -m simulator.health`를 실행한다. 각 포트의 /__ready를 worker로 호출하고 지점 조회와 서비스 식별이 모두 성공하면 종료 코드 0이다. Docker HEALTHCHECK도 같은 명령을 실행한다. SIGTERM을 받으면 기존 종료 절차로 전달 작업과 네 서버를 정리한다.
 
 주소·자격의 사전 검사는 저장소 루트에서 `python -B -m pytest tests/sim_network.py -q`로 실행한다. MySQL을 포함한 회귀 검사는 [기존 실행 안내](README.md)를 따른다.
+
+## 생성 제어와 모드 초기화 (#340)
+
+로컬 Docker에서 random 생성기 로그에 `생성 제어 준비 완료`가 나온 뒤 제어한다. 먼저 다음 명령으로 신규 생성을 멈춘다.
+
+```sh
+docker compose -p stayready-random --profile random kill -s SIGUSR1 event-generator
+docker compose -p stayready-random --profile random logs --tail 20 event-generator simulator
+```
+
+이미 계획을 기록한 요청은 마무리하며, 모의 서비스와 서버가 기존 웹훅을 계속 처리한다. 설정한 최대 간격보다 오래 관찰해 새 계획이 없는지 확인한다. 재개할 때는 같은 생성기에 다음 신호를 보낸다.
+
+```sh
+docker compose -p stayready-random --profile random kill -s SIGUSR2 event-generator
+```
+
+같은 프로세스의 다음 순번부터 진행하며 이미 한도를 다 썼다면 추가 발송하지 않는다. 정지 중에도 가상 시계와 다른 사용자의 작업은 진행한다. 재기동하면 메모리에 보관한 진행 위치가 사라진다.
+
+### 선택한 가상 데이터 삭제
+
+다시 시드할 프로젝트와 모드가 정확한지 확인한다. 아래의 두 번째 명령은 해당 모드의 시뮬레이션 DB와 시계 기준을 영구 삭제한다. 일반 종료에는 첫 번째 명령만 사용한다. 실행 중 같은 프로젝트에서 다른 명령으로 서비스를 시작하지 않는다.
+
+```sh
+docker compose -p stayready-random --profile random down
+python3 -m simulator.local_control stayready-random random
+```
+
+모드는 demo, random, chaos 중 하나다. 두 전용 볼륨의 프로젝트·용도 라벨과 로컬 드라이버를 확인하며 연결된 컨테이너가 있으면 거부한다. 기본 mysql-data는 마운트하지 않는다. 같은 프로젝트와 모드로 다시 시작하면 시드와 시간 기준을 새로 만든다. 초기 시각과 시드, 가중치와 간격, 외부 입력을 동일하게 지정해 계획을 비교한다.
