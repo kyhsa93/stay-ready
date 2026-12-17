@@ -52,9 +52,20 @@ curl -fsS http://127.0.0.1:8080/actuator/health
 curl -fsS http://127.0.0.1:3000/api/v1/properties
 ```
 
-기본 구성은 가상 지점 두 곳만 넣습니다. 예약 목록은 비어 있으며 외부 모의 서비스, 웹훅 생성과 주기 검사는 실행하지 않습니다. 예약 변경 검증은 위 통합 테스트를 사용합니다.
+새 기본 볼륨에서 `docker compose up`을 실행하면 [예제 예약](database/examples.sql)이 자동으로 등록됩니다. 서울과 부산의 입실 예정 목록에서 지점별로 준비 완료 1건과 청소 미완료 1건을 열어 보세요. 입실일은 처음 기동한 날(한국 시간)이며 입실 시각은 16시입니다. 기본 구성은 저장된 결과를 조회합니다. 실제 모의 서비스로 승인과 재검사를 시연하려면 [고정 데모](simulator/demo.md)를 사용하세요.
 
-- MySQL은 내부 주소 `database:3306`에서만 접근합니다. 빈 `mysql-data` 볼륨의 첫 기동에 [E2E 기준 위키 DDL](https://github.com/kyhsa93/stay-ready/wiki/Database-DDL/877cdf6409748f4ac9146c06ba8760ca8d188f9e) 리비전 `877cdf6`에서 추출한 `database/schema.sql`, Inbox·Outbox 보완 SQL, `database/properties.sql` 순서로 적용합니다. 일반 종료와 재시작 시 데이터는 유지됩니다. 기존 볼륨에 스키마 변경이나 비밀번호 변경은 자동 적용되지 않습니다.
+재시작하면 변경한 값과 기존 입실일이 유지됩니다. 예제 기능 도입 전부터 사용한 볼륨에도 추가로 데이터를 넣지 않습니다. 다음 날에도 당일 예제를 보려면 기존 프로젝트를 종료한 뒤 별도 프로젝트를 만드세요. 아래 명령은 이전 볼륨을 보존합니다.
+
+```sh
+docker compose down
+project=stayready-example-$(date +%s)
+docker compose -p "$project" up --build --wait
+docker compose -p "$project" ps
+```
+
+확인 후 같은 셸에서 `docker compose -p "$project" down`으로 종료합니다. 이 예제 프로젝트의 데이터까지 영구 삭제하려면 프로젝트 이름을 확인한 후에만 종료 명령에 `--volumes`를 추가하세요.
+
+- MySQL은 내부 주소 `database:3306`에서만 접근합니다. 빈 `mysql-data` 볼륨의 첫 기동에 [E2E 기준 위키 DDL](https://github.com/kyhsa93/stay-ready/wiki/Database-DDL/877cdf6409748f4ac9146c06ba8760ca8d188f9e) 리비전 `877cdf6`에서 추출한 `database/schema.sql`, Inbox·Outbox 보완 SQL, `database/properties.sql`, 기본 모드 전용 `database/examples.sql` 순서로 적용합니다. 일반 종료와 재시작 시 데이터는 유지됩니다. 기존 볼륨에 스키마 변경이나 비밀번호 변경은 자동 적용되지 않습니다.
 - 기본 자격은 로컬 가상 데이터 전용입니다. 최초 기동 전에 `STAYREADY_DB_PASSWORD`로 앱 계정 비밀번호를 지정할 수 있습니다. `STAYREADY_OPERATOR_TOKEN`은 두 지점에 접근하는 모의 운영자 값이며 Next.js 서버와 백엔드가 공유합니다. 영문·숫자·하이픈으로 구성된 모의 값을 사용하세요.
 - 브라우저는 같은 출처의 /api/v1 경로를 호출합니다. Next.js 서버는 내부 주소 http://backend:8080 으로 전달합니다. DB 초기화 로그에 관리자 임시 비밀번호가 포함될 수 있으므로 로그 원문을 공유하지 마세요.
 
@@ -182,7 +193,7 @@ curl -fsS http://127.0.0.1:13001/api/v1/properties/p1/arrivals/A
 [검사 환경과 결과](tests/README.md#모드별-모의-원본과-화면-대조-339)에 따라 Chromium과 Python 의존성을 설치하고 저장소 루트에서 실행합니다.
 
 ```sh
-RUN_PROFILE_CHECK=1 python -B -m pytest -qs tests/profile_check.py
+RUN_DEFAULT_SEED=1 RUN_PROFILE_CHECK=1 python -B -m pytest -qs tests/profile_check.py
 ```
 
 기본·demo·random·chaos를 순서대로 별도 프로젝트에서 기동하고 검사한 프로젝트의 볼륨만 제거합니다. 같은 시드의 취소 2건을 random에서는 2회, 중복 확률 1인 chaos에서는 4회 전달합니다. 두 모드 모두 수신은 2건이고 신규 안내는 없습니다. [사건별 추적](simulator/trace.md)과 [일시정지·재개 및 초기화](simulator/compose.md)도 확인할 수 있습니다.

@@ -1,4 +1,4 @@
-"""SC-02·06·11·39·40의 격리 모드별 운영 화면 및 원장 대조."""
+"""SC-01·02·06·11·39·40의 격리 모드별 운영 화면 및 원장 대조."""
 
 import json
 import os
@@ -73,9 +73,8 @@ def test_profiles_live(run):
                 if not mode:
                     page.goto(f"http://{address}/")
                     expect(page.locator("main")).to_be_visible()
-                    assert count("arrival", "1") == 0
-                    print("기본 화면 및 예약 0건 확인", flush=True)
-                    capture("default")
+                    verify_examples(page, address, sql, capture)
+                    print("기본 지점별 당일 예제 확인", flush=True)
                     browser.close()
                     continue
                 if mode == "demo":
@@ -165,3 +164,139 @@ def test_profiles_live(run):
         finally:
             compose(mode, "down", "--volumes", timeout=120)
     assert plans[0] == plans[1]
+
+
+@pytest.mark.skipif(os.getenv("RUN_DEFAULT_SEED") != "1", reason="기본 DB 최초 기동")
+def test_default_seed(run):
+    services(run, "")
+
+    def sql(statement):
+        return run(
+            "",
+            "exec",
+            "-T",
+            "database",
+            "sh",
+            "-c",
+            'MYSQL_PWD="$MYSQL_PASSWORD" mysql -N -u stayready stayready -e "$1"',
+            "test",
+            statement,
+        ).stdout.strip()
+
+    try:
+        run("", "up", "--wait", "database", timeout=180)
+        rows = sql(
+            "SELECT property_id,readiness FROM arrival "
+            "WHERE check_in_date=DATE(UTC_TIMESTAMP()+INTERVAL 9 HOUR) "
+            "AND reservation_status='confirmed' AND room_id IS NOT NULL"
+        )
+        assert {
+            f"{p}\t{r}" for p in ("p1", "p2") for r in ("ready", "not-ready")
+        } <= set(rows.splitlines())
+        assert sql("SELECT COUNT(*) FROM event_outbox") == "0"
+        sql("UPDATE arrival SET row_version=row_version+5 WHERE property_id='p1'")
+        query = "SELECT * FROM arrival ORDER BY property_id,reservation_id"
+        before = sql(query)
+        run("", "down", timeout=90)
+        run("", "up", "--wait", "database", timeout=180)
+        assert sql(query) == before
+    finally:
+        run("", "down", "--volumes", timeout=90)
+
+
+def verify_examples(page, address, sql, capture):
+    from playwright.sync_api import expect
+
+    def api(path):
+        response = page.request.get(f"http://{address}/api/v1/properties{path}")
+        assert response.ok, response.status
+        return response.json()
+
+    properties = {p["id"]: p["name"] for p in api("")["items"]}
+    labels = {"ready": "준비 완료", "not-ready": "미준비"}
+    day = sql("SELECT DATE(UTC_TIMESTAMP()+INTERVAL 9 HOUR)")
+    for prop in ("p1", "p2"):
+        page.goto(f"http://{address}/")
+        page.get_by_role("link").filter(has_text=properties[prop]).click()
+        summary = api(f"/{prop}/readiness-summary")
+        assert summary["localDate"] == day
+        rows = sql(
+            "SELECT reservation_id,room_id,readiness FROM arrival "
+            f"WHERE property_id='{prop}' AND check_in_date='{day}' AND reservation_status='confirmed'"
+        )
+        expected = {tuple(line.split("\t")) for line in rows.splitlines()}
+        assert {row[2] for row in expected} == set(labels)
+        assert summary["total"] == len(expected)
+        assert summary["ready"] == sum(r[2] == "ready" for r in expected)
+        assert summary["notReady"] == summary["total"] - summary["ready"]
+        panel = page.get_by_role("region", name="입실 준비 현황")
+        for label, key in (
+            ("전체", "total"),
+            ("준비 완료", "ready"),
+            ("미준비", "notReady"),
+        ):
+            expect(
+                panel.get_by_text(f"{label} {summary[key]}건", exact=True)
+            ).to_be_visible()
+        items = api(f"/{prop}/arrivals")["items"]
+        assert {
+            (i["reservationId"], i["roomId"], i["readiness"]) for i in items
+        } == expected
+        expect(page.get_by_role("listitem")).to_have_count(len(expected))
+        for rid, room, status in sorted(expected):
+            row = page.get_by_role("listitem").filter(
+                has=page.get_by_text(f"예약 {rid}", exact=True)
+            )
+            expect(row).to_contain_text(f"{room}호")
+            expect(row).to_contain_text(labels[status])
+        capture("default-" + prop)
+        for rid, room, status in sorted(expected):
+            detail = api(f"/{prop}/arrivals/{rid}")
+            assert (detail["reservationId"], detail["roomId"], detail["readiness"]) == (
+                rid,
+                room,
+                status,
+            )
+            page.get_by_role("link", name=f"예약 {rid} 상세 보기", exact=True).click()
+            info = page.get_by_role("region", name="입실 정보")
+            expect(
+                info.get_by_role("heading", name=f"예약 {rid} · {room}호")
+            ).to_be_visible()
+            expect(info.get_by_text(labels[status], exact=True)).to_be_visible()
+            capture(f"default-{prop}-{status}")
+            page.go_back()
+
+
+@pytest.mark.skipif(os.getenv("RUN_DEFAULT_SEED") != "1", reason="서울 자정 검증")
+@pytest.mark.parametrize(
+    "utc,day",
+    [("2026-12-31 14:59:59", "2026-12-31"), ("2026-12-31 15:00:00", "2027-01-01")],
+)
+def test_seed_date(run, utc, day):
+    services(run, "demo")
+    try:
+        run("demo", "up", "--wait", "database", timeout=180)
+        examples = (
+            Path(__file__).resolve().parents[1] / "database/examples.sql"
+        ).read_text()
+        statement = (
+            f"SET time_zone='+00:00'; SET timestamp=UNIX_TIMESTAMP('{utc}'); "
+            + examples
+            + """
+SELECT DISTINCT check_in_date,DATE(check_in_at+INTERVAL 9 HOUR) FROM arrival;
+"""
+        )
+        result = run(
+            "demo",
+            "exec",
+            "-T",
+            "database",
+            "sh",
+            "-c",
+            'MYSQL_PWD="$MYSQL_PASSWORD" mysql -N -u stayready stayready -e "$1"',
+            "test",
+            statement,
+        ).stdout.strip()
+        assert result == f"{day}\t{day}"
+    finally:
+        run("demo", "down", "--volumes", timeout=90)

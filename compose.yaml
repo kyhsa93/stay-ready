@@ -79,9 +79,12 @@ services:
       - -ec
       - |
         mode=$$(cat /run/stayready/mode)
+        examples=/docker-entrypoint-initdb.d/05-examples.sql
         if [ -n "$$mode" ]; then
+          : > "$$examples"
           exec docker-entrypoint.sh mysqld --datadir="/simulation/$$mode"
         fi
+        cat /examples.sql > "$$examples"
         exec docker-entrypoint.sh mysqld
     environment:
       MYSQL_DATABASE: stayready
@@ -96,6 +99,7 @@ services:
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./contracts/events/inbox-retry.sql:/docker-entrypoint-initdb.d/02-inbox.sql:ro
       - ./contracts/events/outbox-quarantine.sql:/docker-entrypoint-initdb.d/03-outbox.sql:ro
+      - ./database/examples.sql:/examples.sql:ro
       - ./database/properties.sql:/docker-entrypoint-initdb.d/04-properties.sql:ro
     healthcheck:
       test:
