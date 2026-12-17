@@ -303,6 +303,8 @@ Lighthouse 모바일 기본 설정으로 성능·접근성을 측정한다. 순�
 
 수정 후 같은 환경에서 홈 293ms, 가 100건 123ms, 추가 100건 73ms, 복귀 232ms, 나 85ms였다. 진입마다 5건에서 3건으로 줄었고 추가 조회 1건과 11초 폴링 6건·4건은 유지됐다. 재측정한 홈 성능·접근성은 97·100점(LCP 1,218ms), 목록은 87·100점(3,026ms)이었다. 동시 빌드 중 첫 측정은 홈 60·100점, 목록 88·100점이었고 별도 npm run lighthouse 홈도 74·100점으로 경고 기준에 걸렸다. 부하와 측정 시점에 따라 달라지는 점수로 지속적인 성능 개선을 단정할 수 없다. npm run typecheck와 npm test 88건, 프로덕션 빌드가 통과했다.
 
+검사 로그를 요청 건수만 출력하도록 바꾼 후 같은 단언이 통과했다. 홈과 목록 성능은 각각 99점과 94점, 접근성은 모두 100점이었다.
+
 ### 로컬 시크릿 기동 (#345)
 
 - SC-11·36·41 / AC-11·36·41의 공통 기동 설정은 `python -B -m pytest tests/secret_startup.py -q`로 확인한다. 기본 실행은 Compose 설정만 검사하고 실제 기동 1건을 건너뛴다.
@@ -371,5 +373,3 @@ SC-06·AC-06 및 SC-39·AC-39의 추가 검사로 `python -B -m pytest tests/sim
 루트에서 `python -B -m pytest tests/chaos_injection.py -q`로 [장애 주입 검사](chaos_injection.py)를 실행한다. SC-40·AC-40은 동일 본문·ID의 중복 1회, 지연 30초, 같은 지점·원본의 역순과 후속 버전 부재 시 해제를 가상 시계로 확인한다. SC-03·21·AC-03·21 후보 선점, SC-05·AC-05 응답 유실, SC-38·AC-38 일시·영구 실패는 첫 대상 1회 적용, 동시 요청 경합, 순서와 미주입 기록을 검사한다. 기본·demo·random에서는 장애가 없어야 한다.
 
 업무 효과는 별도로 `bash tools/e2e/run.sh -k 'test_u09_x01_competing_candidates or test_response_lost_after_acceptance or test_notice_rows or test_u06_tc38_operation_status or test_webhook_durable_receipt_replay_and_conflict or test_cancellation_and_late_reservation_update'`로 검증한다. 실제 chaos 프로필의 제어 연결과 주입 결과는 해당 로그와 가상 DB를 대조한다.
-
-검사 로그를 요청 건수만 출력하도록 바꾼 후 같은 단언이 통과했다. 홈과 목록 성능은 각각 99점과 94점, 접근성은 모두 100점이었다.
