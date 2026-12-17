@@ -1,7 +1,7 @@
 import json
 import re
 from contextlib import ExitStack, contextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from random import Random
 from threading import Thread
@@ -12,6 +12,7 @@ import pymysql
 from .access import grants, prepare, revoke
 from .commands import command
 from .control import Control
+from .generator import clock_origin
 from .messaging import notices, send_notice
 from .housekeeping import alert, condition
 from .outbox import Delivery
@@ -52,12 +53,20 @@ class Runtime:
             or len(set(values)) != len(values)
         ):
             raise ValueError("역할별 토큰은 고유한 문자열이어야 합니다")
-        self.clock = datetime.fromisoformat(env["E2E_CLOCK"])
-        if self.clock.utcoffset() is None:
+        self.start = datetime.fromisoformat(env["E2E_CLOCK"])
+        if self.start.utcoffset() is None:
             raise ValueError("시각에 UTC 오프셋이 필요합니다")
-        self.properties = frozenset(
-            json.loads(env.get("SIM_PROPERTIES", '["p1","p2"]'))
-        )
+        if env.get("SIM_NETWORK") == "compose":
+            self.origin = clock_origin(env)
+            count = env.get("SIM_PROPERTY_COUNT", "3")
+            if not re.fullmatch("[0-9]+", count) or not 1 <= int(count) <= 10:
+                raise ValueError("SIM_PROPERTY_COUNT")
+            self.properties = frozenset(f"p{i}" for i in range(1, int(count) + 1))
+        else:
+            self.origin = None
+            self.properties = frozenset(
+                json.loads(env.get("SIM_PROPERTIES", '["p1","p2"]'))
+            )
         self.seed = env.get("SIM_SEED", "stayready")
         self.command_failures = {}
         self.controls = (
@@ -86,6 +95,12 @@ class Runtime:
             connect_timeout=3,
         )
 
+    @property
+    def clock(self):
+        if self.origin is None:
+            return self.start
+        return self.start + (datetime.now(timezone.utc) - self.origin)
+
     @contextmanager
     def transaction(self):
         with pymysql.connect(**self.db) as conn:
@@ -93,7 +108,7 @@ class Runtime:
                 cursor.execute("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED")
                 cursor.execute("SET SESSION time_zone = '+00:00'")
                 cursor.execute(
-                    "SET SESSION timestamp = %s", (int(self.clock.timestamp()),)
+                    "SET SESSION timestamp = %s", (self.clock.timestamp(),)
                 )
                 yield cursor
             conn.commit()

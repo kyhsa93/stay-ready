@@ -15,9 +15,15 @@ class BatchScheduler(
     private val worker: BatchWorker,
     private val clock: Clock,
 ) {
-    @Scheduled(cron = "0 * * * * *")
+    private var lastMinute = clock.instant().epochSecond / 60
+
+    @Scheduled(fixedDelay = 1000)
     fun schedule() {
-        if (clock !is VirtualClock) worker.scheduleCurrentMinute()
+        if (clock is VirtualClock) return
+        val minute = clock.instant().epochSecond / 60
+        if (minute <= lastMinute) return
+        worker.scheduleCurrentMinute()
+        lastMinute = minute
     }
 
     @Scheduled(fixedDelay = 500)

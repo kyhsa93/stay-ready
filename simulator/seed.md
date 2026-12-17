@@ -8,7 +8,7 @@ python -m simulator.seed
 
 MYSQL_HOST는 127.0.0.1 또는 내부 database 서비스이며 내부 포트는 3306이다. MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER, MYSQL_PWD를 준비한다. 초기화 계정에는 데이터 버전 표 생성 권한이 필요하다. 초기화가 종료 코드 0으로 끝난 경우에만 생성기 기동 단계로 넘어간다. 프로필 연결은 #332 범위다.
 
-[규모와 시드 계약](../docs/design.md)에 따라 기본값은 지점 3곳, 지점당 객실 100개와 예약 80건이다. SIM_PROPERTY_COUNT, SIM_ROOM_COUNT, SIM_RESERVATION_COUNT, SIM_SEED, E2E_CLOCK으로 변경한다. 기존 지점은 유지하며 p1부터 설정한 개수만큼 서울 시간대의 지점을 초기화한다. 모의 API의 SIM_PROPERTIES에도 같은 지점 목록을 전달한다.
+[규모와 시드 계약](../docs/design.md)에 따라 기본값은 지점 3곳, 지점당 객실 100개와 예약 80건이다. SIM_PROPERTY_COUNT, SIM_ROOM_COUNT, SIM_RESERVATION_COUNT, SIM_SEED, E2E_CLOCK으로 변경한다. 기존 지점은 유지하며 p1부터 설정한 개수만큼 서울 시간대의 지점을 초기화한다. Compose의 모의 API에도 같은 SIM_PROPERTY_COUNT를 전달한다.
 
 - SC-01·02의 A는 지점별 1203호에 현지 당일 16시부터 이틀간 배정된다. 1205호는 검수 완료된 같은 등급의 빈 객실이다. 나머지 객실 배정은 시드와 지점으로 결정한다. 기존 출입 권한, 안내 발송, 다섯 조건의 확인 결과를 함께 기록한다.
 - SC-11·13의 지점 구분과 당일 판정에는 동일한 예약 ID와 객실 번호를 가진 별도 지점, 시작 시각의 서울 날짜를 사용한다. 데이터 버전 stayready-1과 초기 설정을 simulation_seed에 한 번 기록한다.

@@ -133,6 +133,26 @@ RUN_LOCAL_SECRETS=1 python -B -m pytest tests/secret_startup.py -q
 docker compose run --rm --no-deps -e MYSQL_PORT=0 -e MYSQL_POOL_MAX_SIZE=0 backend
 ```
 
+### 격리한 시뮬레이션 환경
+
+같은 프로젝트에서 기본 구성과 다른 프로필을 동시에 시작하면 기존 서비스가 재사용될 수 있습니다. 실행마다 별도 프로젝트명을 지정하거나 기존 모드를 지정해 먼저 내리세요. 호스트 포트는 사용하지 않는 두 개를 지정합니다.
+
+```sh
+export FRONTEND_PORT=13000 BACKEND_PORT=18080
+docker compose -p stayready-demo --profile demo up --build --wait
+docker compose -p stayready-demo --profile demo ps -a
+curl -fsS http://127.0.0.1:13000/api/v1/properties/p1/readiness-summary
+docker compose -p stayready-demo --profile demo logs event-generator simulator
+docker compose -p stayready-demo --profile demo down
+```
+
+선택값은 demo, random, chaos 중 하나입니다. CLI 대신 `COMPOSE_PROFILES=random`처럼 지정할 수 있습니다. Compose가 알 수 없는 CLI 프로필을 무시할 수 있으므로 실행 전에 이름을 확인하세요. 둘 이상 선택하거나 환경과 CLI가 다른 모드를 지정하면 설정 검증이 실패합니다.
+
+- reset-mode가 임시 선택 기록을 지운 뒤 선택한 서비스가 모드를 표시합니다. configure가 [설정 한도](docs/design.md#설정과-상한)를 검사하고 공통 시계 설정을 기록합니다. 이 일회성 작업과 secret-init, seed는 정상 완료 시 종료 코드가 0입니다.
+- 기본 DB는 mysql-data에 유지합니다. 시뮬레이션 DB는 프로젝트의 simulation-data 안에서 모드별로 분리합니다. 가상 시작 시각 E2E_CLOCK은 기본 2026-12-16T15:30:00+09:00입니다. mode-data의 모드별 UTC 기준 시각 이후 경과한 시간을 모의 API와 서버가 함께 더합니다. 종료해 둔 동안에도 시간은 흐릅니다. 시드나 시작 시각을 바꾸려면 새 프로젝트명을 사용합니다.
+- 네 모의 API와 제어 경로는 컨테이너 내부에서만 접근합니다. 생성기는 simulator와 backend의 준비 확인 뒤 시작합니다. 이 단계에서는 시작과 설정 전달을 확인합니다. 무작위 사건은 #334, 고정 고장은 #336, 장애 주입은 #337에서 연결합니다. 운영자 승인은 자동 제출하지 않습니다.
+- [격리 기동 검사](tests/README.md#compose-기동-범위-332)는 가상 고장을 요청한 뒤 웹훅 전달과 재전송, 서울 자정의 당일 예약 전환, 기본 DB 보존을 확인합니다. 일반 종료 명령은 볼륨을 지우지 않습니다.
+
 ### 로컬에서 개발
 
 JDK 21을 준비하고 저장소 루트에서 다음 명령을 실행합니다. Gradle은 Wrapper가 내려받습니다.

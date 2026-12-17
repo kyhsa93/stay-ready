@@ -1,6 +1,88 @@
+x-mode: &mode
+  build: ./simulator
+  entrypoint: ["python", "/compose_mode.py"]
+  user: "0:0"
+  environment:
+    PYTHONPATH: /app
+  volumes:
+    - mode-data:/run/stayready
+    - ./tools/compose_mode.py:/compose_mode.py:ro
+  healthcheck:
+    disable: true
+  depends_on:
+    reset-mode:
+      condition: service_completed_successfully
+
+x-settings: &settings
+  SIM_SEED: "${SIM_SEED-stayready}"
+  SIM_PROPERTY_COUNT: "${SIM_PROPERTY_COUNT-3}"
+  SIM_ROOM_COUNT: "${SIM_ROOM_COUNT-100}"
+  SIM_RESERVATION_COUNT: "${SIM_RESERVATION_COUNT-80}"
+  E2E_CLOCK: "${E2E_CLOCK-2026-12-16T15:30:00+09:00}"
+  EVENT_INTERVAL_MIN_SECONDS: "${EVENT_INTERVAL_MIN_SECONDS-3}"
+  EVENT_INTERVAL_MAX_SECONDS: "${EVENT_INTERVAL_MAX_SECONDS-15}"
+  EVENT_MAX_COUNT: "${EVENT_MAX_COUNT-100}"
+  EVENT_MAX_PER_MINUTE: "${EVENT_MAX_PER_MINUTE-20}"
+  EVENT_TYPE_WEIGHTS: "${EVENT_TYPE_WEIGHTS-1,1,1,1}"
+  WEBHOOK_DUPLICATE_PROBABILITY: "${WEBHOOK_DUPLICATE_PROBABILITY-0.05}"
+  WEBHOOK_DELAY_PROBABILITY: "${WEBHOOK_DELAY_PROBABILITY-0.10}"
+  CHAOS_FAULTS: "${CHAOS_FAULTS-none}"
+
+x-db: &db
+  MYSQL_HOST: database
+  MYSQL_PORT: "3306"
+  MYSQL_DATABASE: stayready
+  MYSQL_USER: stayready
+  MYSQL_PWD: ${STAYREADY_DB_PASSWORD:-local-stayready}
+
+x-tokens: &tokens '{"worker":"local-worker","pms":"local-pms","housekeeping":"local-housekeeping","access":"local-access","messaging":"local-messaging"}'
+
 services:
+  reset-mode:
+    <<: *mode
+    depends_on: {}
+    command: ["reset"]
+  mode-demo:
+    <<: *mode
+    profiles: [demo]
+    command: ["demo"]
+  mode-random:
+    <<: *mode
+    profiles: [random]
+    command: ["random"]
+  mode-chaos:
+    <<: *mode
+    profiles: [chaos]
+    command: ["chaos"]
+  configure:
+    <<: *mode
+    command: ["configure"]
+    environment:
+      <<: *settings
+      PYTHONPATH: /app
+      REQUESTED_PROFILES: "${COMPOSE_PROFILES-}"
+    depends_on:
+      reset-mode:
+        condition: service_completed_successfully
+      mode-demo: &optional
+        condition: service_completed_successfully
+        required: false
+      mode-random: *optional
+      mode-chaos: *optional
   database:
     image: mysql:26.10.0.1
+    depends_on:
+      configure:
+        condition: service_completed_successfully
+    command:
+      - bash
+      - -ec
+      - |
+        mode=$$(cat /run/stayready/mode)
+        if [ -n "$$mode" ]; then
+          exec docker-entrypoint.sh mysqld --datadir="/simulation/$$mode"
+        fi
+        exec docker-entrypoint.sh mysqld
     environment:
       MYSQL_DATABASE: stayready
       MYSQL_USER: stayready
@@ -9,6 +91,8 @@ services:
       MYSQL_ROOT_HOST: localhost
     volumes:
       - mysql-data:/var/lib/mysql
+      - simulation-data:/simulation
+      - mode-data:/run/stayready:ro
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./contracts/events/inbox-retry.sql:/docker-entrypoint-initdb.d/02-inbox.sql:ro
       - ./contracts/events/outbox-quarantine.sql:/docker-entrypoint-initdb.d/03-outbox.sql:ro
@@ -39,9 +123,12 @@ services:
   secret-init:
     image: localstack/localstack:4.12.0
     depends_on:
+      configure:
+        condition: service_completed_successfully
       localstack:
         condition: service_healthy
     environment:
+      SIM_TOKENS: *tokens
       STAYREADY_DB_PASSWORD: ${STAYREADY_DB_PASSWORD:-local-stayready}
       STAYREADY_OPERATOR_TOKEN: ${STAYREADY_OPERATOR_TOKEN:-local-operator}
       STAYREADY_SECRET_ID: stayready/local
@@ -50,8 +137,60 @@ services:
     entrypoint: ["python3", "/init.py"]
     volumes:
       - ./tools/local_secret.py:/init.py:ro
-  backend:
+      - mode-data:/run/stayready:ro
+  seed:
+    build: ./simulator
+    profiles: [demo, random, chaos]
     depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      <<: [*settings, *db]
+    command: ["python", "-m", "simulator.seed"]
+    healthcheck:
+      disable: true
+  simulator:
+    build: ./simulator
+    profiles: [demo, random, chaos]
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+      secret-init:
+        condition: service_completed_successfully
+    environment:
+      <<: [*settings, *db]
+      SIM_NETWORK: compose
+      E2E_URLS: '{"app":"http://backend:8080","pms":"http://simulator:8101","housekeeping":"http://simulator:8102","access":"http://simulator:8103","messaging":"http://simulator:8104"}'
+      E2E_TOKENS: *tokens
+      E2E_CONTROL_ENABLED: "1"
+    volumes:
+      - mode-data:/run/stayready:ro
+    command: ["sh", "-ec", "export SIM_CLOCK_ORIGIN=$$(cat /run/stayready/$$(cat /run/stayready/mode).origin); exec python -m simulator"]
+  event-generator:
+    build: ./simulator
+    profiles: [demo, random, chaos]
+    depends_on:
+      simulator:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    environment:
+      <<: *settings
+      SIM_NETWORK: compose
+      E2E_URLS: '{"app":"http://backend:8080","pms":"http://simulator:8101","housekeeping":"http://simulator:8102","access":"http://simulator:8103","messaging":"http://simulator:8104"}'
+      E2E_TOKENS: *tokens
+    volumes:
+      - mode-data:/run/stayready:ro
+    command: ["sh", "-ec", "export SIM_MODE=$$(cat /run/stayready/mode); export SIM_CLOCK_ORIGIN=$$(cat /run/stayready/$$SIM_MODE.origin); exec python -m simulator.generator"]
+    healthcheck:
+      disable: true
+  backend:
+    volumes:
+      - mode-data:/run/stayready:ro
+    depends_on:
+      simulator:
+        condition: service_healthy
+        required: false
       secret-init:
         condition: service_completed_successfully
       database:
@@ -61,6 +200,7 @@ services:
       MYSQL_PORT: "3306"
       MYSQL_DATABASE: stayready
       MYSQL_USER: stayready
+      SPRING_CONFIG_IMPORT: file:/run/stayready/simulation.properties
       STAYREADY_SECRET_SOURCE: localstack
       STAYREADY_SECRET_ID: stayready/local
       AWS_REGION: ap-northeast-2
@@ -104,3 +244,5 @@ services:
 
 volumes:
   mysql-data:
+  simulation-data:
+  mode-data:
