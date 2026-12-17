@@ -59,6 +59,7 @@ CREATE TABLE readiness_check (
     CHECK ((status = 'superseded') = (superseded_by IS NOT NULL)),
     CHECK (superseded_by IS NULL OR superseded_by <> check_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+CREATE INDEX readiness_pending ON readiness_check(status,requested_at,check_id);
 
 CREATE TABLE condition_observation (
     check_id VARCHAR(128) NOT NULL,
@@ -502,3 +503,4 @@ CREATE TABLE scheduled_property_check (
     PRIMARY KEY (property_id, check_id),
     FOREIGN KEY (property_id) REFERENCES property(property_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+CREATE INDEX batch_pending ON scheduled_property_check(status,updated_at,property_id,check_id);
