@@ -145,12 +145,34 @@ class Delivery:
                 (service, event_id, datetime.max),
             )
 
+    def has_work(self):
+        with self.lock:
+            if self.held:
+                return True
+            latest = self.runtime.clock + max(self.offset.values())
+        with self.runtime.transaction() as db:
+            db.execute(
+                """SELECT 1 FROM event_outbox
+                WHERE delivered_at IS NULL AND next_attempt_at<=%s AND producer IN %s LIMIT 1""",
+                (latest.astimezone(timezone.utc).replace(tzinfo=None), tuple(EVENTS)),
+            )
+            return bool(db.fetchone())
+
     @contextmanager
     def running(self):
         stop = Event()
 
         def poll():
-            while not stop.wait(0.2):
+            delay = 0.2
+            while not stop.wait(delay):
+                try:
+                    active = self.has_work()
+                except pymysql.MySQLError:
+                    logging.warning("발송 대기 확인 실패, 다음 주기에 재개합니다")
+                    active = False
+                delay = 0.2 if active else 0.3
+                if not active:
+                    continue
                 for service in EVENTS:
                     if stop.is_set():
                         return

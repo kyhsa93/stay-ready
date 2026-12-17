@@ -31,11 +31,13 @@ def test_committed_event_delivery(env):
             enqueue(db, event)
             raise RuntimeError
     assert not delivery.once(service)
+    assert not delivery.has_work()
     assert not env.sql("SELECT * FROM mock_room")
     with runtime.transaction() as db:
         db.execute(insert)
         enqueue(db, event)
         assert not delivery.once(service)
+    assert delivery.has_work()
     assert env.sql("SELECT * FROM mock_room")
     calls = []
     responses = iter([429, 503, None, 403, 202])
@@ -62,11 +64,14 @@ def test_committed_event_delivery(env):
         try:
             for delay in [17, 30, 60, 120]:
                 assert delivery.once(service)
+                assert not delivery.has_work()
                 delivery.advance(service, delay - 1)
                 assert not delivery.once(service)
                 delivery.advance(service, 1)
+                assert delivery.has_work() == (delay != 120)
             assert not delivery.once(service)
             delivery.resume(service, "e1")
+            assert delivery.has_work()
             assert delivery.once(service)
             assert not delivery.once(service)
         finally:
