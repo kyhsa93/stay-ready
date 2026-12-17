@@ -46,6 +46,14 @@ docker compose up --build --wait
 
 실습이 끝나면 `docker compose down`으로 종료합니다. 처리 결과와 최초 기동일의 입실 시각(한국 시간 16시)은 같은 볼륨에 유지됩니다. 기존 볼륨에는 예제가 자동으로 추가되지 않습니다.
 
+지점만 보이거나 예약이 비어 있다면 [예제 진단](tools/examples.sql)으로 입실 목록과 가상 원본을 읽기 전용으로 대조합니다. 아래 명령은 기본 프로젝트에서 실행합니다. 별도 프로젝트는 `docker compose` 뒤에 `-p "$project"`를 추가하세요.
+
+```sh
+docker compose exec -T database sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u stayready stayready' < tools/examples.sql
+```
+
+`today`는 예제 5건과 원본의 서울 입실일이 모두 오늘인 상태입니다. 이미 승인한 예약도 포함합니다. `empty`는 기존 DB에 예약이 없고 `past`는 입실일이 지난 상태입니다. `incomplete`나 `date-mismatch`는 예제 일부가 없거나 날짜가 다르다는 뜻입니다. 기존 볼륨에 SQL을 다시 적용하지 마세요.
+
 **당일 예약이 없거나 처음부터 다시 실습하려면** 기존 프로젝트를 종료하고 새 프로젝트 이름으로 실행합니다. 기존 볼륨은 유지됩니다.
 
 ```sh
