@@ -1,5 +1,6 @@
 import json
 import logging
+from time import monotonic
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection, HTTPException
@@ -38,6 +39,7 @@ class Delivery:
         self.runtime = runtime
         self.url = urlsplit(runtime.urls["app"])
         self.lock = Lock()
+        self.held = set()
         self.offset = {service: timedelta() for service in EVENTS}
 
     def advance(self, service, seconds):
@@ -70,38 +72,70 @@ class Delivery:
                 .astimezone(timezone.utc)
                 .replace(tzinfo=None)
             )
+            engine = self.runtime.chaos
+            if engine.enabled:
+                self.flush(engine.ready(monotonic()))
+            held = [eid for source, eid in self.held if source == service]
+            skip = " AND event_id NOT IN %s" if held else ""
             with self.runtime.transaction() as db:
                 db.execute(
                     """SELECT event_id,envelope_json,delivery_attempts FROM event_outbox
-                    WHERE producer=%s AND delivered_at IS NULL AND next_attempt_at<=%s
-                    ORDER BY next_attempt_at,event_id LIMIT 1""",
-                    (service, now),
+                    WHERE producer=%s AND delivered_at IS NULL AND next_attempt_at<=%s"""
+                    + skip + " ORDER BY next_attempt_at,event_id LIMIT 1",
+                    (service, now, held) if held else (service, now),
                 )
                 row = db.fetchone()
             if not row:
                 return False
-            status, retry = self.send(service, row["envelope_json"])
-            attempts = row["delivery_attempts"]
-            seconds = (10, 30, 60)[min(attempts, 2)]
-            if status == 429 and retry.isdigit() and len(retry) <= 9:
-                seconds = max(1, int(retry))
-            due = now + timedelta(seconds=seconds)
-            if status is not None and status not in (202, 429) and status < 500:
-                due = datetime.max
+            if engine.enabled and not row["delivery_attempts"]:
+                self.held.add((service, row["event_id"]))
+                self.flush(engine.delivery(json.loads(row["envelope_json"]), monotonic()))
+            else:
+                self.transmit(service, row, now, 1)
+            return True
+
+    def flush(self, packets):
+        counts = {}
+        for event in packets:
+            key = event["producer"], event["eventId"]
+            counts[key] = counts.get(key, 0) + 1
+        for (service, eid), count in counts.items():
+            self.held.discard((service, eid))
             with self.runtime.transaction() as db:
                 db.execute(
-                    """UPDATE event_outbox SET delivery_attempts=delivery_attempts+1,
-                    delivered_at=%s,next_attempt_at=%s
-                    WHERE producer=%s AND event_id=%s AND delivered_at IS NULL AND delivery_attempts=%s""",
-                    (
-                        now if status == 202 else None,
-                        due,
-                        service,
-                        row["event_id"],
-                        attempts,
-                    ),
+                    """SELECT event_id,envelope_json,delivery_attempts FROM event_outbox
+                    WHERE producer=%s AND event_id=%s AND delivered_at IS NULL""",
+                    (service, eid),
                 )
-            return True
+                row = db.fetchone()
+            if row:
+                now = (self.runtime.clock + self.offset[service]).astimezone(timezone.utc)
+                self.transmit(service, row, now.replace(tzinfo=None), count)
+
+    def transmit(self, service, row, now, count):
+        statuses = [self.send(service, row["envelope_json"]) for _ in range(count)]
+        status, retry = next((r for r in statuses if r[0] == 202), statuses[-1])
+        attempts = row["delivery_attempts"]
+        seconds = (10, 30, 60)[min(attempts, 2)]
+        if status == 429 and retry.isdigit() and len(retry) <= 9:
+            seconds = max(1, int(retry))
+        due = now + timedelta(seconds=seconds)
+        if status is not None and status not in (202, 429) and status < 500:
+            due = datetime.max
+        with self.runtime.transaction() as db:
+            db.execute(
+                """UPDATE event_outbox SET delivery_attempts=delivery_attempts+%s,
+                delivered_at=%s,next_attempt_at=%s
+                WHERE producer=%s AND event_id=%s AND delivered_at IS NULL AND delivery_attempts=%s""",
+                (
+                    len(statuses),
+                    now if status == 202 else None,
+                    due,
+                    service,
+                    row["event_id"],
+                    attempts,
+                ),
+            )
 
     def resume(self, service, event_id):
         with self.runtime.transaction() as db:

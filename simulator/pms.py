@@ -139,6 +139,7 @@ def available_rooms(runtime, request):
         )
 
     def load():
+        take_candidate(runtime, request.property_id, filters["grade"], start, end)
         with runtime.transaction() as db:
             db.execute(
                 """SELECT room.room_id AS roomId,room.grade
@@ -349,3 +350,35 @@ def change_reservation(runtime, action, details):
             ),
         )
     return dict(eventId=event_id, sourceVersion=expected + 1)
+
+
+def take_candidate(runtime, prop, grade, start, end):
+    chaos = runtime.chaos
+    if "candidate-taken" not in chaos.remaining:
+        return
+    with runtime.transaction() as db:
+        db.execute(
+            """SELECT q.room_id,r.reservation_id,r.reservation_version
+            FROM room_proposal q JOIN change_case c USING(change_id)
+            JOIN mock_room m ON m.property_id=c.property_id AND m.room_id=q.room_id
+            JOIN mock_reservation r ON r.property_id=c.property_id
+            WHERE c.property_id=%s AND q.status='pending' AND c.stage='review'
+              AND m.grade=%s AND q.check_in_date=%s AND q.check_out_date=%s
+              AND r.reservation_id<>c.reservation_id AND r.status='confirmed'
+              AND r.required_grade=m.grade AND r.check_in_date<q.check_out_date
+              AND r.check_out_date>q.check_in_date
+            ORDER BY q.proposed_at,q.room_id,r.reservation_id LIMIT 1""",
+            (prop, grade, start, end),
+        )
+        row = db.fetchone()
+    if not row or not chaos.take("candidate-taken", [prop, row["room_id"]]):
+        return
+    try:
+        result = change_reservation(runtime, "change-assignment", dict(
+            propertyId=prop, reservationId=row["reservation_id"],
+            roomId=row["room_id"], expectedReservationVersion=row["reservation_version"],
+        ))
+    except ValueError:
+        chaos.emit(dict(kind="candidate-rejected"))
+    else:
+        chaos.emit(dict(kind="candidate-occupied", eventId=result["eventId"]))

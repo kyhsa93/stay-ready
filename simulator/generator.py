@@ -71,7 +71,7 @@ def validate(env):
 class Generator:
     def __init__(self, env, control, emit, clock=None):
         validate(env)
-        if env["SIM_MODE"] != "random":
+        if env["SIM_MODE"] not in ("random", "chaos"):
             raise ValueError("SIM_MODE")
         self.control, self.emit, self.clock = control, run_log(env, emit), clock
         self.rng = Random(env.get("SIM_SEED", "stayready"))
@@ -176,7 +176,7 @@ def main():
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
     validate(os.environ)
-    if os.environ["SIM_MODE"] == "random":
+    if os.environ["SIM_MODE"] in ("random", "chaos"):
         worker = Generator(os.environ, transport(os.environ),
                            lambda row: print(json.dumps(row), flush=True), time.monotonic)
         signal.signal(signal.SIGUSR1, lambda *_: worker.pause())
