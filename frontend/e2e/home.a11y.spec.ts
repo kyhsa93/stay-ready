@@ -1,10 +1,17 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { mockProperties } from "../ui/properties";
 test("지점 선택 전후 접근성", async ({ page }) => {
+  await mockProperties(page);
   await page.goto("/");
-  for (const branch of ["", "지점 가", "지점 나"]) {
-    if (branch)
-      await page.getByRole("button", { name: new RegExp(branch) }).click();
+  await expect(page.getByRole("link", { name: /지점 나/ })).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  for (const branch of ["가", "나"]) {
+    await page
+      .getByRole("link", { name: new RegExp("지점 " + branch) })
+      .click();
+    await expect(page.getByText("1203호")).toBeVisible();
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.getByRole("link", { name: /지점 선택/ }).click();
   }
 });

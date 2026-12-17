@@ -2,12 +2,65 @@ import { expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import Home from "./page";
 import ErrorBoundary from "./error";
-it("선택한 지점의 예약만 표시한다", () => {
+import { afterEach } from "vitest";
+import { cleanup } from "@testing-library/react";
+import { PropertyAccess } from "./PropertyAccess";
+const get = vi.hoisted(() => vi.fn());
+vi.mock("../shared/api/operator", () => ({ operatorClient: { GET: get } }));
+afterEach(() => {
+  cleanup();
+  get.mockReset();
+});
+const pages = {
+  data: {
+    items: [
+      { id: "ga", name: "가", timeZone: "Asia/Seoul" },
+      { id: "na", name: "나", timeZone: "Asia/Seoul" },
+    ],
+    nextCursor: null,
+  },
+};
+it("다음 페이지의 지점을 경로에 연결한다", async () => {
+  const [a, b] = pages.data.items;
+  get
+    .mockResolvedValueOnce({ data: { items: [a], nextCursor: "next" } })
+    .mockResolvedValueOnce({ data: { items: [b], nextCursor: null } });
   render(<Home />);
-  fireEvent.click(screen.getByRole("button", { name: /지점 가/ }));
-  expect(screen.getByText("준비 완료")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: /지점 나/ }));
+  expect(
+    (await screen.findByRole("link", { name: /지점 나/ })).getAttribute("href"),
+  ).toBe("/properties/na/arrivals");
+  expect(get.mock.calls[1][1].params.query.cursor).toBe("next");
+});
+it("허용되지 않은 지점의 예약은 조회하지 않는다", async () => {
+  get.mockResolvedValueOnce(pages);
+  render(<PropertyAccess propertyId="other" />);
+  expect(await screen.findByText("접근 불가")).toBeTruthy();
+  expect(get).toHaveBeenCalledTimes(1);
+});
+it("지점을 바꾸면 이전 예약이 즉시 사라진다", async () => {
+  const row = {
+    roomId: "1203",
+    reservationId: "A",
+    readiness: "ready",
+    priority: "normal",
+  };
+  const next = Promise.withResolvers<unknown>();
+  get
+    .mockResolvedValueOnce(pages)
+    .mockResolvedValueOnce({
+      data: { items: [row, { ...row, reservationId: "C", roomId: "1207" }] },
+    })
+    .mockReturnValueOnce(next.promise);
+  const view = render(<PropertyAccess propertyId="ga" />);
+  expect(await screen.findAllByRole("listitem")).toHaveLength(2);
+  expect(screen.getByText("1203호")).toBeTruthy();
+  view.rerender(<PropertyAccess propertyId="na" />);
+  expect(screen.queryByText("예약 A")).toBeNull();
   expect(screen.queryByText("1203호")).toBeNull();
+  expect(screen.getByText("조회 중")).toBeTruthy();
+  next.resolve({ data: { items: [{ ...row, reservationId: "B" }] } });
+  expect(await screen.findByText("예약 B")).toBeTruthy();
+  expect(screen.getByText("준비 완료")).toBeTruthy();
   expect(screen.getAllByRole("listitem")).toHaveLength(1);
 });
 it("오류 복구를 한 번 요청한다", () => {

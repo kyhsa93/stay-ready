@@ -22,6 +22,12 @@ SC-11 · AC-11의 test_late_property_response와 test_request_identity는 늦은
 
 `python -B -m pytest tests/operator_ui/test_cache.py -q`는 정상 9건 통과, 같은 명령 앞에 `SR_SAMPLE=invalid`를 붙이면 위반 9건 실패를 기대한다. 정적 관측 예시의 검출력만 확인하며 실제 제품 동작은 구현 후 별도로 검사한다.
 
+## 지점 선택 사전 검증 (#286)
+
+[지점 선택 예시](operator_ui/test_properties.py)에서 SC-11 → AC-11은 `test_select_second_page_property`와 `test_recheck_access_before_arrivals`로 다음 커서 선택 및 직접 진입·새로고침 시 권한 확인 순서를 검사한다. `test_empty_and_forbidden_are_distinct`와 `test_unlisted_property_never_discloses_bookings`는 빈 목록과 403 구별, 미허용 지점의 예약 비노출을 확인한다. SC-24 → AC-24는 `test_switch_removes_previous_booking_even_for_same_room_number`로 같은 객실 번호를 가진 지점 간 전환과 지연 응답을 확인한다.
+
+저장소 루트에서 `python -B -m pytest tests/operator_ui/test_properties.py -q`로 정상 예시 8건 통과를, `SR_SAMPLE=invalid python -B -m pytest tests/operator_ui/test_properties.py -q`로 위반 예시 8건 실패를 확인한다. 정적 예시이며 실제 화면과 요청은 구현 후 별도로 검사한다.
+
 ## 구현 전 검증
 
 저장소 루트에서 pytest 환경을 사용한다. [설치 방법](e2e/README.md)의 가상 환경에서 아래 명령을 실행한다.
