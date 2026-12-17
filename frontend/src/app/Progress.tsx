@@ -2,7 +2,7 @@
 import { type StayReady, useOperatorQuery } from "@/shared/api";
 import { Badge, Button, QueryState } from "@/shared/ui";
 import { AccessDenied } from "./ApprovalRecovery";
-import { reasons } from "./reasons";
+import { reasonLabel, reasonList } from "./reasons";
 import styles from "./change.module.css";
 type Change = StayReady.components["schemas"]["Change"];
 const stages = {
@@ -72,9 +72,7 @@ function Verdict({
       <h2>{detail.readiness === "ready" ? "준비 완료" : "미준비"}</h2>
       <p>
         {detail.roomId ? detail.roomId + "호" : "객실 미배정"}{" "}
-        {detail.reasonCodes
-          .map((code) => reasons.get(code) ?? code)
-          .join(" · ")}
+        {reasonList(detail.reasonCodes)}
       </p>
       마지막 검사{" "}
       {detail.lastCheckedAt
@@ -118,9 +116,7 @@ export function Progress({
                 op.status,
               ),
             )) && <Badge tone="urgent">긴급</Badge>}
-        {change.blockedReason && (
-          <p>{reasons.get(change.blockedReason) ?? change.blockedReason}</p>
-        )}
+        {change.blockedReason && <p>{reasonLabel(change.blockedReason)}</p>}
         <ul>
           {operations.map((op, index) => (
             <li key={index}>

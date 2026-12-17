@@ -19,7 +19,7 @@ const labels = {
   notice: "안내",
 };
 const states = { met: "충족", unmet: "실패", unknown: "미확인" };
-import { reasons } from "./reasons";
+import { reasonLabel, reasonList } from "./reasons";
 export function DetailView({
   detail,
   timeZone,
@@ -96,7 +96,7 @@ export function DetailView({
                 <div>
                   {reasonCode
                     ? (key === "housekeeping" ? room + " " : "") +
-                      (reasons.get(reasonCode) ?? reasonCode)
+                      reasonLabel(reasonCode)
                     : null}
                 </div>
                 <small>마지막 확인 · {stamp(lastConfirmedAt)}</small>
@@ -208,9 +208,7 @@ function LiveDetail({
         propertyId={propertyId}
         changeId={changeId}
         reason={
-          detail.reasonCodes
-            .map((code) => reasons.get(code) ?? code)
-            .join(" · ") ||
+          reasonList(detail.reasonCodes) ||
           detail.recommendedAction ||
           "변경 사유 미확인"
         }
