@@ -191,6 +191,19 @@ function failure(status: number, code: string) {
 }
 const invalid = () => failure(502, "invalid-response");
 
+function sameOperatorOrigin(request: Request, backend: string) {
+  const source = request.headers.get("origin");
+  if (backend !== "http://backend:8080")
+    return source === new URL(request.url).origin;
+  const host = request.headers.get("host");
+  return (
+    !!host &&
+    /^(127\.0\.0\.1|localhost)(:[1-9]\d{0,4})?$/.test(host) &&
+    source === "http://" + host &&
+    URL.canParse(source)
+  );
+}
+
 export async function forwardOperator(
   request: Request,
   origin: string,
@@ -242,10 +255,7 @@ export async function forwardOperator(
     return failure(502, "configuration");
   const outgoing = new Headers({ Authorization: "Bearer " + token });
   let version: number | undefined;
-  if (
-    method !== "GET" &&
-    request.headers.get("origin") !== new URL(request.url).origin
-  )
+  if (method !== "GET" && !sameOperatorOrigin(request, origin))
     return failure(403, "invalid-origin");
   if (method === "PUT") {
     const parsed = z
