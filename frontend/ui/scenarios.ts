@@ -2,6 +2,26 @@ export const scenarios = [
   { name: "home", path: "/", ready: "지점 나" },
   { name: "arrivals", path: "/properties/ga/arrivals", ready: "예약 A" },
   {
+    name: "arrival-detail",
+    path: "/properties/ga/arrivals/C?priority=urgent&readiness=not-ready",
+    ready: "예약 상세",
+  },
+  {
+    name: "arrivals-filtered",
+    path: "/properties/ga/arrivals?priority=urgent&readiness=not-ready",
+    ready: "예약 C",
+  },
+  {
+    name: "arrivals-empty",
+    path: "/properties/ga/arrivals?priority=urgent&readiness=ready",
+    ready: "조건에 맞는 예약이 없습니다",
+  },
+  {
+    name: "arrivals-error",
+    path: "/properties/ga/arrivals",
+    ready: "다시 조회",
+  },
+  {
     name: "summary-error",
     path: "/properties/ga/arrivals",
     ready: "다시 조회",

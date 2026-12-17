@@ -46,10 +46,13 @@ export async function mockProperties(page: Page) {
             priority: reservationId === "A" ? "normal" : "urgent",
             reasonCodes: [],
           }))
-          .filter(
-            (item) =>
-              !url.searchParams.has("priority") ||
-              item.priority === url.searchParams.get("priority"),
+          .filter((row) =>
+            ["priority", "readiness"].every(
+              (field) =>
+                !url.searchParams.has(field) ||
+                url.searchParams.get(field) ===
+                  row[field as "priority" | "readiness"],
+            ),
           ),
         nextCursor: null,
       },

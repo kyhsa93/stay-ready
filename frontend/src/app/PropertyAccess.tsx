@@ -1,9 +1,9 @@
 "use client";
-import { useSearchParams } from "next/navigation";
 import { ReadinessSummary } from "./ReadinessSummary";
 import Link from "next/link";
 import { useOperatorQuery, type StayReady } from "@/shared/api";
-import { Button, QueryState, Badge } from "@/shared/ui";
+import { Button, QueryState } from "@/shared/ui";
+import { ArrivalList, DetailEntry } from "./ArrivalList";
 import { PropertyCards } from "./PropertyCards";
 
 type Property = StayReady.components["schemas"]["Property"];
@@ -20,47 +20,14 @@ function Forbidden() {
   );
 }
 
-function ArrivalPreview({ propertyId }: { propertyId: string }) {
-  const urgent = useSearchParams()?.get("priority") === "urgent";
-  const { state, refresh } = useOperatorQuery({
-    operation: "U03",
-    session,
-    params: {
-      path: { propertyId },
-      query: urgent ? { priority: "urgent" } : {},
-    },
-  });
-  if (state.status === "loading") return <QueryState state="loading" />;
-  if (state.status === "error" && state.httpStatus === 403)
-    return <Forbidden />;
-  if (state.status !== "success")
-    return <QueryState state="failed" onRetry={refresh} />;
-  if (!state.data.items.length)
-    return <p role="status">입실 예정 예약이 없습니다.</p>;
-  return (
-    <ul>
-      {state.data.items.map(
-        ({ reservationId, roomId, readiness, priority }) => (
-          <li key={reservationId}>
-            <strong>{roomId ? roomId + "호" : "객실 미배정"}</strong>
-            <span>예약 {reservationId}</span>
-            <span>{readiness === "ready" ? "준비 완료" : "미준비"}</span>
-            <Badge tone={priority}>
-              {{ urgent: "긴급", normal: "일반 대기", watch: "주의" }[priority]}
-            </Badge>
-          </li>
-        ),
-      )}
-    </ul>
-  );
-}
-
 export function PropertyAccess({
   propertyId,
+  reservationId,
   previous = [],
   cursors = [],
 }: {
   propertyId?: string;
+  reservationId?: string;
   previous?: Property[];
   cursors?: string[];
 }) {
@@ -84,6 +51,7 @@ export function PropertyAccess({
       <PropertyAccess
         key={next}
         propertyId={propertyId}
+        reservationId={reservationId}
         previous={properties}
         cursors={[...cursors, next]}
       />
@@ -102,6 +70,10 @@ export function PropertyAccess({
   }
   const property = properties.find((item) => item.id === propertyId);
   if (!property) return <Forbidden />;
+  if (reservationId)
+    return (
+      <DetailEntry propertyId={propertyId} reservationId={reservationId} />
+    );
   return (
     <>
       <Link href="/" prefetch={false}>
@@ -114,7 +86,11 @@ export function PropertyAccess({
         session={session}
       />
       <section aria-label="오늘의 입실 예약">
-        <ArrivalPreview key={propertyId} propertyId={propertyId} />
+        <ArrivalList
+          key={propertyId}
+          propertyId={propertyId}
+          forbidden={<Forbidden />}
+        />
       </section>
     </>
   );

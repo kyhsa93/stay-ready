@@ -5,6 +5,9 @@ import ErrorBoundary from "./error";
 import { afterEach } from "vitest";
 import { cleanup } from "@testing-library/react";
 import { PropertyAccess } from "./PropertyAccess";
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
+}));
 const get = vi.hoisted(() => vi.fn());
 vi.mock("../shared/api/operator", () => ({ operatorClient: { GET: get } }));
 afterEach(() => {
@@ -40,6 +43,8 @@ it("허용되지 않은 지점의 예약은 조회하지 않는다", async () =>
 it("지점을 바꾸면 이전 예약이 즉시 사라진다", async () => {
   const row = {
     roomId: "1203",
+    checkInAt: "2026-12-16T16:00:00+09:00",
+    reasonCodes: [],
     reservationId: "A",
     readiness: "ready",
     priority: "normal",
@@ -80,4 +85,14 @@ it("오류 복구를 한 번 요청한다", () => {
   render(<ErrorBoundary reset={reset} />);
   fireEvent.click(screen.getByText("다시 시도"));
   expect(reset).toHaveBeenCalledTimes(1);
+});
+
+import { filtersFrom } from "./ArrivalList";
+it("잘못된 필터와 이전 커서를 버린다", () => {
+  expect(
+    filtersFrom(new URLSearchParams("priority=bad&readiness=ready&cursor=old")),
+  ).toEqual({ readiness: "ready" });
+  expect(
+    filtersFrom(new URLSearchParams("priority=watch&readiness=bad")),
+  ).toEqual({ priority: "watch" });
 });
