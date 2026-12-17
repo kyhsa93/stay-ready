@@ -1,0 +1,10 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - alert:
+    - heading "접근 불가" [level=2]
+    - paragraph: 이 지점에 접근할 권한이 없습니다.
+    - link "지점 선택으로 돌아가기":
+      - /url: /
+- alert

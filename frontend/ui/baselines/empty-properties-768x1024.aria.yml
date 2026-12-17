@@ -1,0 +1,11 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - text: 지점 선택 가상 데이터
+  - heading "오늘의 입실 관리" [level=1]
+  - paragraph: 지점을 선택해 입실 준비 상태를 확인하세요.
+  - heading "허용 지점 없음" [level=2]
+  - paragraph: 운영할 수 있는 지점이 없습니다.
+  - button "다시 조회"
+- alert
