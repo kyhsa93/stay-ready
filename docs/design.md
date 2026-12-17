@@ -63,6 +63,12 @@ domain은 프레임워크 없이 상태 전이와 금지 조건을 판정한다.
 
 화면의 의존 방향은 app → widgets → features → entities → shared다. 동급 기능은 상위에서 공개 API로 조합한다. [프론트엔드 검사](frontend-checks.md)에 따라 OpenAPI 변경 시 npm run api:generate로 src/shared/api/generated/를 갱신하고 api:check로 비교한다. shared/api에서 openapi-fetch와 Zod로 경계를 검사한다. 서버 전용 토큰과 판정 로직은 브라우저로 전달하지 않는다.
 
+## MVC 요청 실행과 서버 수명 (SC-54·AC-54)
+
+Java 21 내장 서버에서 application.properties의 spring.threads.virtual.enabled 기본값을 true로 두고 비교 환경에서만 false로 덮어쓴다. spring.main.keep-alive=true로 요청이 없는 동안에도 서버를 유지한다. 실행 방식은 서버 설정에서 선택하고 업무 처리기의 동기 호출과 트랜잭션 경계, HTTP 계약은 유지한다.
+
+고정 시각에 실제 HTTP로 U04를 호출한다. 테스트 전용 MVC 관찰 지점에서 요청 스레드의 Thread.currentThread().isVirtual()을 기록한다. 비활성은 false, 기본 실행은 true여야 한다. 두 서버에서 SC-01의 A는 200 Detail과 준비 완료, 없는 예약은 404 Error가 일치해야 한다. 추가 명령은 0건이다. 요청을 멈춘 뒤 주기 작업의 실행 횟수가 증가하고 컨텍스트 종료 후 새 작업 시작 횟수는 증가하지 않는지 확인한다.
+
 ## 시간과 원본
 
 시연 기본값은 설정으로 주입한다. 매 60초와 지점 자정에 당일 입실을 다시 읽는다. 가상 시계로 즉시 실행할 수도 있다. 원본 성공 관측 후 PMS·정비·출입·안내 각각 120초 이상이면 해당 근거는 unknown이다. 조회 실패도 즉시 unknown으로 표시하며 이전 성공 시각을 유지한다. 읽기 시점에도 만료를 반영한다. 동일 스냅샷의 모든 페이지를 읽고 만료나 식별자 변경 시 부분 목록을 버리고 첫 페이지부터 한 번 다시 읽는다. 다시 실패하면 다음 검사까지 보류한다.

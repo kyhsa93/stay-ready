@@ -105,6 +105,10 @@ SR_CAPTURE_DIR="$(mktemp -d)" python -m pytest tests/operator_ui -q
 | SC-49 | AC-49 | 변경 안내 성공 | `tests/test_acceptance.py::test_observation[TC-49]` |
 | SC-50 | AC-50 | 추천 완료 | `tests/test_acceptance.py::test_observation[TC-50]` |
 
+## MVC 요청과 서버 수명 (#266)
+
+SC-54 → AC-54 → [MvcVirtualThreadTests](kotlin/MvcVirtualThreadTests.kt)의 `mvcThreadModeAndLifecycle`을 JDK 21 및 Docker 환경에서 `cd backend && ./gradlew test --tests stayready.MvcVirtualThreadTests`로 실행한다. 동일한 가상 예약의 U04 정상·오류 응답과 MVC 인터셉터의 스레드 관측값을 비교한다. 가상 스레드 비활성 서버와 기본 서버에서 유휴 중 테스트용 주기 작업의 실행과 종료 후 중단을 확인한다.
+
 ## 경합과 격리
 
 실제 통합 환경에서는 [실행기와 MySQL 준비](e2e/README.md) 후 `python -m pytest tests/e2e -q`로 전체 회귀를 실행한다. 아래는 대표 대조 경로다. 실행기가 없는 상태의 연결 실패, 수집만 성공한 결과, 건너뛴 검사는 제품 검증에 포함하지 않는다.

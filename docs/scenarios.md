@@ -42,6 +42,12 @@
 
 [운영 API 검사](../tests/e2e/test_operator.py)의 요약·목록·상세·이력·요청 키 검사와 [예외 검사](../tests/e2e/test_operator_variants.py)의 test_u09_rejected, test_u06_tc38_operation_status, [인계 경합 검사](../tests/e2e/test_handoff.py)의 test_cancel_at_external_command_handoff를 데이터 대조에 사용한다. [화면 검사 목록](../frontend/ui/scenarios.ts)은 기본 경로와 예제 상태를 정의한다. 위 단계의 실제 클릭, 오래된 선택 해제, 자동 복구 후 화면 갱신은 별도 브라우저 검증이 필요하다.
 
+## 운영 요청의 가상 스레드 전환 (#266)
+
+| SC · TC · AC | REQ | 사전 조건 | 사건 또는 행동 | 기대 결과와 금지 동작 |
+|---|---|---|---|---|
+| SC-54 · TC-54 · AC-54 | 01–04 | SC-01의 A와 동일한 시각으로 가상 스레드 비활성·활성 서버를 각각 시작한다. | 실제 HTTP로 정상 예약과 없는 예약을 조회한다. 요청 처리 중 Thread.currentThread().isVirtual()을 관찰하고 주기 작업 실행 후 서버를 종료한다. | 비활성은 false, 활성은 true다. 두 실행의 정상 200과 오류 404 응답 구조 및 업무 값이 일치한다. A는 준비 완료이며 추가 명령은 없다. 두 서버 모두 요청이 없는 동안 주기 작업을 실행하고 종료 후에는 새 작업을 시작하지 않는다. |
+
 ## 조건별 판정
 
 | SC · TC · AC | REQ | 사전 조건 | 사건 또는 행동 | 기대 결과와 금지 동작 |
