@@ -1,0 +1,1437 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - link "← 지점 선택":
+    - /url: /
+  - heading "지점 가 · 입실 예정" [level=1]
+  - region "입실 준비 현황":
+    - heading "입실 준비 현황" [level=2]
+    - time: /\d+-\d+-\d+/
+    - text: ·
+    - time: /\d+:\d+/
+    - text: 현지 기준 전체
+    - strong: /\d+건/
+    - text: 준비 완료
+    - strong: /\d+건/
+    - text: 미준비
+    - strong: 1건
+    - link "긴급 1건":
+      - /url: /properties/ga/arrivals?priority=urgent
+      - text: ""
+      - strong: 1건
+  - region "오늘의 입실 예약":
+    - text: 우선순위
+    - combobox "우선순위":
+      - option "전체" [selected]
+      - option "일반 대기"
+      - option "주의"
+      - option "긴급"
+    - text: 준비 여부
+    - combobox "준비 여부":
+      - option "전체" [selected]
+      - option "준비 완료"
+      - option "미준비"
+    - list:
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R000 긴급 미준비
+        - link "예약 R000 상세 보기":
+          - /url: /properties/ga/arrivals/R000
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R001 일반 대기 준비 완료
+        - link "예약 R001 상세 보기":
+          - /url: /properties/ga/arrivals/R001
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R002 일반 대기 준비 완료
+        - link "예약 R002 상세 보기":
+          - /url: /properties/ga/arrivals/R002
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R003 일반 대기 준비 완료
+        - link "예약 R003 상세 보기":
+          - /url: /properties/ga/arrivals/R003
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R004 일반 대기 준비 완료
+        - link "예약 R004 상세 보기":
+          - /url: /properties/ga/arrivals/R004
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R005 일반 대기 준비 완료
+        - link "예약 R005 상세 보기":
+          - /url: /properties/ga/arrivals/R005
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R006 일반 대기 준비 완료
+        - link "예약 R006 상세 보기":
+          - /url: /properties/ga/arrivals/R006
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R007 일반 대기 준비 완료
+        - link "예약 R007 상세 보기":
+          - /url: /properties/ga/arrivals/R007
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R008 일반 대기 준비 완료
+        - link "예약 R008 상세 보기":
+          - /url: /properties/ga/arrivals/R008
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R009 일반 대기 준비 완료
+        - link "예약 R009 상세 보기":
+          - /url: /properties/ga/arrivals/R009
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R010 일반 대기 준비 완료
+        - link "예약 R010 상세 보기":
+          - /url: /properties/ga/arrivals/R010
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R011 일반 대기 준비 완료
+        - link "예약 R011 상세 보기":
+          - /url: /properties/ga/arrivals/R011
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R012 일반 대기 준비 완료
+        - link "예약 R012 상세 보기":
+          - /url: /properties/ga/arrivals/R012
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R013 일반 대기 준비 완료
+        - link "예약 R013 상세 보기":
+          - /url: /properties/ga/arrivals/R013
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R014 일반 대기 준비 완료
+        - link "예약 R014 상세 보기":
+          - /url: /properties/ga/arrivals/R014
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R015 일반 대기 준비 완료
+        - link "예약 R015 상세 보기":
+          - /url: /properties/ga/arrivals/R015
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R016 일반 대기 준비 완료
+        - link "예약 R016 상세 보기":
+          - /url: /properties/ga/arrivals/R016
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R017 일반 대기 준비 완료
+        - link "예약 R017 상세 보기":
+          - /url: /properties/ga/arrivals/R017
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R018 일반 대기 준비 완료
+        - link "예약 R018 상세 보기":
+          - /url: /properties/ga/arrivals/R018
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R019 일반 대기 준비 완료
+        - link "예약 R019 상세 보기":
+          - /url: /properties/ga/arrivals/R019
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R020 일반 대기 준비 완료
+        - link "예약 R020 상세 보기":
+          - /url: /properties/ga/arrivals/R020
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R021 일반 대기 준비 완료
+        - link "예약 R021 상세 보기":
+          - /url: /properties/ga/arrivals/R021
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R022 일반 대기 준비 완료
+        - link "예약 R022 상세 보기":
+          - /url: /properties/ga/arrivals/R022
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R023 일반 대기 준비 완료
+        - link "예약 R023 상세 보기":
+          - /url: /properties/ga/arrivals/R023
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R024 일반 대기 준비 완료
+        - link "예약 R024 상세 보기":
+          - /url: /properties/ga/arrivals/R024
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R025 일반 대기 준비 완료
+        - link "예약 R025 상세 보기":
+          - /url: /properties/ga/arrivals/R025
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R026 일반 대기 준비 완료
+        - link "예약 R026 상세 보기":
+          - /url: /properties/ga/arrivals/R026
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R027 일반 대기 준비 완료
+        - link "예약 R027 상세 보기":
+          - /url: /properties/ga/arrivals/R027
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R028 일반 대기 준비 완료
+        - link "예약 R028 상세 보기":
+          - /url: /properties/ga/arrivals/R028
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R029 일반 대기 준비 완료
+        - link "예약 R029 상세 보기":
+          - /url: /properties/ga/arrivals/R029
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R030 일반 대기 준비 완료
+        - link "예약 R030 상세 보기":
+          - /url: /properties/ga/arrivals/R030
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R031 일반 대기 준비 완료
+        - link "예약 R031 상세 보기":
+          - /url: /properties/ga/arrivals/R031
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R032 일반 대기 준비 완료
+        - link "예약 R032 상세 보기":
+          - /url: /properties/ga/arrivals/R032
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R033 일반 대기 준비 완료
+        - link "예약 R033 상세 보기":
+          - /url: /properties/ga/arrivals/R033
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R034 일반 대기 준비 완료
+        - link "예약 R034 상세 보기":
+          - /url: /properties/ga/arrivals/R034
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R035 일반 대기 준비 완료
+        - link "예약 R035 상세 보기":
+          - /url: /properties/ga/arrivals/R035
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R036 일반 대기 준비 완료
+        - link "예약 R036 상세 보기":
+          - /url: /properties/ga/arrivals/R036
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R037 일반 대기 준비 완료
+        - link "예약 R037 상세 보기":
+          - /url: /properties/ga/arrivals/R037
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R038 일반 대기 준비 완료
+        - link "예약 R038 상세 보기":
+          - /url: /properties/ga/arrivals/R038
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R039 일반 대기 준비 완료
+        - link "예약 R039 상세 보기":
+          - /url: /properties/ga/arrivals/R039
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R040 일반 대기 준비 완료
+        - link "예약 R040 상세 보기":
+          - /url: /properties/ga/arrivals/R040
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R041 일반 대기 준비 완료
+        - link "예약 R041 상세 보기":
+          - /url: /properties/ga/arrivals/R041
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R042 일반 대기 준비 완료
+        - link "예약 R042 상세 보기":
+          - /url: /properties/ga/arrivals/R042
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R043 일반 대기 준비 완료
+        - link "예약 R043 상세 보기":
+          - /url: /properties/ga/arrivals/R043
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R044 일반 대기 준비 완료
+        - link "예약 R044 상세 보기":
+          - /url: /properties/ga/arrivals/R044
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R045 일반 대기 준비 완료
+        - link "예약 R045 상세 보기":
+          - /url: /properties/ga/arrivals/R045
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R046 일반 대기 준비 완료
+        - link "예약 R046 상세 보기":
+          - /url: /properties/ga/arrivals/R046
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R047 일반 대기 준비 완료
+        - link "예약 R047 상세 보기":
+          - /url: /properties/ga/arrivals/R047
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R048 일반 대기 준비 완료
+        - link "예약 R048 상세 보기":
+          - /url: /properties/ga/arrivals/R048
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R049 일반 대기 준비 완료
+        - link "예약 R049 상세 보기":
+          - /url: /properties/ga/arrivals/R049
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R050 일반 대기 준비 완료
+        - link "예약 R050 상세 보기":
+          - /url: /properties/ga/arrivals/R050
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R051 일반 대기 준비 완료
+        - link "예약 R051 상세 보기":
+          - /url: /properties/ga/arrivals/R051
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R052 일반 대기 준비 완료
+        - link "예약 R052 상세 보기":
+          - /url: /properties/ga/arrivals/R052
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R053 일반 대기 준비 완료
+        - link "예약 R053 상세 보기":
+          - /url: /properties/ga/arrivals/R053
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R054 일반 대기 준비 완료
+        - link "예약 R054 상세 보기":
+          - /url: /properties/ga/arrivals/R054
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R055 일반 대기 준비 완료
+        - link "예약 R055 상세 보기":
+          - /url: /properties/ga/arrivals/R055
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R056 일반 대기 준비 완료
+        - link "예약 R056 상세 보기":
+          - /url: /properties/ga/arrivals/R056
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R057 일반 대기 준비 완료
+        - link "예약 R057 상세 보기":
+          - /url: /properties/ga/arrivals/R057
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R058 일반 대기 준비 완료
+        - link "예약 R058 상세 보기":
+          - /url: /properties/ga/arrivals/R058
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R059 일반 대기 준비 완료
+        - link "예약 R059 상세 보기":
+          - /url: /properties/ga/arrivals/R059
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R060 일반 대기 준비 완료
+        - link "예약 R060 상세 보기":
+          - /url: /properties/ga/arrivals/R060
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R061 일반 대기 준비 완료
+        - link "예약 R061 상세 보기":
+          - /url: /properties/ga/arrivals/R061
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R062 일반 대기 준비 완료
+        - link "예약 R062 상세 보기":
+          - /url: /properties/ga/arrivals/R062
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R063 일반 대기 준비 완료
+        - link "예약 R063 상세 보기":
+          - /url: /properties/ga/arrivals/R063
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R064 일반 대기 준비 완료
+        - link "예약 R064 상세 보기":
+          - /url: /properties/ga/arrivals/R064
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R065 일반 대기 준비 완료
+        - link "예약 R065 상세 보기":
+          - /url: /properties/ga/arrivals/R065
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R066 일반 대기 준비 완료
+        - link "예약 R066 상세 보기":
+          - /url: /properties/ga/arrivals/R066
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R067 일반 대기 준비 완료
+        - link "예약 R067 상세 보기":
+          - /url: /properties/ga/arrivals/R067
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R068 일반 대기 준비 완료
+        - link "예약 R068 상세 보기":
+          - /url: /properties/ga/arrivals/R068
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R069 일반 대기 준비 완료
+        - link "예약 R069 상세 보기":
+          - /url: /properties/ga/arrivals/R069
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R070 일반 대기 준비 완료
+        - link "예약 R070 상세 보기":
+          - /url: /properties/ga/arrivals/R070
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R071 일반 대기 준비 완료
+        - link "예약 R071 상세 보기":
+          - /url: /properties/ga/arrivals/R071
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R072 일반 대기 준비 완료
+        - link "예약 R072 상세 보기":
+          - /url: /properties/ga/arrivals/R072
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R073 일반 대기 준비 완료
+        - link "예약 R073 상세 보기":
+          - /url: /properties/ga/arrivals/R073
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R074 일반 대기 준비 완료
+        - link "예약 R074 상세 보기":
+          - /url: /properties/ga/arrivals/R074
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R075 일반 대기 준비 완료
+        - link "예약 R075 상세 보기":
+          - /url: /properties/ga/arrivals/R075
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R076 일반 대기 준비 완료
+        - link "예약 R076 상세 보기":
+          - /url: /properties/ga/arrivals/R076
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R077 일반 대기 준비 완료
+        - link "예약 R077 상세 보기":
+          - /url: /properties/ga/arrivals/R077
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R078 일반 대기 준비 완료
+        - link "예약 R078 상세 보기":
+          - /url: /properties/ga/arrivals/R078
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R079 일반 대기 준비 완료
+        - link "예약 R079 상세 보기":
+          - /url: /properties/ga/arrivals/R079
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R080 일반 대기 준비 완료
+        - link "예약 R080 상세 보기":
+          - /url: /properties/ga/arrivals/R080
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R081 일반 대기 준비 완료
+        - link "예약 R081 상세 보기":
+          - /url: /properties/ga/arrivals/R081
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R082 일반 대기 준비 완료
+        - link "예약 R082 상세 보기":
+          - /url: /properties/ga/arrivals/R082
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R083 일반 대기 준비 완료
+        - link "예약 R083 상세 보기":
+          - /url: /properties/ga/arrivals/R083
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R084 일반 대기 준비 완료
+        - link "예약 R084 상세 보기":
+          - /url: /properties/ga/arrivals/R084
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R085 일반 대기 준비 완료
+        - link "예약 R085 상세 보기":
+          - /url: /properties/ga/arrivals/R085
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R086 일반 대기 준비 완료
+        - link "예약 R086 상세 보기":
+          - /url: /properties/ga/arrivals/R086
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R087 일반 대기 준비 완료
+        - link "예약 R087 상세 보기":
+          - /url: /properties/ga/arrivals/R087
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R088 일반 대기 준비 완료
+        - link "예약 R088 상세 보기":
+          - /url: /properties/ga/arrivals/R088
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R089 일반 대기 준비 완료
+        - link "예약 R089 상세 보기":
+          - /url: /properties/ga/arrivals/R089
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R090 일반 대기 준비 완료
+        - link "예약 R090 상세 보기":
+          - /url: /properties/ga/arrivals/R090
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R091 일반 대기 준비 완료
+        - link "예약 R091 상세 보기":
+          - /url: /properties/ga/arrivals/R091
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R092 일반 대기 준비 완료
+        - link "예약 R092 상세 보기":
+          - /url: /properties/ga/arrivals/R092
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R093 일반 대기 준비 완료
+        - link "예약 R093 상세 보기":
+          - /url: /properties/ga/arrivals/R093
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R094 일반 대기 준비 완료
+        - link "예약 R094 상세 보기":
+          - /url: /properties/ga/arrivals/R094
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R095 일반 대기 준비 완료
+        - link "예약 R095 상세 보기":
+          - /url: /properties/ga/arrivals/R095
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R096 일반 대기 준비 완료
+        - link "예약 R096 상세 보기":
+          - /url: /properties/ga/arrivals/R096
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R097 일반 대기 준비 완료
+        - link "예약 R097 상세 보기":
+          - /url: /properties/ga/arrivals/R097
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R098 일반 대기 준비 완료
+        - link "예약 R098 상세 보기":
+          - /url: /properties/ga/arrivals/R098
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R099 일반 대기 준비 완료
+        - link "예약 R099 상세 보기":
+          - /url: /properties/ga/arrivals/R099
+          - text: ""
+    - list:
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R100 일반 대기 준비 완료
+        - link "예약 R100 상세 보기":
+          - /url: /properties/ga/arrivals/R100
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R101 일반 대기 준비 완료
+        - link "예약 R101 상세 보기":
+          - /url: /properties/ga/arrivals/R101
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R102 일반 대기 준비 완료
+        - link "예약 R102 상세 보기":
+          - /url: /properties/ga/arrivals/R102
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R103 일반 대기 준비 완료
+        - link "예약 R103 상세 보기":
+          - /url: /properties/ga/arrivals/R103
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R104 일반 대기 준비 완료
+        - link "예약 R104 상세 보기":
+          - /url: /properties/ga/arrivals/R104
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R105 일반 대기 준비 완료
+        - link "예약 R105 상세 보기":
+          - /url: /properties/ga/arrivals/R105
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R106 일반 대기 준비 완료
+        - link "예약 R106 상세 보기":
+          - /url: /properties/ga/arrivals/R106
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R107 일반 대기 준비 완료
+        - link "예약 R107 상세 보기":
+          - /url: /properties/ga/arrivals/R107
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R108 일반 대기 준비 완료
+        - link "예약 R108 상세 보기":
+          - /url: /properties/ga/arrivals/R108
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R109 일반 대기 준비 완료
+        - link "예약 R109 상세 보기":
+          - /url: /properties/ga/arrivals/R109
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R110 일반 대기 준비 완료
+        - link "예약 R110 상세 보기":
+          - /url: /properties/ga/arrivals/R110
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R111 일반 대기 준비 완료
+        - link "예약 R111 상세 보기":
+          - /url: /properties/ga/arrivals/R111
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R112 일반 대기 준비 완료
+        - link "예약 R112 상세 보기":
+          - /url: /properties/ga/arrivals/R112
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R113 일반 대기 준비 완료
+        - link "예약 R113 상세 보기":
+          - /url: /properties/ga/arrivals/R113
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R114 일반 대기 준비 완료
+        - link "예약 R114 상세 보기":
+          - /url: /properties/ga/arrivals/R114
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R115 일반 대기 준비 완료
+        - link "예약 R115 상세 보기":
+          - /url: /properties/ga/arrivals/R115
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R116 일반 대기 준비 완료
+        - link "예약 R116 상세 보기":
+          - /url: /properties/ga/arrivals/R116
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R117 일반 대기 준비 완료
+        - link "예약 R117 상세 보기":
+          - /url: /properties/ga/arrivals/R117
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R118 일반 대기 준비 완료
+        - link "예약 R118 상세 보기":
+          - /url: /properties/ga/arrivals/R118
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R119 일반 대기 준비 완료
+        - link "예약 R119 상세 보기":
+          - /url: /properties/ga/arrivals/R119
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R120 일반 대기 준비 완료
+        - link "예약 R120 상세 보기":
+          - /url: /properties/ga/arrivals/R120
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R121 일반 대기 준비 완료
+        - link "예약 R121 상세 보기":
+          - /url: /properties/ga/arrivals/R121
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R122 일반 대기 준비 완료
+        - link "예약 R122 상세 보기":
+          - /url: /properties/ga/arrivals/R122
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R123 일반 대기 준비 완료
+        - link "예약 R123 상세 보기":
+          - /url: /properties/ga/arrivals/R123
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R124 일반 대기 준비 완료
+        - link "예약 R124 상세 보기":
+          - /url: /properties/ga/arrivals/R124
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R125 일반 대기 준비 완료
+        - link "예약 R125 상세 보기":
+          - /url: /properties/ga/arrivals/R125
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R126 일반 대기 준비 완료
+        - link "예약 R126 상세 보기":
+          - /url: /properties/ga/arrivals/R126
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R127 일반 대기 준비 완료
+        - link "예약 R127 상세 보기":
+          - /url: /properties/ga/arrivals/R127
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R128 일반 대기 준비 완료
+        - link "예약 R128 상세 보기":
+          - /url: /properties/ga/arrivals/R128
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R129 일반 대기 준비 완료
+        - link "예약 R129 상세 보기":
+          - /url: /properties/ga/arrivals/R129
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R130 일반 대기 준비 완료
+        - link "예약 R130 상세 보기":
+          - /url: /properties/ga/arrivals/R130
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R131 일반 대기 준비 완료
+        - link "예약 R131 상세 보기":
+          - /url: /properties/ga/arrivals/R131
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R132 일반 대기 준비 완료
+        - link "예약 R132 상세 보기":
+          - /url: /properties/ga/arrivals/R132
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R133 일반 대기 준비 완료
+        - link "예약 R133 상세 보기":
+          - /url: /properties/ga/arrivals/R133
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R134 일반 대기 준비 완료
+        - link "예약 R134 상세 보기":
+          - /url: /properties/ga/arrivals/R134
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R135 일반 대기 준비 완료
+        - link "예약 R135 상세 보기":
+          - /url: /properties/ga/arrivals/R135
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R136 일반 대기 준비 완료
+        - link "예약 R136 상세 보기":
+          - /url: /properties/ga/arrivals/R136
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R137 일반 대기 준비 완료
+        - link "예약 R137 상세 보기":
+          - /url: /properties/ga/arrivals/R137
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R138 일반 대기 준비 완료
+        - link "예약 R138 상세 보기":
+          - /url: /properties/ga/arrivals/R138
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R139 일반 대기 준비 완료
+        - link "예약 R139 상세 보기":
+          - /url: /properties/ga/arrivals/R139
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R140 일반 대기 준비 완료
+        - link "예약 R140 상세 보기":
+          - /url: /properties/ga/arrivals/R140
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R141 일반 대기 준비 완료
+        - link "예약 R141 상세 보기":
+          - /url: /properties/ga/arrivals/R141
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R142 일반 대기 준비 완료
+        - link "예약 R142 상세 보기":
+          - /url: /properties/ga/arrivals/R142
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R143 일반 대기 준비 완료
+        - link "예약 R143 상세 보기":
+          - /url: /properties/ga/arrivals/R143
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R144 일반 대기 준비 완료
+        - link "예약 R144 상세 보기":
+          - /url: /properties/ga/arrivals/R144
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R145 일반 대기 준비 완료
+        - link "예약 R145 상세 보기":
+          - /url: /properties/ga/arrivals/R145
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R146 일반 대기 준비 완료
+        - link "예약 R146 상세 보기":
+          - /url: /properties/ga/arrivals/R146
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R147 일반 대기 준비 완료
+        - link "예약 R147 상세 보기":
+          - /url: /properties/ga/arrivals/R147
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R148 일반 대기 준비 완료
+        - link "예약 R148 상세 보기":
+          - /url: /properties/ga/arrivals/R148
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R149 일반 대기 준비 완료
+        - link "예약 R149 상세 보기":
+          - /url: /properties/ga/arrivals/R149
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R150 일반 대기 준비 완료
+        - link "예약 R150 상세 보기":
+          - /url: /properties/ga/arrivals/R150
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R151 일반 대기 준비 완료
+        - link "예약 R151 상세 보기":
+          - /url: /properties/ga/arrivals/R151
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R152 일반 대기 준비 완료
+        - link "예약 R152 상세 보기":
+          - /url: /properties/ga/arrivals/R152
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R153 일반 대기 준비 완료
+        - link "예약 R153 상세 보기":
+          - /url: /properties/ga/arrivals/R153
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R154 일반 대기 준비 완료
+        - link "예약 R154 상세 보기":
+          - /url: /properties/ga/arrivals/R154
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R155 일반 대기 준비 완료
+        - link "예약 R155 상세 보기":
+          - /url: /properties/ga/arrivals/R155
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R156 일반 대기 준비 완료
+        - link "예약 R156 상세 보기":
+          - /url: /properties/ga/arrivals/R156
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R157 일반 대기 준비 완료
+        - link "예약 R157 상세 보기":
+          - /url: /properties/ga/arrivals/R157
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R158 일반 대기 준비 완료
+        - link "예약 R158 상세 보기":
+          - /url: /properties/ga/arrivals/R158
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R159 일반 대기 준비 완료
+        - link "예약 R159 상세 보기":
+          - /url: /properties/ga/arrivals/R159
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R160 일반 대기 준비 완료
+        - link "예약 R160 상세 보기":
+          - /url: /properties/ga/arrivals/R160
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R161 일반 대기 준비 완료
+        - link "예약 R161 상세 보기":
+          - /url: /properties/ga/arrivals/R161
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R162 일반 대기 준비 완료
+        - link "예약 R162 상세 보기":
+          - /url: /properties/ga/arrivals/R162
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R163 일반 대기 준비 완료
+        - link "예약 R163 상세 보기":
+          - /url: /properties/ga/arrivals/R163
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R164 일반 대기 준비 완료
+        - link "예약 R164 상세 보기":
+          - /url: /properties/ga/arrivals/R164
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R165 일반 대기 준비 완료
+        - link "예약 R165 상세 보기":
+          - /url: /properties/ga/arrivals/R165
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R166 일반 대기 준비 완료
+        - link "예약 R166 상세 보기":
+          - /url: /properties/ga/arrivals/R166
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R167 일반 대기 준비 완료
+        - link "예약 R167 상세 보기":
+          - /url: /properties/ga/arrivals/R167
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R168 일반 대기 준비 완료
+        - link "예약 R168 상세 보기":
+          - /url: /properties/ga/arrivals/R168
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R169 일반 대기 준비 완료
+        - link "예약 R169 상세 보기":
+          - /url: /properties/ga/arrivals/R169
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R170 일반 대기 준비 완료
+        - link "예약 R170 상세 보기":
+          - /url: /properties/ga/arrivals/R170
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R171 일반 대기 준비 완료
+        - link "예약 R171 상세 보기":
+          - /url: /properties/ga/arrivals/R171
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R172 일반 대기 준비 완료
+        - link "예약 R172 상세 보기":
+          - /url: /properties/ga/arrivals/R172
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R173 일반 대기 준비 완료
+        - link "예약 R173 상세 보기":
+          - /url: /properties/ga/arrivals/R173
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R174 일반 대기 준비 완료
+        - link "예약 R174 상세 보기":
+          - /url: /properties/ga/arrivals/R174
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R175 일반 대기 준비 완료
+        - link "예약 R175 상세 보기":
+          - /url: /properties/ga/arrivals/R175
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R176 일반 대기 준비 완료
+        - link "예약 R176 상세 보기":
+          - /url: /properties/ga/arrivals/R176
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R177 일반 대기 준비 완료
+        - link "예약 R177 상세 보기":
+          - /url: /properties/ga/arrivals/R177
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R178 일반 대기 준비 완료
+        - link "예약 R178 상세 보기":
+          - /url: /properties/ga/arrivals/R178
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R179 일반 대기 준비 완료
+        - link "예약 R179 상세 보기":
+          - /url: /properties/ga/arrivals/R179
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R180 일반 대기 준비 완료
+        - link "예약 R180 상세 보기":
+          - /url: /properties/ga/arrivals/R180
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R181 일반 대기 준비 완료
+        - link "예약 R181 상세 보기":
+          - /url: /properties/ga/arrivals/R181
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R182 일반 대기 준비 완료
+        - link "예약 R182 상세 보기":
+          - /url: /properties/ga/arrivals/R182
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R183 일반 대기 준비 완료
+        - link "예약 R183 상세 보기":
+          - /url: /properties/ga/arrivals/R183
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R184 일반 대기 준비 완료
+        - link "예약 R184 상세 보기":
+          - /url: /properties/ga/arrivals/R184
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R185 일반 대기 준비 완료
+        - link "예약 R185 상세 보기":
+          - /url: /properties/ga/arrivals/R185
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R186 일반 대기 준비 완료
+        - link "예약 R186 상세 보기":
+          - /url: /properties/ga/arrivals/R186
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R187 일반 대기 준비 완료
+        - link "예약 R187 상세 보기":
+          - /url: /properties/ga/arrivals/R187
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R188 일반 대기 준비 완료
+        - link "예약 R188 상세 보기":
+          - /url: /properties/ga/arrivals/R188
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R189 일반 대기 준비 완료
+        - link "예약 R189 상세 보기":
+          - /url: /properties/ga/arrivals/R189
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R190 일반 대기 준비 완료
+        - link "예약 R190 상세 보기":
+          - /url: /properties/ga/arrivals/R190
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R191 일반 대기 준비 완료
+        - link "예약 R191 상세 보기":
+          - /url: /properties/ga/arrivals/R191
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R192 일반 대기 준비 완료
+        - link "예약 R192 상세 보기":
+          - /url: /properties/ga/arrivals/R192
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R193 일반 대기 준비 완료
+        - link "예약 R193 상세 보기":
+          - /url: /properties/ga/arrivals/R193
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R194 일반 대기 준비 완료
+        - link "예약 R194 상세 보기":
+          - /url: /properties/ga/arrivals/R194
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R195 일반 대기 준비 완료
+        - link "예약 R195 상세 보기":
+          - /url: /properties/ga/arrivals/R195
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R196 일반 대기 준비 완료
+        - link "예약 R196 상세 보기":
+          - /url: /properties/ga/arrivals/R196
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R197 일반 대기 준비 완료
+        - link "예약 R197 상세 보기":
+          - /url: /properties/ga/arrivals/R197
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R198 일반 대기 준비 완료
+        - link "예약 R198 상세 보기":
+          - /url: /properties/ga/arrivals/R198
+          - text: ""
+      - listitem:
+        - time: /\d+:\d+/
+        - strong: /\d+호/
+        - text: 예약 R199 일반 대기 준비 완료
+        - link "예약 R199 상세 보기":
+          - /url: /properties/ga/arrivals/R199
+          - text: ""
+- alert

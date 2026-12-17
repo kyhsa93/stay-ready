@@ -45,7 +45,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto minmax(max-content, 1fr) auto;
   }
   .row small {
     grid-column: 1/-1;
