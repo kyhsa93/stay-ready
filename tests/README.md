@@ -105,12 +105,6 @@ SR_CAPTURE_DIR="$(mktemp -d)" python -m pytest tests/operator_ui/test_operator.p
 | SC-49 | AC-49 | 변경 안내 성공 | `tests/test_acceptance.py::test_observation[TC-49]` |
 | SC-50 | AC-50 | 추천 완료 | `tests/test_acceptance.py::test_observation[TC-50]` |
 
-## 운영 API 경계 사전 검증 (#283)
-
-SC-01·11·30 · AC-01·11·30 및 SC-03 · AC-03의 test_error_category는 403·404·409·503·연결 단절·형식 오류를 구별한다. test_server_only는 가상 자격 표식이 번들·오류·로그·저장소·직렬화 속성에 남는지 검사한다.
-
-`python -B -m pytest tests/operator_ui/test_api_boundary.py -q`는 정상 11건 통과, 같은 명령 앞에 `SR_SAMPLE=invalid`를 붙이면 위반 11건 실패를 기대한다. 정적 관측 예시로 단언만 검증하며 실제 MSW·빌드 산출물 검사는 구현 후 별도로 실행한다.
-
 ## 경합과 격리
 
 실제 통합 환경에서는 [실행기와 MySQL 준비](e2e/README.md) 후 `python -m pytest tests/e2e -q`로 전체 회귀를 실행한다. 아래는 대표 대조 경로다. 실행기가 없는 상태의 연결 실패, 수집만 성공한 결과, 건너뛴 검사는 제품 검증에 포함하지 않는다.
@@ -136,3 +130,9 @@ JDK 21과 Docker 환경에서 `cd backend && ./gradlew test --tests stayready.Ou
 
 - SC-51 → AC-51 → `conflictDoesNotBlockLaterEvent`에서 충돌 원본 보존과 후속 전달 1건, 충돌 재처리 거부를 확인한다.
 - SC-52 → AC-52 → `rollbackBackoffAndManualRecovery`에서 수신 롤백, 1초·3초 경계, 3회 격리와 수동 재처리 성공 1회를 확인한다.
+
+## 운영 API 경계 사전 검증 (#283)
+
+SC-01·11·30 · AC-01·11·30 및 SC-03 · AC-03의 test_error_category는 403·404·409·503·연결 단절·형식 오류를 구별한다. test_server_only는 가상 자격 표식이 번들·오류·로그·저장소·직렬화 속성에 남는지 검사한다.
+
+`python -B -m pytest tests/operator_ui/test_api_boundary.py -q`는 정상 11건 통과, 같은 명령 앞에 `SR_SAMPLE=invalid`를 붙이면 위반 11건 실패를 기대한다. 정적 관측 예시로 단언만 검증하며 실제 MSW·빌드 산출물 검사는 구현 후 별도로 실행한다.
