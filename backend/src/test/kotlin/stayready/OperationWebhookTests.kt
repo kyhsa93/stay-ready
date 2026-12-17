@@ -37,6 +37,7 @@ class OperationWebhookTests {
     }
 
     private fun tables(jdbc: JdbcTemplate) {
+        jdbc.execute(java.io.File("../contracts/events/inbox-retry.sql").readText())
         jdbc.execute(
             "CREATE TABLE arrival(property_id VARCHAR(10),reservation_id VARCHAR(10),check_generation BIGINT," +
                 "reservation_version BIGINT,assignment_version BIGINT,reservation_status VARCHAR(20),room_id VARCHAR(20)," +
