@@ -67,6 +67,9 @@ services:
       timeout: 5s
       retries: 12
   simulator:
+    command: ["sh", "-ec", "python -m simulator.restore_examples && exec python -m simulator"]
+    volumes:
+      - ./database/examples.sql:/examples.sql:ro
     env_file: [./tools/compose-db.env, ./tools/compose-network.env]
     build: ./simulator
     depends_on:

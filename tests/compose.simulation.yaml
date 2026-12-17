@@ -67,7 +67,7 @@ services:
   simulator:
     <<: *built-simulator
     build: !reset null
-    volumes:
+    volumes: !override
       - mode-data:/run/stayready:ro
     depends_on:
       seed:
