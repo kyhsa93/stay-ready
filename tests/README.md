@@ -357,3 +357,23 @@ SC-06·AC-06 및 SC-39·AC-39의 추가 검사로 `python -B -m pytest tests/sim
 루트에서 `python -B -m pytest tests/chaos_injection.py -q`로 [장애 주입 검사](chaos_injection.py)를 실행한다. SC-40·AC-40은 동일 본문·ID의 중복 1회, 지연 30초, 같은 지점·원본의 역순과 후속 버전 부재 시 해제를 가상 시계로 확인한다. SC-03·21·AC-03·21 후보 선점, SC-05·AC-05 응답 유실, SC-38·AC-38 일시·영구 실패는 첫 대상 1회 적용, 동시 요청 경합, 순서와 미주입 기록을 검사한다. 기본·demo·random에서는 장애가 없어야 한다.
 
 업무 효과는 별도로 `bash tools/e2e/run.sh -k 'test_u09_x01_competing_candidates or test_response_lost_after_acceptance or test_notice_rows or test_u06_tc38_operation_status or test_webhook_durable_receipt_replay_and_conflict or test_cancellation_and_late_reservation_update'`로 검증한다. 실제 chaos 프로필의 제어 연결과 주입 결과는 해당 로그와 가상 DB를 대조한다.
+
+## 실제 운영자 승인 통합 검증 (#300)
+
+Docker Compose와 Python 가상 환경에서 저장소 루트 기준으로 실행한다. 브라우저 검사는 임의 프로젝트에서 demo의 simulator와 frontend 및 의존 서비스만 기동하고 종료 시 해당 볼륨을 정리한다. 첫 빌드에 수 분 걸릴 수 있다.
+
+```sh
+python -m pip install -r tests/operator_ui/requirements.txt
+python -m playwright install chromium --only-shell
+python -B -m pytest tests/operator_ui/test_operator.py -q
+RUN_OPERATOR_BROWSER=1 python -B -m pytest tests/compose_browser.py -q
+bash tools/e2e/run.sh -k 'competing_candidates or confirmation_order_gates or response_lost_after_acceptance or cancel_at_external_command_handoff or u07_replay_after_cancellation or unknown_lookup_failure or u07_x03 or fault_revokes_old'
+```
+
+- SC-02·30 / AC-02·30에서 1203호 고장 후 승인 전 회수 1건과 안내 0건, 승인 PUT 201 한 번, 준비 완료와 재검사 POST 201 후 1205호 배정·권한·변경 안내 각각 1건을 대조한다.
+- SC-03·06 / AC-03·06에서 다른 예약의 1205호 선점 후 승인 거부, A 취소 후 대상 감소 및 변경 안내 0건을 확인한다.
+- 마지막 명령은 JDK 21이 필요하다. SC-04·05 / AC-04·05의 회수와 배정 확인 순서, 외부 접수 후 응답 유실과 동일 명령 재생, SC-06·30의 취소 인계 경계와 재검사 키 복구는 브라우저와 별도로 실제 HTTP 및 DB에서 검사한다.
+
+검토용 화면 자료가 필요하면 브라우저 명령에 `OPERATOR_CAPTURE=/tmp/stayready-browser`를 추가해 PNG와 ARIA를 저장한다.
+
+이번 검증에서 사전 화면 10건, 실제 브라우저 2건, HTTP 회귀 16건을 수집해 모두 통과했다. 첫 실브라우저 재검사 400 오류는 빈 스트림 판정을 수정한 후 201을 확인했다.
