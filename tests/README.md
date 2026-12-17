@@ -82,6 +82,22 @@ SC-02·04·12·25 / AC-02·04·12·25의 회수 미확인·발급 실패 시 보
 
 저장소 루트에서 `python -B -m pytest tests/operator_ui/test_candidates.py -q`로 정상 13건 통과, `SR_SAMPLE=invalid python -B -m pytest tests/operator_ui/test_candidates.py -q`로 위반 13건 실패를 기대한다. 정적 예시이며 실제 U06 응답과 화면·접근성은 구현 후 브라우저로 검증한다.
 
+## 검사 대기열 조회 한도 (#456)
+
+지속 추가 중에도 첫 페이지를 가져왔을 때의 마지막 키까지만 탐색한다. 경계에 도달하면 앞쪽에서 늦게 커밋되거나 재시도할 후보를 다시 읽는다.
+
+`cd backend && RUN_CHECK_SCALE=1 ./gradlew test --rerun --tests stayready.CheckExecutorTests.measureQueue`로 격리 MySQL에서 전체 조회와 새 큐의 첫 작업을 교대로 4회 실행한다. 각 방식의 첫 표본을 제외한 3회 중앙값을 비교했다. 구세대 검사 한 건을 종료하는 실행 스레드의 할당량이며, DB 힙이나 전체 프로세스 최대 메모리와는 구분한다. 0건은 빈 조회다. 추가 인덱스 적용 전 수치다.
+
+| 대기 | 기존 μs | 변경 μs | 기존 바이트 | 변경 바이트 |
+|---:|---:|---:|---:|---:|
+| 0 | 181 | 247 | 8568 | 9312 |
+| 1000 | 3706 | 3795 | 535232 | 177000 |
+| 100000 | 73229 | 61306 | 39568080 | 176744 |
+
+`sh tests/measure_check_queue.sh`는 격리 DB에서 대기 10만·1천·0건을 준비하고 각 조건에서 전체 조회와 첫 페이지 조회를 차례로 실행한다. 열은 대기 수, 반환 행, 탭 구분 결과 바이트, 서버 실행 시간(μs)이다. 변경 전 스키마에서 각각 788895→3192, 5893→3192, 0→0바이트였다. 한 번의 SQL 측정이며 결과 크기는 JVM 힙 사용량과 구별한다. `cd backend && ./gradlew test --tests stayready.CheckExecutorTests --tests stayready.CheckPollingTests`로 공유 큐 경계와 중복 탐색 중단을 확인한다.
+
+SC/AC-01·07·30 검증은 저장소 루트에서 `python -B -m pytest -q tests/check_page.py`로 실행한다. 조회문에서 정렬과 반환 한도를 확인한다. 실행 중인 선두 작업 건너뛰기와 세대별 중복 방지는 별도 백엔드 검사로 확인한다.
+
 ## 수동 재검사 사전 검증 (#291)
 
 [U07·U08 예시](operator_ui/test_recheck.py)는 SC-30 → AC-30의 Idempotency-Key와 Location 재사용, 새 검사 분리, 본문 없는 단일 제출, pending 조회와 완료·제외 시 중단 및 목록·상세 갱신, 타 지점 404를 확인한다. 루트에서 `python -B -m pytest tests/operator_ui/test_recheck.py -q` 정상 12건 통과, `SR_SAMPLE=invalid python -B -m pytest tests/operator_ui/test_recheck.py -q` 위반 12건 실패를 기대한다. 정적 예시이며 실제 요청과 진행 상태 알림은 구현 후 브라우저에서 검증한다.

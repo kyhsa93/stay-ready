@@ -46,7 +46,15 @@ class ExecuteCheckCommandHandler(
     private val policy = ReadinessPolicy()
     private val running = ConcurrentHashMap.newKeySet<String>()
 
-    private fun runNext(): Boolean = queue.pending().any(::run)
+    private fun runNext(): Boolean {
+        val seen = mutableSetOf<String>()
+        repeat(100) {
+            val id = queue.pending() ?: return false
+            if (!seen.add(id)) return false
+            if (run(id)) return true
+        }
+        return false
+    }
 
     override fun execute(command: ExecuteCheckCommand): Boolean = command.id?.let(::run) ?: runNext()
 
