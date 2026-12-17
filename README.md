@@ -34,22 +34,31 @@ bash tools/e2e/run.sh -k test_success_webhook_before_original_http_response -v
 
 테스트는 가상 예약과 Testcontainers MySQL을 사용합니다. 각 사례에서 독립 DB를 만들고 HTTP가 필요한 경우 앱과 PMS·정비·출입·메시지 모의 서비스를 서로 다른 루프백 포트에 띄웁니다. 사례 종료 시 프로세스와 DB를, 세션 종료 시 컨테이너와 임시 가상 환경을 정리합니다. [로컬 제어 API](docs/e2e/openapi.yaml)는 테스트에서만 켭니다. [검사기 설명](docs/architecture-checks.md)에 따라 `bash tools/architecture/check.sh`를 별도로 실행하세요. 이 명령은 빌드 디렉터리를 초기화하므로 통합 테스트가 끝난 뒤 실행합니다.
 
-### Docker Compose로 운영 화면과 서버 실행
+### Docker Compose로 운영 화면, 서버와 MySQL 실행
 
 Docker 엔진과 Compose 플러그인을 준비하고 저장소 루트에서 실행합니다. 호스트에 Node.js, npm, JDK를 설치할 필요가 없습니다. 첫 빌드는 Node.js 24와 Temurin 21 이미지 및 잠금 파일에 지정된 npm 패키지와 Gradle 의존성을 내려받습니다.
 
 ```sh
-docker compose up --build -d
+docker compose up --build --wait
 docker compose ps
 ```
 
-두 서비스가 healthy가 되면 [운영 화면](http://127.0.0.1:3000/)을 엽니다. [서버 상태](http://127.0.0.1:8080/actuator/health)의 status는 UP입니다. 기본 구성은 화면과 서버만 시작합니다. 모의 데이터와 서비스가 없으면 홈이 열려도 지점 조회가 실패할 수 있습니다. 이때는 아래 명령으로 두 서비스의 로그를 확인합니다.
+MySQL이 초기화를 마치면 서버와 운영 화면이 차례로 시작합니다. 세 서비스가 healthy가 되면 [운영 화면](http://127.0.0.1:3000/)에서 서울과 부산을 확인합니다. 아래 명령으로 서버 상태와 Next.js를 거친 지점 조회를 검증합니다.
+
+```sh
+curl -fsS http://127.0.0.1:8080/actuator/health
+curl -fsS http://127.0.0.1:3000/api/v1/properties
+```
+
+기본 구성은 가상 지점 두 곳만 넣습니다. 예약 목록은 비어 있으며 외부 모의 서비스, 웹훅 생성과 주기 검사는 실행하지 않습니다. 예약 변경 검증은 위 통합 테스트를 사용합니다.
+
+- MySQL은 내부 주소 `database:3306`에서만 접근합니다. 빈 `mysql-data` 볼륨의 첫 기동에 [E2E 기준 위키 DDL](https://github.com/kyhsa93/stay-ready/wiki/Database-DDL/877cdf6409748f4ac9146c06ba8760ca8d188f9e) 리비전 `877cdf6`에서 추출한 `database/schema.sql`, Inbox·Outbox 보완 SQL, `database/properties.sql` 순서로 적용합니다. 일반 종료와 재시작 시 데이터는 유지됩니다. 기존 볼륨에 스키마 변경이나 비밀번호 변경은 자동 적용되지 않습니다.
+- 기본 자격은 로컬 가상 데이터 전용입니다. 최초 기동 전에 `STAYREADY_DB_PASSWORD`로 앱 계정 비밀번호를 지정할 수 있습니다. `STAYREADY_OPERATOR_TOKEN`은 두 지점에 접근하는 모의 운영자 값이며 Next.js 서버와 백엔드가 공유합니다. 영문·숫자·하이픈으로 구성된 모의 값을 사용하세요.
+- 브라우저는 같은 출처의 /api/v1 경로를 호출합니다. Next.js 서버는 내부 주소 http://backend:8080 으로 전달합니다. DB 초기화 로그에 관리자 임시 비밀번호가 포함될 수 있으므로 로그 원문을 공유하지 마세요.
 
 ```sh
 docker compose logs -f frontend backend
 ```
-
-브라우저는 같은 출처의 /api/v1 경로를 호출합니다. Next.js 서버만 내부 주소 http://backend:8080 을 사용합니다. 모의 인증값이 필요하면 실행 시 STAYREADY_OPERATOR_TOKEN 환경 변수로 전달합니다. 두 컨테이너는 비루트 사용자로 실행하며 루트 파일 시스템은 읽기 전용입니다.
 
 로그 확인을 마치면 Ctrl+C를 누르고 아래 명령으로 종료합니다.
 
@@ -57,7 +66,7 @@ docker compose logs -f frontend backend
 docker compose down
 ```
 
-기본 포트가 사용 중이면 `FRONTEND_PORT=13000 BACKEND_PORT=18080 docker compose up --build -d`로 실행합니다. 접속 주소는 http://127.0.0.1:13000/ 과 http://127.0.0.1:18080/actuator/health 입니다. 서버만 필요하면 다음을 실행합니다.
+기본 포트가 사용 중이면 `FRONTEND_PORT=13000 BACKEND_PORT=18080 docker compose up --build -d`로 실행합니다. 접속 주소는 http://127.0.0.1:13000/ 과 http://127.0.0.1:18080/actuator/health 입니다. 화면 없이 서버와 DB만 필요하면 다음을 실행합니다.
 
 ```sh
 docker compose up --build --wait backend

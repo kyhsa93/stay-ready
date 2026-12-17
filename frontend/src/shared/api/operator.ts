@@ -234,7 +234,11 @@ export async function forwardOperator(
     )
   )
     return failure(400, "invalid-path");
-  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin) || !token)
+  if (
+    (origin !== "http://backend:8080" &&
+      !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) ||
+    !token
+  )
     return failure(502, "configuration");
   const outgoing = new Headers({ Authorization: "Bearer " + token });
   let version: number | undefined;

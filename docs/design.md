@@ -197,7 +197,7 @@ delivery의 JDBC 저장소는 Wiki DDL에 [격리 사유 컬럼 추가 SQL](../c
 
 ## Compose 시뮬레이션 계약 (#328)
 
-[Wiki 설계](https://github.com/kyhsa93/stay-ready/wiki/Compose-Simulation)의 기준 커밋 이후 #325에서 [기본 구성](../compose.yaml)에 frontend가 추가됐다. 현재 `docker compose up --build`는 backend와 frontend를 기동하며 자동 사건은 0건이다. [로컬 E2E](../tests/e2e/README.md)는 [Python 시뮬레이터](../simulator/README.md)를 별도로 실행한다. 아래 프로필·설정·시계 연동은 #329에서 사전 검증할 **구현 목표**다.
+[Wiki 설계](https://github.com/kyhsa93/stay-ready/wiki/Compose-Simulation)의 기준 커밋 이후 #325에서 [기본 구성](../compose.yaml)에 frontend가 추가됐다. 이후 #341에서 MySQL을 연결했다. 기본 `docker compose up --build`는 database, backend, frontend를 기동하며 자동 사건은 0건이다. [로컬 E2E](../tests/e2e/README.md)는 [Python 시뮬레이터](../simulator/README.md)를 별도로 실행한다. 아래 프로필·설정·시계 연동은 #329에서 사전 검증할 **구현 목표**다.
 
 ### 모드와 기동 순서
 

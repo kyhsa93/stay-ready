@@ -1,5 +1,39 @@
 services:
+  database:
+    image: mysql:26.10.0.1
+    environment:
+      MYSQL_DATABASE: stayready
+      MYSQL_USER: stayready
+      MYSQL_PASSWORD: ${STAYREADY_DB_PASSWORD:-local-stayready}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_ROOT_HOST: localhost
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./contracts/events/inbox-retry.sql:/docker-entrypoint-initdb.d/02-inbox.sql:ro
+      - ./contracts/events/outbox-quarantine.sql:/docker-entrypoint-initdb.d/03-outbox.sql:ro
+      - ./database/properties.sql:/docker-entrypoint-initdb.d/04-properties.sql:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u stayready stayready
+          -e 'SELECT quarantine_reason FROM event_outbox LIMIT 0; SELECT 1 FROM subscriber_retry LIMIT 0; SELECT 1 FROM property WHERE property_id="p1"' -N | grep -qx 1
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
   backend:
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: database
+      MYSQL_PORT: "3306"
+      MYSQL_DATABASE: stayready
+      MYSQL_USER: stayready
+      MYSQL_PWD: ${STAYREADY_DB_PASSWORD:-local-stayready}
+      E2E_TOKENS: '{"both":"${STAYREADY_OPERATOR_TOKEN:-local-operator}"}'
     build: ./backend
     cap_drop: [ALL]
     security_opt:
@@ -22,7 +56,7 @@ services:
         condition: service_healthy
     environment:
       STAYREADY_API_ORIGIN: http://backend:8080
-      STAYREADY_OPERATOR_TOKEN: ${STAYREADY_OPERATOR_TOKEN:-}
+      STAYREADY_OPERATOR_TOKEN: ${STAYREADY_OPERATOR_TOKEN:-local-operator}
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -37,3 +71,6 @@ services:
       timeout: 3s
       retries: 6
       start_period: 15s
+
+volumes:
+  mysql-data:
