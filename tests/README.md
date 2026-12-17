@@ -30,10 +30,10 @@ Python 가상 환경에서 저장소 루트 기준으로 실행한다. 각각 10
 ```sh
 python -m pip install -r tests/operator_ui/requirements.txt
 python -m playwright install chromium
-python -m pytest tests/operator_ui -q
-SR_SAMPLE=invalid python -m pytest tests/operator_ui -q --tb=short
-SR_SAMPLE=duplicate python -m pytest tests/operator_ui -q --tb=short
-SR_CAPTURE_DIR="$(mktemp -d)" python -m pytest tests/operator_ui -q
+python -m pytest tests/operator_ui/test_operator.py -q
+SR_SAMPLE=invalid python -m pytest tests/operator_ui/test_operator.py -q --tb=short
+SR_SAMPLE=duplicate python -m pytest tests/operator_ui/test_operator.py -q --tb=short
+SR_CAPTURE_DIR="$(mktemp -d)" python -m pytest tests/operator_ui/test_operator.py -q
 ```
 
 [브라우저 테스트](operator_ui/test_operator.py)의 `test_operator`는 가상 동작 버튼에서 Enter를 눌러 미리 정한 요청과 결과 문구를 재생한다. 정상 예시는 10건 통과하고 화면 문구를 바꾼 invalid와 마지막 요청을 추가한 duplicate는 각각 10건 실패해야 한다. 브라우저 시작 오류와 수집 실패는 제외한다. 캡처 실행은 여섯 크기에서 60건을 수집하고 PNG와 ARIA를 지정한 디렉터리에 저장한다.
@@ -104,6 +104,12 @@ SR_CAPTURE_DIR="$(mktemp -d)" python -m pytest tests/operator_ui -q
 | SC-48 | AC-48 | 가용 후보 | `tests/test_acceptance.py::test_observation[TC-48]` |
 | SC-49 | AC-49 | 변경 안내 성공 | `tests/test_acceptance.py::test_observation[TC-49]` |
 | SC-50 | AC-50 | 추천 완료 | `tests/test_acceptance.py::test_observation[TC-50]` |
+
+## 운영 API 경계 사전 검증 (#283)
+
+SC-01·11·30 · AC-01·11·30 및 SC-03 · AC-03의 test_error_category는 403·404·409·503·연결 단절·형식 오류를 구별한다. test_server_only는 가상 자격 표식이 번들·오류·로그·저장소·직렬화 속성에 남는지 검사한다.
+
+`python -B -m pytest tests/operator_ui/test_api_boundary.py -q`는 정상 11건 통과, 같은 명령 앞에 `SR_SAMPLE=invalid`를 붙이면 위반 11건 실패를 기대한다. 정적 관측 예시로 단언만 검증하며 실제 MSW·빌드 산출물 검사는 구현 후 별도로 실행한다.
 
 ## 경합과 격리
 
