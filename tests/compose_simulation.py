@@ -12,9 +12,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def compose(project, mode, *args, timeout=15):
+def compose(project, mode, *args, timeout=15, stdin=None):
     settings = {
-        "COMPOSE_PROFILES": mode,
+        "SIM_MODE": mode,
         "SIM_SEED": "tc329",
         "EVENT_MAX_COUNT": "3",
         "EVENT_INTERVAL_MIN_SECONDS": "1",
@@ -23,9 +23,10 @@ def compose(project, mode, *args, timeout=15):
         "BACKEND_PORT": "0",
         "FRONTEND_PORT": "0",
     }
+    options = ["-f", "tests/compose.simulation.yaml"] if mode else []
     return subprocess.run(
-        ["docker", "compose", "-f", "compose.yaml", "-p", project, *args],
-        cwd=ROOT,
+        ["docker", "compose", "-f", "compose.yaml", *options, "-p", project, *args],
+        cwd=ROOT, input=stdin,
         env={**os.environ, **settings},
         check=True,
         stdout=subprocess.PIPE,

@@ -10,6 +10,8 @@ on:
       - 'frontend/**'
       - 'contracts/**'
       - 'tests/*.py'
+      - 'tests/compose.simulation.yaml'
+      - 'tests/empty.sql'
       - 'tests/*/requirements.txt'
       - '.github/workflows/compose-live.yml'
       - '!**/*.md'
@@ -41,14 +43,15 @@ jobs:
         env:
           RUN_LOCAL_SECRETS: '1'
         run: python -B -m pytest -q --tb=no --no-summary --show-capture=no --junitxml=results.xml tests/secret_startup.py
-      - name: 기본 예제와 세 프로필 검증
+      - name: 기본 예제 반복 기동과 격리 시뮬레이션 검증
         if: matrix.suite == 'profiles'
         env:
+          RUN_SIM_STARTUP: '1'
           RUN_PROFILE_CHECK: '1'
           RUN_DEFAULT_SEED: '1'
         run: |
           shopt -s nullglob
-          python -B -m pytest -q --tb=no --no-summary --show-capture=no --junitxml=results.xml tests/profile_check.py tests/example_*.py
+          python -B -m pytest -q --tb=no --no-summary --show-capture=no --junitxml=results.xml tests/compose_startup.py::test_single_configuration tests/compose_startup.py::test_repeat_default tests/profile_check.py tests/example_*.py
       - name: 검사 누락 및 건너뜀 확인
         run: |
           python - <<'PY'

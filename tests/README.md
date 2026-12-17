@@ -257,9 +257,9 @@ python -B -m pytest tests/compose_simulation.py -q --collect-only
 python -B -m pytest tests/compose_simulation.py -q --tb=short
 ```
 
-[프로필 검사](compose_simulation.py)는 명시적으로 실행한다. #341 반영 후 기본 서비스는 database, backend, frontend이며 생성기가 없어 기본 검사만 통과한다. demo·random·chaos에 simulator와 event-generator가 없어 세 검사와 재현 검사 한 건이 실제 구성에서 실패한다. Docker 연결 실패나 의존성 오류는 이 실패로 인정하지 않는다.
+[시뮬레이션 검사](compose_simulation.py)는 별도 프로젝트에 테스트용 구성 파일을 추가해 실행한다. 기본 구성에 생성기가 없으며 시뮬레이션에서만 seed와 event-generator가 추가되는지 확인한다.
 
-- SC-02·06·39·40·41의 공통 전제인 격리는 프로필별 내부 서비스의 호스트 포트 및 호스트 네트워크 사용 여부로 확인한다. 재현 검사는 독립 프로젝트 두 개를 차례로 기동하고 각각 종료하며 해당 프로젝트의 테스트 볼륨만 제거한다. 외부 볼륨과 쓰기 가능한 호스트 마운트는 거부한다.
+- SC-02·06·39·40·41의 공통 전제인 격리는 시뮬레이션별 내부 서비스의 호스트 포트 및 호스트 네트워크 사용 여부로 확인한다. 재현 검사는 독립 프로젝트 두 개를 차례로 기동하고 각각 종료하며 해당 프로젝트의 테스트 볼륨만 제거한다. 외부 볼륨과 쓰기 가능한 호스트 마운트는 거부한다.
 - 재현 표본은 동일 체크아웃, 기본 시드 데이터 버전, SIM_SEED=tc329, 2026-12-16 15시 30분 서울 시각, 1초 간격, 상한 3건, 외부 입력 없음으로 고정한다. 기동 제한은 600초, 계획 관측은 실행당 90초, 정리는 90초다. read_plan은 생성기 로그에서 kind가 plan인 JSON 행의 sequence 1~3을 키로 scheduledAt, eventType, target, sourceVersion을 비교한다. 이는 테스트 입력 형식이며 생성기의 실제 로그 형식 확정 시 변환은 read_plan에서 담당한다. 웹훅 도착 순서는 생성 계획 순서로 사용하지 않는다.
 
 기존 127.0.0.1 환경에서 [HTTP와 MySQL 검사](e2e/test_webhooks.py)를 별도 실행한다. JDK 21을 사용하며 HTTP 요청은 8초, env.until의 각 관찰은 기본 15초로 제한한다. 이 결과만으로 Compose 연동이 완료되지는 않는다.
@@ -353,9 +353,9 @@ SC-36·39·40 및 AC-36·39·40의 [웹훅 접근 검사](kotlin/ComposeWebhookS
 
 ### Compose 기동 범위 (#332)
 
-Python 3.11 이상과 pytest, Docker Compose v2가 필요하다. 루트에서 `python -B -m pytest tests/compose_startup.py -q`로 기본 구성, CLI와 환경 변수로 고른 세 프로필의 서비스 집합, 포트 격리와 생성기 의존 조건을 검사한다. 실제 기동 7건은 기본적으로 건너뛴다.
+Python 3.11 이상과 pytest, Docker Compose v2가 필요하다. 루트에서 `python -B -m pytest tests/compose_startup.py -q`로 SC-01·11의 단일 예제 구성과 SC-13·14·39의 테스트 전용 설정, 포트 격리와 생성기 의존 조건을 검사한다. 기존 COMPOSE_PROFILES와 --profile 지정에도 일반 실행의 서비스 목록은 같다.
 
-각 프로필의 이미지를 먼저 빌드한 뒤 `RUN_SIM_STARTUP=1 python -B -m pytest tests/compose_startup.py -q`로 격리 프로젝트를 실행한다. 프로필별로 기본 DB 표식을 넣고 같은 프로젝트를 내렸다가 시뮬레이션으로 기동한다. 모의 API와 화면까지 실행하며 생성기 자체의 사건 계획은 #334에 둔다. 잘못된 설정 4건에서는 DB 기동 전에 실패해야 한다. 검사 후 해당 프로젝트의 볼륨을 제거한다.
+`RUN_SIM_STARTUP=1 python -B -m pytest tests/compose_startup.py -q`로 실제 기동을 검사한다. test_repeat_default는 새 프로젝트에서 예제 예약의 버전을 바꾸고 두 차례 종료·재기동한다. 종료 후 네트워크와 컨테이너가 남지 않고 재기동 시 상시 서비스 5개가 새 네트워크에 연결되며 예제 5건과 수정한 버전이 유지돼야 한다. 시뮬레이션은 별도 프로젝트에 `-f compose.yaml -f tests/compose.simulation.yaml`과 SIM_MODE를 적용한다. 잘못된 설정 5건은 DB 기동 전에 거부한다. 종료 후 테스트 프로젝트의 볼륨만 제거한다.
 
 - SC-13 / AC-13에서 서울 23시 58분부터 가상 자정까지 U02의 날짜, 당일 예약 2건에서 0건으로 전환, 기본 DB 표식 보존을 확인한다.
 - SC-14 / AC-14에서 내부 정비 제어 요청 후 25초 이내에 긴급 1건을 확인한다.

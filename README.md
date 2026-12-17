@@ -11,7 +11,6 @@
 Docker 엔진과 Compose v2를 준비하고 저장소 루트에서 실행합니다. 기본 포트 3000과 8080이 비어 있어야 합니다. 호스트에 Node.js, npm, JDK를 설치할 필요가 없습니다. 첫 빌드는 Node.js 24와 Temurin 21 이미지 및 잠금 파일에 지정된 npm 패키지와 Gradle 의존성을 내려받습니다.
 
 ```sh
-unset COMPOSE_PROFILES
 docker compose up --build --wait
 docker compose ps
 ```
@@ -23,7 +22,16 @@ curl -fsS http://127.0.0.1:8080/actuator/health
 curl -fsS http://127.0.0.1:3000/api/v1/properties
 ```
 
-기본 구성은 내부 가상 PMS·정비·출입·안내 서비스와 연동합니다. 무작위 사건은 생성하지 않습니다. 고장이 발생하는 순간부터 보려면 [1203호 고정 데모](simulator/demo.md)를 사용하세요.
+기본 구성은 내부 가상 PMS·정비·출입·안내 서비스와 연동합니다. 무작위 사건은 생성하지 않습니다. 예제 구성 하나만 사용하며 별도 프로필 선택은 필요하지 않습니다.
+
+**이전 버전에서 `network … not found`가 발생했다면** 같은 프로젝트의 종료된 시뮬레이션 컨테이너가 삭제된 네트워크를 참조할 수 있습니다. 이전에 `-p`를 사용했다면 아래 명령에도 같은 프로젝트명을 지정하세요. `docker compose ps -a`로 정리 대상을 확인한 뒤 한 번만 실행합니다. 같은 프로젝트에서 현재 구성에 없는 컨테이너도 제거하며 데이터 볼륨은 유지합니다.
+
+```sh
+docker compose down --remove-orphans
+docker compose up --build --wait
+```
+
+이후에는 `docker compose down`과 `docker compose up`으로 종료·재기동합니다.
 
 ### 1207호에서 1209호로 변경하기
 
@@ -186,49 +194,9 @@ RUN_LOCAL_SECRETS=1 python -B -m pytest tests/secret_startup.py -q
 docker compose run --rm --no-deps -e MYSQL_PORT=0 -e MYSQL_POOL_MAX_SIZE=0 backend
 ```
 
-### 격리한 시뮬레이션 환경
+### 격리된 시뮬레이션 검사
 
-같은 프로젝트에서 기본 구성과 다른 프로필을 동시에 시작하면 기존 서비스가 재사용될 수 있습니다. 실행마다 별도 프로젝트명을 지정하거나 기존 모드를 지정해 먼저 내리세요. 호스트 포트는 사용하지 않는 두 개를 지정합니다.
-
-```sh
-export FRONTEND_PORT=13000 BACKEND_PORT=18080
-docker compose -p stayready-demo --profile demo up --build --wait
-docker compose -p stayready-demo --profile demo ps -a
-curl -fsS http://127.0.0.1:13000/api/v1/properties/p1/readiness-summary
-docker compose -p stayready-demo --profile demo logs event-generator simulator
-docker compose -p stayready-demo --profile demo down
-```
-
-선택값은 demo, random, chaos 중 하나입니다. CLI 대신 `COMPOSE_PROFILES=random`처럼 지정할 수 있습니다. Compose가 알 수 없는 CLI 프로필을 무시할 수 있으므로 실행 전에 이름을 확인하세요. 둘 이상 선택하거나 환경과 CLI가 다른 모드를 지정하면 설정 검증이 실패합니다.
-
-- reset-mode가 임시 선택 기록을 지운 뒤 선택한 서비스가 모드를 표시합니다. configure가 [설정 한도](docs/design.md#설정과-상한)를 검사하고 공통 시계 설정을 기록합니다. 이 일회성 작업과 secret-init, seed는 정상 완료 시 종료 코드가 0입니다.
-- 기본 DB는 mysql-data에 유지합니다. 시뮬레이션 DB는 프로젝트의 simulation-data 안에서 모드별로 분리합니다. 가상 시작 시각 E2E_CLOCK은 기본 2026-12-16T15:30:00+09:00입니다. mode-data의 모드별 UTC 기준 시각 이후 경과한 시간을 모의 API와 서버가 함께 더합니다. 종료해 둔 동안에도 시간은 흐릅니다. 시드나 시작 시각을 바꾸려면 새 프로젝트명을 사용합니다.
-- 네 모의 API와 제어 경로는 컨테이너 내부에서만 접근합니다. 생성기는 simulator와 backend의 준비 확인 뒤 시작합니다. [demo](simulator/demo.md)는 1203호 고장 후 운영자 승인을 기다립니다. random은 예약 시각 변경·취소·배정 변경·정비 변경을 요청합니다. chaos는 [장애 주입 설정](simulator/compose.md)에 따라 같은 사건에 장애를 적용합니다. 운영자 승인은 자동 제출하지 않습니다.
-- [격리 기동 검사](tests/README.md#compose-기동-범위-332)는 가상 고장을 요청한 뒤 웹훅 전달과 재전송, 서울 자정의 당일 예약 전환, 기본 DB 보존을 확인합니다. 일반 종료 명령은 볼륨을 지우지 않습니다.
-
-무작위 사건을 비교하려면 서로 다른 프로젝트명으로 다음 예시를 두 번 실행합니다. 가상 데이터만 사용하며 실행 중인 다른 프로젝트와 호스트 포트가 겹치지 않게 합니다.
-
-```sh
-SIM_SEED=tc329 EVENT_INTERVAL_MIN_SECONDS=1 EVENT_INTERVAL_MAX_SECONDS=1 EVENT_MAX_COUNT=3 docker compose -p stayready-random --profile random up --build --wait
-docker compose -p stayready-random --profile random logs -f event-generator
-```
-
-계획 3건을 확인한 뒤 Ctrl+C로 로그 보기를 종료하고 `docker compose -p stayready-random --profile random down`을 실행합니다. 계획은 요청 전 기록이며 실제 원본 반영은 committed로 확인합니다. 전송 실패나 미전달 100건 이상이면 새 변경을 보류합니다. [가중치와 속도 제한](docs/design.md#설정과-상한)을 참고하세요.
-
-### 모의 서비스 네 개와 운영 화면 연결
-
-새 로컬 프로젝트에서 다음 명령을 실행합니다. 예시의 포트 두 개가 비어 있어야 합니다. demo 프로필의 simulator 컨테이너 하나가 PMS·정비·출입·안내 API를 제공합니다. 화면은 Next.js를 거쳐 실제 로컬 서버를 호출합니다.
-
-```sh
-export COMPOSE_PROFILES=demo SIM_PROPERTY_COUNT=1 SIM_ROOM_COUNT=3 SIM_RESERVATION_COUNT=2
-export FRONTEND_PORT=13001 BACKEND_PORT=18001
-docker compose -p stayready-operator up --build --wait frontend simulator
-curl -fsS http://127.0.0.1:13001/api/v1/properties/p1/arrivals/A
-```
-
-브라우저에서 [서울의 예약 A](http://127.0.0.1:13001/properties/p1/arrivals/A)를 엽니다. 1203호의 준비 상태와 마지막 검사 시각을 확인합니다. 브라우저의 변경 요청은 로컬 주소와 공개 포트가 일치할 때만 전달됩니다. 확인 후 같은 셸에서 `docker compose -p stayready-operator down`을 실행합니다. 다른 테스트를 시작하기 전에 위 환경 변수를 해제하거나 새 셸을 엽니다.
-
-### 모드별 결과 재현
+자동 사건과 장애 주입은 [테스트 전용 구성](tests/compose.simulation.yaml)에서만 실행합니다. [고정 사건 재현](simulator/demo.md)과 [검사 절차](tests/README.md)를 참고하세요. 일반 예제가 실행 중인 프로젝트와 데이터 볼륨을 공유하지 마세요.
 
 [검사 환경과 결과](tests/README.md#모드별-모의-원본과-화면-대조-339)에 따라 Chromium과 Python 의존성을 설치하고 저장소 루트에서 실행합니다.
 

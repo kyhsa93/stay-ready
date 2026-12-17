@@ -2,7 +2,7 @@
 
 SC-36·37·41 검증용 이미지다. 저장소 루트에서 `docker build -t stayready-simulator ./simulator`로 빌드한다. 기본 Compose에서도 `docker compose up`을 실행하면 모의 서비스가 시작된다. 새 기본 볼륨에서는 [예제 예약과 원본](../database/examples.sql)을 함께 초기화한다. 서울과 부산의 PMS·정비·출입·안내 원본은 재기동해도 유지된다.
 
-기본 모드에서는 E2E_CLOCK과 SIM_CLOCK_ORIGIN에 같은 UTC 시각을 사용해 실제 경과 시간에 맞춰 원본을 조회한다. 제어 API와 장애 주입은 꺼 두고 사건 생성기를 실행하지 않는다. 별도 시드와 사건 생성기가 필요하면 demo, random, chaos 프로필 중 하나를 선택한다.
+기본 모드에서는 E2E_CLOCK과 SIM_CLOCK_ORIGIN에 같은 UTC 시각을 사용해 실제 경과 시간에 맞춰 원본을 조회한다. 제어 API와 장애 주입은 꺼 두고 사건 생성기를 실행하지 않는다. 일반 실행은 예제 하나로 고정된다. 격리된 테스트에서만 전용 프로젝트와 두 구성 파일을 함께 지정하고 `SIM_MODE`에 demo, random, chaos 중 하나를 설정한다. 종료할 때도 같은 셸에서 같은 파일과 프로젝트명을 사용한다.
 
 ## 격리된 내부 네트워크
 
@@ -25,17 +25,26 @@ SC-36·37·41 검증용 이미지다. 저장소 루트에서 `docker build -t st
 
 ## 생성 제어와 모드 초기화 (#340)
 
+저장소 루트에서 테스트 전용 프로젝트를 시작한다.
+
+```sh
+export SIM_MODE=random FRONTEND_PORT=0 BACKEND_PORT=0
+project=sr-random-$(date +%s)
+docker compose -f compose.yaml -f tests/compose.simulation.yaml -p "$project" up --build --wait
+docker compose -f compose.yaml -f tests/compose.simulation.yaml -p "$project" logs event-generator
+```
+
 로컬 Docker에서 random 생성기 로그에 `생성 제어 준비 완료`가 나온 뒤 제어한다. 먼저 다음 명령으로 신규 생성을 멈춘다.
 
 ```sh
-docker compose -p stayready-random --profile random kill -s SIGUSR1 event-generator
-docker compose -p stayready-random --profile random logs --tail 20 event-generator simulator
+docker compose -f compose.yaml -f tests/compose.simulation.yaml -p "$project" kill -s SIGUSR1 event-generator
+docker compose -f compose.yaml -f tests/compose.simulation.yaml -p "$project" logs --tail 20 event-generator simulator
 ```
 
 이미 계획을 기록한 요청은 마무리하며, 모의 서비스와 서버가 기존 웹훅을 계속 처리한다. 설정한 최대 간격보다 오래 관찰해 새 계획이 없는지 확인한다. 재개할 때는 같은 생성기에 다음 신호를 보낸다.
 
 ```sh
-docker compose -p stayready-random --profile random kill -s SIGUSR2 event-generator
+docker compose -f compose.yaml -f tests/compose.simulation.yaml -p "$project" kill -s SIGUSR2 event-generator
 ```
 
 같은 프로세스의 다음 순번부터 진행하며 이미 한도를 다 썼다면 추가 발송하지 않는다. 정지 중에도 가상 시계와 다른 사용자의 작업은 진행한다. 재기동하면 메모리에 보관한 진행 위치가 사라진다.
@@ -45,15 +54,15 @@ docker compose -p stayready-random --profile random kill -s SIGUSR2 event-genera
 다시 시드할 프로젝트와 모드가 정확한지 확인한다. 아래의 두 번째 명령은 해당 모드의 시뮬레이션 DB와 시계 기준을 영구 삭제한다. 일반 종료에는 첫 번째 명령만 사용한다. 실행 중 같은 프로젝트에서 다른 명령으로 서비스를 시작하지 않는다.
 
 ```sh
-docker compose -p stayready-random --profile random down
-python3 -m simulator.local_control stayready-random random
+docker compose -f compose.yaml -f tests/compose.simulation.yaml -p "$project" down
+python3 -m simulator.local_control "$project" random
 ```
 
 모드는 demo, random, chaos 중 하나다. 두 전용 볼륨의 프로젝트·용도 라벨과 로컬 드라이버를 확인하며 연결된 컨테이너가 있으면 거부한다. 기본 mysql-data는 마운트하지 않는다. 같은 프로젝트와 모드로 다시 시작하면 시드와 시간 기준을 새로 만든다. 초기 시각과 시드, 가중치와 간격, 외부 입력을 동일하게 지정해 계획을 비교한다.
 
 ## chaos 장애 확인
 
-Compose의 chaos 모드에서만 주입한다. WEBHOOK_DUPLICATE_PROBABILITY와 WEBHOOK_DELAY_PROBABILITY는 최초 전송마다 독립 추첨하며 각각 같은 이벤트 한 번 추가 전송과 30초 보류를 뜻한다. 두 값을 0으로 두면 CHAOS_FAULTS에 선택한 장애만 확인할 수 있다.
+격리된 테스트에서 `SIM_MODE=chaos`일 때만 주입한다. WEBHOOK_DUPLICATE_PROBABILITY와 WEBHOOK_DELAY_PROBABILITY는 최초 전송마다 독립 추첨하며 각각 같은 이벤트 한 번 추가 전송과 30초 보류를 뜻한다. 두 값을 0으로 두면 CHAOS_FAULTS에 선택한 장애만 확인할 수 있다.
 
 - reverse는 버전이 있는 첫 이벤트를 보류한다. 30초 안에 같은 발신자·지점·원본의 상위 버전이 도착하면 상위 버전의 전송 시각에 두 이벤트를 최신순으로 함께 전송한다. 상위 버전에 지연이 적용되면 두 이벤트 모두 그 지연이 끝날 때까지 기다린다. 상위 버전이 도착하지 않으면 30초 뒤 보류를 해제한다.
 - response-loss는 첫 안내 발송 성공 후 연결을 끊는다. transient와 permanent는 첫 작업에 각각 재시도 가능 또는 불가능한 실패를 적용한다.

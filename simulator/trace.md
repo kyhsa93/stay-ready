@@ -3,13 +3,13 @@
 가상 데이터만 사용하는 독립 프로젝트를 매번 새로 만든다. 예시는 저장소 루트에서 유휴 포트와 임의의 새 프로젝트명을 사용한다.
 
 ```sh
-export COMPOSE_PROFILES=random FRONTEND_PORT=0 BACKEND_PORT=0
+export SIM_MODE=random FRONTEND_PORT=0 BACKEND_PORT=0
 export SIM_SEED=tc329 EVENT_INTERVAL_MIN_SECONDS=1 EVENT_INTERVAL_MAX_SECONDS=1 EVENT_MAX_COUNT=3
 project=sr-trace-$(date +%s)
-docker compose -p "$project" up --build --wait
-docker compose -p "$project" logs --no-log-prefix --no-color event-generator |
-  docker compose -p "$project" exec -T simulator python -m simulator.trace
-docker compose -p "$project" down
+docker compose -f compose.yaml -f tests/compose.simulation.yaml -p "$project" up --build --wait
+docker compose -f compose.yaml -f tests/compose.simulation.yaml -p "$project" logs --no-log-prefix --no-color event-generator |
+  docker compose -f compose.yaml -f tests/compose.simulation.yaml -p "$project" exec -T simulator python -m simulator.trace
+docker compose -f compose.yaml -f tests/compose.simulation.yaml -p "$project" down
 ```
 
 로그에서 kind가 run인 행의 runId, version, settings와 시작 시각을 기록한다. 같은 설정과 초기 데이터로 재현할 때는 프로젝트명을 바꾸고 E2E_CLOCK은 유지한다. 계획 순서와 예정 시각을 비교하며 실행 ID와 실제 도착 시각은 달라질 수 있다. DB에 남아 있는 이전 실행의 효과를 섞지 않도록 프로젝트를 재사용하지 않는다.

@@ -2,11 +2,11 @@
 
 저장소 루트에서 Docker Compose v2와 Python 3.12 이상을 사용한다. 최초 실행은 이미지와 패키지를 내려받는다. 실제 숙박 시설 계정이나 외부 발송 서비스는 사용하지 않는다.
 
-## 직접 승인하기
+## 격리된 테스트에서 직접 승인하기
 
 [고정 데모](../simulator/demo.md)의 기동 명령으로 시작한다. 서울 지점 예약 A의 정비 고장이 반영되면 객실 변경 확인을 연다. 1203호 권한이 회수돼도 승인 전에는 배정이 그대로인지 확인한다. 1205를 선택하고 승인 검토에서 두 객실을 대조한 뒤 승인한다. 진행 화면에 준비 완료가 나타나면 상세로 돌아가 입실 준비 재검사를 실행한다. 같은 안내를 다시 발송하지 않아야 한다.
 
-일반 종료는 같은 셸에서 `docker compose -p "$project" down`으로 한다. 초기 상태가 필요하면 새 프로젝트 이름으로 시작한다. 기존 프로젝트의 특정 모드만 지울 때는 [초기화 범위와 사전 조건](../simulator/compose.md)을 먼저 확인한다.
+테스트 종료는 같은 셸에서 `docker compose -f compose.yaml -f tests/compose.simulation.yaml -p "$project" down`으로 한다. 초기 상태가 필요하면 새 프로젝트 이름으로 시작한다. 기존 프로젝트의 특정 모드만 지울 때는 [초기화 범위와 사전 조건](../simulator/compose.md)을 먼저 확인한다.
 
 ## 정상 승인과 후보 선점을 연속 재현하기
 
@@ -14,7 +14,7 @@
 
 ```sh
 docker compose config -q
-docker compose --profile demo config -q
+SIM_MODE=demo docker compose -f compose.yaml -f tests/compose.simulation.yaml -p sr-demo-config config -q
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r tests/operator_ui/requirements.txt

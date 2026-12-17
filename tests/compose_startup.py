@@ -24,20 +24,20 @@ def run():
                     SIM_RESERVATION_COUNT="2", SIM_PROPERTY_COUNT="1", SIM_SEED="tc332",
                     E2E_CLOCK="2026-12-16T23:58:00+09:00", EVENT_MAX_COUNT="1")
 
-    def execute(mode, *args, cli=False, bad=None, timeout=30, check=True):
-        options = ["--profile", mode] if cli else []
+    def execute(mode, *args, bad=None, timeout=30, check=True):
+        options = ["-f", "tests/compose.simulation.yaml"] if mode else []
         return subprocess.run(
             ["docker", "compose", "--env-file", "/dev/null", "-f", "compose.yaml",
-             "-p", project, *options, *args],
-            cwd=ROOT, env={**settings, **({} if cli else {"COMPOSE_PROFILES": mode}), **(bad or {})},
+             *options, "-p", project + ("-sim" if mode else ""), *args],
+            cwd=ROOT, env={**settings, "SIM_MODE": mode, **(bad or {})},
             stdout=subprocess.PIPE, timeout=timeout, check=check, text=True,
         )
 
     return execute
 
 
-def services(run, mode, cli=False):
-    config = json.loads(run(mode, "config", "--format", "json", cli=cli).stdout)
+def services(run, mode):
+    config = json.loads(run(mode, "config", "--format", "json").stdout)
     for volume in config.get("volumes", {}).values():
         assert not volume.get("external") and volume["name"].startswith(config["name"] + "_")
     for name, service in config["services"].items():
@@ -64,7 +64,7 @@ def test_default(run):
 @pytest.mark.parametrize("mode", MODES)
 def test_profiles(run, mode):
     enabled = services(run, mode)
-    assert enabled.keys() == services(run, mode, cli=True).keys()
+    assert "seed" in enabled
     assert {"simulator", "event-generator"} <= enabled.keys()
     assert not {"MYSQL_PWD", "E2E_TOKENS"}.intersection(enabled["backend"]["environment"])
     for name in ("backend", "simulator"):
@@ -75,6 +75,7 @@ def test_profiles(run, mode):
 @LIVE
 @pytest.mark.parametrize("mode,bad", [
     ("demo,chaos", {}),
+    ("unknown", {}),
     ("demo", {"E2E_CLOCK": "2026-12-16T15:00:00"}),
     ("random", {"SIM_RESERVATION_COUNT": "4"}),
     ("chaos", {"EVENT_MAX_COUNT": "0"}),
@@ -170,6 +171,51 @@ def test_clock_webhook_and_isolation(run, profile):
         boot("frontend")
         assert sql("SELECT n FROM tc332") == "332"
     finally:
-        run(mode, "down", "--volumes", timeout=90)
-        if not mode:
-            run(profile, "down", "--volumes", timeout=90)
+        run("", "down", "--volumes", timeout=90)
+        run(profile, "down", "--volumes", timeout=90)
+
+
+def test_single_configuration(run):
+    enabled = services(run, "")
+    assert not run("", "config", "--profiles").stdout.strip()
+    assert not {"reset-mode", "seed", "event-generator"}.intersection(enabled)
+    for mode in MODES:
+        for options, env in [([], {"COMPOSE_PROFILES": mode}), (["--profile", mode], {})]:
+            result = run("", *options, "config", "--services", bad=env)
+            assert set(result.stdout.split()) == set(enabled)
+
+
+@LIVE
+def test_repeat_default(run):
+    services(run, "")
+    project = json.loads(run("", "config", "--format", "json").stdout)["name"]
+    selector = f"label=com.docker.compose.project={project}"
+
+    def docker(*args):
+        return subprocess.check_output(["docker", *args], text=True).strip()
+
+    def sql(statement):
+        return run("", "exec", "-T", "database", "sh", "-c",
+                   'MYSQL_PWD="$MYSQL_PASSWORD" mysql -N -u stayready stayready -e "$1"',
+                   "test", statement).stdout.strip()
+
+    networks = set()
+    try:
+        for cycle in range(3):
+            run("", "up", "--build", "--wait", timeout=600)
+            network = docker("network", "ls", "--no-trunc", "-q", "--filter", selector)
+            assert network and network not in networks
+            networks.add(network)
+            ids = run("", "ps", "-q", "--status", "running").stdout.split()
+            assert len(ids) == 5
+            for row in json.loads(docker("inspect", *ids)):
+                assert {n["NetworkID"] for n in row["NetworkSettings"]["Networks"].values()} == {network}
+            if cycle == 0:
+                sql("UPDATE mock_reservation SET reservation_version=426 WHERE reservation_id='SAMPLE-1207'")
+            assert sql("SELECT reservation_version FROM mock_reservation WHERE reservation_id='SAMPLE-1207'") == "426"
+            assert sql("SELECT COUNT(*) FROM mock_reservation") == "5"
+            run("", "down", timeout=90)
+            assert not docker("ps", "-aq", "--filter", selector)
+            assert not docker("network", "ls", "-q", "--filter", selector)
+    finally:
+        run("", "down", "--volumes", timeout=90)

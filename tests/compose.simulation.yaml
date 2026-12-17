@@ -1,0 +1,76 @@
+x-settings: &settings
+  SIM_MODE: "${SIM_MODE:?SIM_MODE required}"
+  SIM_SEED: "${SIM_SEED-stayready}"
+  SIM_PROPERTY_COUNT: "${SIM_PROPERTY_COUNT-3}"
+  SIM_ROOM_COUNT: "${SIM_ROOM_COUNT-100}"
+  SIM_RESERVATION_COUNT: "${SIM_RESERVATION_COUNT-80}"
+  E2E_CLOCK: "${E2E_CLOCK-2026-12-16T15:30:00+09:00}"
+  EVENT_INTERVAL_MIN_SECONDS: "${EVENT_INTERVAL_MIN_SECONDS-3}"
+  EVENT_INTERVAL_MAX_SECONDS: "${EVENT_INTERVAL_MAX_SECONDS-15}"
+  EVENT_MAX_COUNT: "${EVENT_MAX_COUNT-100}"
+  EVENT_MAX_PER_MINUTE: "${EVENT_MAX_PER_MINUTE-20}"
+  EVENT_TYPE_WEIGHTS: "${EVENT_TYPE_WEIGHTS-1,1,1,1}"
+  WEBHOOK_DUPLICATE_PROBABILITY: "${WEBHOOK_DUPLICATE_PROBABILITY-0.05}"
+  WEBHOOK_DELAY_PROBABILITY: "${WEBHOOK_DELAY_PROBABILITY-0.10}"
+  CHAOS_FAULTS: "${CHAOS_FAULTS-none}"
+
+x-db: &db
+  MYSQL_HOST: database
+  MYSQL_PORT: "3306"
+  MYSQL_DATABASE: stayready
+  MYSQL_USER: stayready
+  MYSQL_PWD: ${STAYREADY_DB_PASSWORD:-local-stayready}
+
+x-tokens: &tokens '{"worker":"local-worker","pms":"local-pms","housekeeping":"local-housekeeping","access":"local-access","messaging":"local-messaging"}'
+
+services:
+  configure:
+    environment:
+      <<: *settings
+  database:
+    command: ["mysqld", "--datadir=/simulation/${SIM_MODE}"]
+    volumes:
+      - simulation-data:/simulation
+      - ./tests/empty.sql:/docker-entrypoint-initdb.d/05-examples.sql:ro
+  seed:
+    build: ./simulator
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      <<: [*settings, *db]
+    command: ["python", "-m", "simulator.seed"]
+    healthcheck:
+      disable: true
+  simulator:
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    environment:
+      <<: *settings
+      E2E_CONTROL_ENABLED: "1"
+    command:
+      - sh
+      - -ec
+      - |
+        export SIM_CLOCK_ORIGIN=$$(cat /run/stayready/$$SIM_MODE.origin)
+        exec python -m simulator
+  event-generator:
+    build: ./simulator
+    depends_on:
+      simulator:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    environment:
+      <<: *settings
+      SIM_NETWORK: compose
+      E2E_URLS: '{"app":"http://backend:8080","pms":"http://simulator:8101","housekeeping":"http://simulator:8102","access":"http://simulator:8103","messaging":"http://simulator:8104"}'
+      E2E_TOKENS: *tokens
+    volumes:
+      - mode-data:/run/stayready:ro
+    command: ["sh", "-ec", "export SIM_CLOCK_ORIGIN=$$(cat /run/stayready/$$SIM_MODE.origin); exec python -m simulator.generator"]
+    healthcheck:
+      disable: true
+volumes:
+  simulation-data:
