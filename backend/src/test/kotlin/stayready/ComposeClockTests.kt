@@ -52,6 +52,35 @@ class ComposeClockTests {
     }
 
     @Test
+    fun emptyQueueWaitsFourTicksButWorkAndRestartResumeImmediately() {
+        val worker = Mockito.mock(BatchWorker::class.java)
+        Mockito.`when`(worker.runPending()).thenReturn(false, true, true, false)
+        val clock = Clock.fixed(start, ZoneId.of("UTC"))
+        val scheduler = BatchScheduler(worker, clock)
+        repeat(4) { scheduler.poll() }
+        Mockito.verify(worker).runPending()
+        repeat(3) { scheduler.poll() }
+        Mockito.verify(worker, Mockito.times(4)).runPending()
+        BatchScheduler(worker, clock).poll()
+        Mockito.verify(worker, Mockito.times(5)).runPending()
+    }
+
+    @Test
+    fun midnightScheduleDuringEmptyReadWakesNextPoll() {
+        val worker = Mockito.mock(BatchWorker::class.java)
+        val clock = Mockito.mock(Clock::class.java)
+        Mockito.`when`(clock.instant()).thenReturn(start, start.plusSeconds(1))
+        val scheduler = BatchScheduler(worker, clock)
+        Mockito.`when`(worker.runPending()).thenAnswer {
+            scheduler.schedule()
+            false
+        }
+        repeat(2) { scheduler.poll() }
+        Mockito.verify(worker).scheduleCurrentMinute()
+        Mockito.verify(worker, Mockito.times(2)).runPending()
+    }
+
+    @Test
     fun schedulesOnceWhenBusinessMinuteChanges() {
         val worker = Mockito.mock(BatchWorker::class.java)
         val clock = Mockito.mock(Clock::class.java)
@@ -59,10 +88,11 @@ class ComposeClockTests {
         val scheduler = BatchScheduler(worker, clock)
         scheduler.schedule()
         Mockito.verifyNoInteractions(worker)
+        scheduler.poll()
         scheduler.schedule()
         scheduler.schedule()
         Mockito.verify(worker).scheduleCurrentMinute()
         scheduler.poll()
-        Mockito.verify(worker).runPending()
+        Mockito.verify(worker, Mockito.times(2)).runPending()
     }
 }

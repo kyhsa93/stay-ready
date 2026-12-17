@@ -230,6 +230,11 @@ SC-56 → AC-56 → [ServiceLimitTests](kotlin/ServiceLimitTests.kt)를 JDK 21�
 
 SC-01·TC-01과 SC-10·TC-10의 목록·상세 비교는 `bash tools/e2e/run.sh -k test_u03_u04_current_assessment`로 재현한다. 입실 30분 전 정비 관측 후 119초와 120초, 만료 전 원본 조회 실패, 객실 미배정을 각각 검사한다. 목록과 상세의 준비 상태·우선순위·사유가 일치하고 상세의 권장 조치와 조건 상태가 맞아야 한다. 조회 전후 예약, 관측, 검사, 외부 작업은 동일해야 한다.
 
+## 배치 조회 한도 (#461)
+
+`cd backend && RUN_BATCH_SCALE=1 ./gradlew test --rerun --tests stayready.BatchPollingTests --info`는 실제 MySQL과 500ms 가상 주기로 비교한다. 유휴 60초 조회는 120→30회다. 1,001건을 한 번에 읽던 방식에서 11회로 분할해 최악의 첫 탐색은 0.5→2초, 마지막 완료는 0.5→7초로 늘어난다. 이 수치는 처리 비용을 제외한 주기 대기다. 분 경계 등록 직후에는 다음 주기에 탐색한다.
+SC/AC-01·07 검증은 저장소 루트에서 `python -B -m pytest -q tests/batch_page.py`로 실행한다. 배치 대기 목록의 순서와 조회량 제한을 검사한다. 날짜 경계와 예외 처리는 tests/e2e/test_services.py의 batch 사례를 함께 실행한다.
+
 ## 워크플로와 입실 검사 실행기 (#268)
 
 SC-57 → AC-57 → [TaskLifecycleTests](kotlin/TaskLifecycleTests.kt)의 `namedWorkersLeaveMvcAvailableAndStopWithContext`를 JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.TaskLifecycleTests`로 실행한다. 두 실행 계약에 지연 작업을 제출하고 이름과 가상 스레드 여부, MVC 기본 실행기, U04 준비 완료, 종료 후 중단과 추가 제출 거부를 확인한다. 실제 업무 작업과 정비 알림 중복 방지는 백엔드 회귀 검사에서 확인한다.

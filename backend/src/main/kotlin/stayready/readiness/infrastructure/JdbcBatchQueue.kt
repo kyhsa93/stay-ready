@@ -20,7 +20,8 @@ class JdbcBatchQueue(
 
     override fun pending() =
         jdbc.query(
-            "SELECT property_id,check_id FROM scheduled_property_check WHERE status='pending' ORDER BY updated_at,property_id,check_id",
+            "SELECT property_id,check_id FROM scheduled_property_check WHERE status='pending' " +
+                "ORDER BY updated_at,property_id,check_id LIMIT 100",
             { rs, _ -> ExecuteBatchCommand(rs.getString(1), rs.getString(2)) },
         )
 
