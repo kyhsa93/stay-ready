@@ -75,3 +75,12 @@ def test_order_and_missing_target():
     assert [r["fault"] for r in logs] == ["transient", "response-loss", "candidate-taken"]
     assert logs[0]["sequence"] < logs[1]["sequence"]
     assert logs[-1]["target"] is None
+
+
+def test_reverse_waits_for_delayed_newer_version():
+    engine, _ = policy(faults="reverse", delay="1")
+    assert engine.delivery(event(12), 0) == []
+    assert engine.delivery(event(13), 3) == []
+    assert engine.ready(30) == []
+    assert engine.ready(33) == [event(13), event(12)]
+    assert engine.ready(34) == []

@@ -53,7 +53,7 @@ python3 -m simulator.local_control stayready-random random
 
 Compose의 chaos 모드에서만 주입한다. WEBHOOK_DUPLICATE_PROBABILITY와 WEBHOOK_DELAY_PROBABILITY는 최초 전송마다 독립 추첨하며 각각 같은 이벤트 한 번 추가 전송과 30초 보류를 뜻한다. 두 값을 0으로 두면 CHAOS_FAULTS에 선택한 장애만 확인할 수 있다.
 
-- reverse는 첫 버전이 있는 이벤트를 최대 30초 보류한다. 같은 발신자·지점·원본의 상위 버전이 도착하면 이를 먼저 전송한다.
+- reverse는 버전이 있는 첫 이벤트를 보류한다. 30초 안에 같은 발신자·지점·원본의 상위 버전이 도착하면 상위 버전의 전송 시각에 두 이벤트를 최신순으로 함께 전송한다. 상위 버전에 지연이 적용되면 두 이벤트 모두 그 지연이 끝날 때까지 기다린다. 상위 버전이 도착하지 않으면 30초 뒤 보류를 해제한다.
 - response-loss는 첫 안내 발송 성공 후 연결을 끊는다. transient와 permanent는 첫 작업에 각각 재시도 가능 또는 불가능한 실패를 적용한다.
 - candidate-taken은 검토 중인 제안의 지점·등급·기간에 해당하는 공실 재조회 시 다른 예약으로 배정을 변경한다. candidate-occupied 로그의 eventId로 PMS 변경 내역을 확인한다.
 

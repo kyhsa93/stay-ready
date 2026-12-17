@@ -55,16 +55,20 @@ class Chaos:
         if isinstance(version, int) and self.take("reverse", target):
             self.held = (key, version, now + 30, packets)
             return []
-        self.queue.append((due, packets))
+        self.release_expired(now)
         if self.held and self.held[0] == key and isinstance(version, int) and version > self.held[1]:
-            self.queue.append((min(due, self.held[2]), self.held[3]))
+            packets.extend(self.held[3])
             self.held = None
+        self.queue.append((due, packets))
         return self.ready(now)
 
-    def ready(self, now):
+    def release_expired(self, now):
         if self.held and self.held[2] <= now:
             self.queue.append(self.held[2:])
             self.held = None
+
+    def ready(self, now):
+        self.release_expired(now)
         result = [e for due, packets in self.queue if due <= now for e in packets]
         self.queue = [(due, packets) for due, packets in self.queue if due > now]
         return result
