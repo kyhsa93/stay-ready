@@ -2,6 +2,7 @@
 import {
   createContext,
   useContext,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -58,6 +59,16 @@ export function ApprovalRecovery({ children }: { children: ReactNode }) {
       </section>
     );
   return <Context.Provider value={ledger}>{children}</Context.Provider>;
+}
+export function AccessDenied({ status }: { status: 401 | 403 }) {
+  const ledger = useContext(Context);
+  useLayoutEffect(() => {
+    ledger?.setHistory([]);
+    ledger?.setPending(false);
+    ledger?.setDenied(status);
+    if (status === 401) clearSession("operator");
+  }, [ledger, status]);
+  return null;
 }
 export function matchesApproval(
   data: Schema["Approval"],

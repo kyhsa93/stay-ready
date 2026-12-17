@@ -1,0 +1,22 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - link "← 예약 상세":
+    - /url: /properties/ga/arrivals/progress-revoke
+  - text: 지점 가 · Asia/Seoul
+  - heading "객실 변경" [level=1]
+  - heading "배정과 회수 확인 중" [level=2]
+  - paragraph: 예약 progress-revoke
+  - text: 긴급
+  - list:
+    - listitem:
+      - strong: 배정 완료
+      - text: /마지막 확인 \d+:\d+/
+    - listitem:
+      - strong: 회수 미확인
+      - text: /마지막 확인 \d+:\d+/
+  - paragraph: 새 권한 보류
+  - paragraph: 안내 보류
+  - button "회수 재조회"
+- alert

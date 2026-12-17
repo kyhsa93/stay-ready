@@ -1,0 +1,24 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - link "← 예약 상세":
+    - /url: /properties/ga/arrivals/progress-failure
+  - text: 지점 가 · Asia/Seoul
+  - heading "객실 변경" [level=1]
+  - heading "변경 중단" [level=2]
+  - paragraph: 예약 progress-failure
+  - text: 긴급
+  - list:
+    - listitem:
+      - strong: 배정 완료
+      - text: /마지막 확인 \d+:\d+/
+    - listitem:
+      - strong: 회수 완료
+      - text: /마지막 확인 \d+:\d+/
+    - listitem:
+      - strong: 발급 실패
+      - text: /마지막 확인 \d+:\d+/
+  - paragraph: 안내 보류
+  - button "다시 조회"
+- alert

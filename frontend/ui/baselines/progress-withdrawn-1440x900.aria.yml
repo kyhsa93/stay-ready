@@ -1,0 +1,28 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - link "← 예약 상세":
+    - /url: /properties/ga/arrivals/progress-withdrawn
+  - text: 지점 가 · Asia/Seoul
+  - heading "객실 변경" [level=1]
+  - heading "변경 처리 완료" [level=2]
+  - paragraph: 예약 progress-withdrawn
+  - list:
+    - listitem:
+      - strong: 배정 완료
+      - text: /마지막 확인 \d+:\d+/
+    - listitem:
+      - strong: 회수 완료
+      - text: /마지막 확인 \d+:\d+/
+    - listitem:
+      - strong: 발급 완료
+      - text: /마지막 확인 \d+:\d+/
+    - listitem:
+      - strong: 안내 완료
+      - text: /마지막 확인 \d+:\d+/
+  - status:
+    - heading "미준비" [level=2]
+    - paragraph: /\d+호 검수 미완료/
+    - text: /마지막 검사 \d+:\d+/
+- alert

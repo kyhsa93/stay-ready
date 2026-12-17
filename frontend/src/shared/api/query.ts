@@ -8,6 +8,7 @@ type Read = "U01" | "U02" | "U03" | "U04" | "U05" | "U06" | "U08" | "U10";
 type Query = {
   [K in Read]: {
     session: string;
+    completedChangeId?: string;
     operation: K;
     params: operations[K]["parameters"];
   };

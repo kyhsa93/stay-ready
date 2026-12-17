@@ -44,6 +44,8 @@ SC-03·21·32 / AC-03·21·32의 경합 후 후보 교체, 응답 유실 복구 
 
 저장소 루트에서 `python -B -m pytest tests/operator_ui/test_approval.py -q`로 정상 10건 통과, `SR_SAMPLE=invalid python -B -m pytest tests/operator_ui/test_approval.py -q`로 위반 10건 실패를 기대한다. 정적 예시이며 구현 후 브라우저에서 확인창의 접근성 이름·초점 복귀, 요청 횟수와 본문, 승인 결과 알림을 검증한다.
 
+SC-02·04·12·25 / AC-02·04·12·25의 회수 미확인·발급 실패 시 보류, 발송 후 최종 판정과 자동 조회 종료을 확인한다. 루트에서 `python -B -m pytest tests/operator_ui/test_progress.py -q`로 정적 예시 18건이 통과하고 `SR_SAMPLE=invalid`를 지정하면 18건이 실패해야 한다. 실제 호출과 화면은 브라우저 검사에서 확인한다.
+
 ## 대체 객실 후보 사전 검증 (#292)
 
 [후보 관측 예시](operator_ui/test_candidates.py)의 SC-02·16 → AC-02·16은 현재 객실과 추천 객실 레이블, 활성 변경·제안·객실·기대 버전, 만료된 후보 선택 차단과 상세 복귀를 확인한다. SC-08 → AC-08은 다섯 가지 부적격 사유별로 긴급 표시, 승인 버튼 부재와 재조회 GET만 관측되는지 검사한다.

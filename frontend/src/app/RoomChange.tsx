@@ -1,8 +1,9 @@
 "use client";
+import { Progress } from "./Progress";
 import { useState } from "react";
 import { useOperatorQuery, type StayReady } from "@/shared/api";
 import { ConfirmDialog, Button, QueryState, Badge } from "@/shared/ui";
-import { useApproval } from "./ApprovalRecovery";
+import { useApproval, AccessDenied } from "./ApprovalRecovery";
 import styles from "./change.module.css";
 
 type Schema = StayReady.components["schemas"];
@@ -165,12 +166,14 @@ export function ChangeView({
   );
 }
 export function RoomChange({
+  timeZone,
   detail,
   propertyId,
   changeId,
   reason,
   refreshDetail,
 }: {
+  timeZone: string;
   detail: Schema["Detail"];
   propertyId: string;
   changeId: string;
@@ -189,8 +192,8 @@ export function RoomChange({
       </section>
     );
   if (state.status === "error") {
-    if (state.httpStatus === 403)
-      return <section role="alert">접근 불가</section>;
+    if (state.httpStatus === 401 || state.httpStatus === 403)
+      return <AccessDenied status={state.httpStatus} />;
     if (state.httpStatus === 404)
       return <section role="alert">변경 건을 찾을 수 없습니다.</section>;
     return <QueryState state="failed" onRetry={refreshDetail} />;
@@ -198,6 +201,25 @@ export function RoomChange({
   if (state.status !== "success") return <QueryState state="loading" />;
   if (state.data.reservationId !== detail.reservationId)
     return <section role="alert">예약 정보가 일치하지 않습니다.</section>;
+  const change = state.data;
+  if (
+    change.stage !== "review" &&
+    (change.stage !== "blocked" ||
+      change.operations.some((op) =>
+        ["unknown", "permanent-failure", "transient-failure"].includes(
+          op.status,
+        ),
+      ))
+  )
+    return (
+      <Progress
+        timeZone={timeZone}
+        changeId={changeId}
+        change={change}
+        propertyId={propertyId}
+        onRefresh={refreshDetail}
+      />
+    );
   return (
     <ChangeView
       propertyId={propertyId}

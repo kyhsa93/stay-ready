@@ -1,3 +1,4 @@
+import { progressChange } from "./progress";
 import type { Page } from "@playwright/test";
 export async function mockProperties(page: Page) {
   const calls: string[] = [];
@@ -34,6 +35,8 @@ export async function mockProperties(page: Page) {
     }
     if (url.pathname.includes("/room-changes/")) {
       const id = url.pathname.split("/").at(-1);
+      if (id?.startsWith("progress-"))
+        return route.fulfill({ json: progressChange(id) });
       if (id === "error" || id === "gone")
         return route.fulfill({
           status: id === "gone" ? 404 : 503,
@@ -83,7 +86,10 @@ export async function mockProperties(page: Page) {
           status: 404,
           json: { code: "not-found", message: "대상 없음" },
         });
-      const ready = id === "A";
+      const final =
+        ["progress-ready", "progress-withdrawn"].includes(id) &&
+        calls.filter((call) => call === url.pathname).length > 1;
+      const ready = id === "A" || (final && id === "progress-ready");
       const unknown = id === "unknown";
       const reason = ready
         ? null
@@ -98,21 +104,27 @@ export async function mockProperties(page: Page) {
       return route.fulfill({
         json: {
           reservationId: id,
-          roomId: id === "C" ? "1207" : "1203",
+          roomId: final ? "1205" : id === "C" ? "1207" : "1203",
           checkInAt: "2026-12-16T16:00:00+09:00",
-          lastCheckedAt: "2026-12-16T15:30:00+09:00",
+          lastCheckedAt: final
+            ? "2026-12-16T15:34:00+09:00"
+            : "2026-12-16T15:30:00+09:00",
           reservationVersion: 1,
-          activeRoomChangeId: [
-            "fault",
-            "empty",
-            "unverified",
-            "blocked",
-            "error",
-            "mismatch",
-            "gone",
-          ].includes(id)
-            ? id
-            : null,
+          activeRoomChangeId: final
+            ? null
+            : id.startsWith("progress-")
+              ? id
+              : [
+                    "fault",
+                    "empty",
+                    "unverified",
+                    "blocked",
+                    "error",
+                    "mismatch",
+                    "gone",
+                  ].includes(id)
+                ? id
+                : null,
           readiness: ready ? "ready" : "not-ready",
           priority: ready ? "normal" : "urgent",
           reasonCodes:
