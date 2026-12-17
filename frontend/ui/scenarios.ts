@@ -1,5 +1,15 @@
 export const scenarios = [
   ...Object.entries({
+    dialog: "1205호로 변경할까요?",
+    success: "1205호 승인 기록",
+    pending: "승인 요청 중",
+    unknown: "승인 결과 미확인",
+  }).map(([key, ready]) => ({
+    name: "approval-" + key,
+    path: "/properties/ga/arrivals/fault/room-changes/fault",
+    ready,
+  })),
+  ...Object.entries({
     fault: "추천 객실 1205호",
     unverified: "대체 객실 정보 미확인",
     blocked: "객실 변경 처리 차단",

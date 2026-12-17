@@ -52,6 +52,27 @@ for (const scenario of scenarios) {
           { times: 1 },
         );
       const response = await page.goto(scenario.path);
+      if (scenario.name.startsWith("approval-")) {
+        await page.route("**/proposals/P/approval", async (route) => {
+          if (scenario.name === "approval-pending") return;
+          if (scenario.name === "approval-unknown") return route.abort();
+          return route.fulfill({
+            status: 201,
+            json: {
+              changeId: "fault",
+              proposalId: "P",
+              roomId: "r5",
+              expectedReservationVersion: 1,
+              approvedAt: "2026-12-16T15:32:00+09:00",
+              changeHref: "/api/v1/properties/ga/room-changes/fault",
+            },
+          });
+        });
+        await page.getByRole("radio").check();
+        await page.getByRole("button", { name: "승인 검토" }).click();
+        if (scenario.name !== "approval-dialog")
+          await page.getByRole("button", { name: "승인", exact: true }).click();
+      }
       if (scenario.name === "change-selected")
         await page.getByRole("radio").check();
       if (scenario.name === "arrival-detail")
@@ -62,7 +83,7 @@ for (const scenario of scenarios) {
           "/properties/ga/arrivals?priority=urgent&readiness=not-ready",
         );
       expect(response?.ok()).toBe(true);
-      await expect(page.getByRole("main")).toBeVisible();
+      await expect(page.locator("main")).toBeVisible();
       await expect(
         page.getByText(scenario.ready, { exact: true }),
       ).toBeVisible();

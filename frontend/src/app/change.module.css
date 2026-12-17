@@ -31,3 +31,25 @@
   outline: 3px solid var(--sr-action);
   outline-offset: 2px;
 }
+
+.approve {
+  margin-bottom: 12px;
+}
+.compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 16px 0;
+}
+.compare span {
+  padding: 12px;
+  background: #f3f7fc;
+  border-radius: 8px;
+  color: var(--sr-ink);
+  font-weight: 700;
+}
+@media (max-width: 740px) {
+  .compare {
+    grid-template-columns: 1fr;
+  }
+}

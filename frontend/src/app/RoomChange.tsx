@@ -1,11 +1,13 @@
 "use client";
-import { useState } from "react";
-import { useOperatorQuery, type StayReady } from "@/shared/api";
-import { Button, QueryState, Badge } from "@/shared/ui";
+import { useRef, useState } from "react";
+import { operatorClient, useOperatorQuery, type StayReady } from "@/shared/api";
+import { ConfirmDialog, Button, QueryState, Badge } from "@/shared/ui";
 import styles from "./change.module.css";
 
 type Schema = StayReady.components["schemas"];
 type ViewProps = {
+  propertyId: string;
+  changeId: string;
   change: Schema["Change"];
   reason: string;
   roomId: string | null;
@@ -24,6 +26,8 @@ const revocation = new Map(
   }),
 );
 export function ChangeView({
+  propertyId,
+  changeId,
   change,
   reason,
   roomId,
@@ -46,6 +50,47 @@ export function ChangeView({
             p.status === "pending" && p.expectedReservationVersion === version,
         )
       : [];
+  const lock = useRef(false);
+  const [pending, setPending] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string }>();
+  async function approve() {
+    if (!selected || !proposals.includes(selected) || lock.current) return;
+    lock.current = true;
+    setPending(true);
+    const {
+      id: proposalId,
+      expectedReservationVersion,
+      roomId: target,
+    } = selected;
+    let outcome = { ok: false, message: "승인 결과 미확인" };
+    try {
+      const { data, response } = await operatorClient.PUT(
+        "/api/v1/properties/{propertyId}/room-changes/{changeId}/proposals/{proposalId}/approval",
+        {
+          params: { path: { propertyId, changeId, proposalId } },
+          body: { expectedReservationVersion },
+          signal: AbortSignal.timeout(15000),
+        },
+      );
+      if (
+        data &&
+        [200, 201].includes(response.status) &&
+        data.changeId === changeId &&
+        data.proposalId === proposalId &&
+        data.roomId === target &&
+        data.expectedReservationVersion === expectedReservationVersion
+      ) {
+        outcome = { ok: true, message: selected.roomLabel + " 승인 기록" };
+      } else if (response.status === 409)
+        outcome.message = "이 제안은 더 이상 유효하지 않습니다.";
+      else if (response.status === 503) outcome.message = "승인 요청 미접수";
+    } catch {
+      outcome.message = "승인 결과 미확인";
+    }
+    setSelected(undefined);
+    setPending(false);
+    setResult(outcome);
+  }
   const revoke = change.operations.find((o) => o.kind === "access-revocation");
   return (
     <div className={styles.body}>
@@ -57,7 +102,16 @@ export function ChangeView({
         {revoke && <div>이전 권한 회수 · {revocation.get(revoke.status)}</div>}
       </section>
       <section>
-        {proposals.length ? (
+        {result ? (
+          <div role={result.ok ? "status" : "alert"}>
+            <h2>{result.message}</h2>
+            <p>
+              {result.ok
+                ? "배정과 입실 준비 상태를 별도로 확인하세요."
+                : "변경 상태를 다시 조회하세요."}
+            </p>
+          </div>
+        ) : proposals.length ? (
           <>
             <h2>대체 객실 선택</h2>
             {proposals.map((p) => (
@@ -65,6 +119,7 @@ export function ChangeView({
                 <input
                   type="radio"
                   name="proposal"
+                  disabled={pending}
                   checked={p === selected}
                   onChange={() => setSelected(p)}
                 />
@@ -72,7 +127,24 @@ export function ChangeView({
               </label>
             ))}
             {selected && proposals.includes(selected) && (
-              <p role="status">승인 대상 · {selected.roomLabel}</p>
+              <>
+                <p role="status">승인 대상 · {selected.roomLabel}</p>
+                <div className={styles.approve}>
+                  <ConfirmDialog
+                    trigger="승인 검토"
+                    title={selected.roomLabel + "로 변경할까요?"}
+                    pending={pending}
+                    onConfirm={approve}
+                  >
+                    <strong>예약 {change.reservationId}</strong>
+                    <div className={styles.compare}>
+                      <span>이전 {roomId ? roomId + "호" : "미배정"}</span>
+                      <span>새 {selected.roomLabel}</span>
+                    </div>
+                    승인 후에도 배정과 입실 준비 상태를 확인해야 합니다.
+                  </ConfirmDialog>
+                </div>
+              </>
             )}
           </>
         ) : change.stage === "review" || change.stage === "blocked" ? (
@@ -92,7 +164,7 @@ export function ChangeView({
         ) : (
           <h2>변경 상태 · {change.stage}</h2>
         )}
-        <Button variant="secondary" onClick={onRefresh}>
+        <Button variant="secondary" disabled={pending} onClick={onRefresh}>
           다시 조회
         </Button>
       </section>
@@ -135,6 +207,8 @@ export function RoomChange({
     return <section role="alert">예약 정보가 일치하지 않습니다.</section>;
   return (
     <ChangeView
+      propertyId={propertyId}
+      changeId={changeId}
       change={state.data}
       reason={reason}
       roomId={detail.roomId}
