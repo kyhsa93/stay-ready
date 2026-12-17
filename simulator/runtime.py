@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import pymysql
 
 from .access import grants, prepare, revoke
+from .chaos import Chaos
 from .commands import command
 from .control import Control
 from .generator import clock_origin
@@ -68,6 +69,7 @@ class Runtime:
                 json.loads(env.get("SIM_PROPERTIES", '["p1","p2"]'))
             )
         self.seed = env.get("SIM_SEED", "stayready")
+        self.chaos = Chaos(env if env.get("SIM_NETWORK") == "compose" else {})
         self.command_failures = {}
         self.controls = (
             {s: Control(s) for s in SERVICES}
@@ -235,6 +237,7 @@ def running(runtime, route=dispatch):
             thread.start()
             stack.callback(thread.join)
             stack.callback(server.shutdown)
+        stack.callback(runtime.chaos.finish)
         stack.enter_context(runtime.delivery.running())
         for control in runtime.controls.values():
             stack.callback(control.close)

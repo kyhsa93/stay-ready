@@ -229,6 +229,11 @@ class Control:
             if path in self.drop and status < 300:
                 self.drop.remove(path)
                 request.drop = True
+        if (
+            self.service == "messaging" and status == 201 and data.get("status") == "succeeded"
+            and runtime.chaos.take("response-loss", data["id"])
+        ):
+            request.drop = True
         if gate:
             released = gate.wait(15)
             with self.lock:

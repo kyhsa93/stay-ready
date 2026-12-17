@@ -165,7 +165,7 @@ services:
       E2E_CONTROL_ENABLED: "1"
     volumes:
       - mode-data:/run/stayready:ro
-    command: ["sh", "-ec", "export SIM_CLOCK_ORIGIN=$$(cat /run/stayready/$$(cat /run/stayready/mode).origin); exec python -m simulator"]
+    command: ["sh", "-ec", "export SIM_MODE=$$(cat /run/stayready/mode); export SIM_CLOCK_ORIGIN=$$(cat /run/stayready/$$SIM_MODE.origin); exec python -m simulator"]
   event-generator:
     build: ./simulator
     profiles: [demo, random, chaos]

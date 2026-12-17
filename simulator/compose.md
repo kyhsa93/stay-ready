@@ -48,3 +48,13 @@ python3 -m simulator.local_control stayready-random random
 ```
 
 모드는 demo, random, chaos 중 하나다. 두 전용 볼륨의 프로젝트·용도 라벨과 로컬 드라이버를 확인하며 연결된 컨테이너가 있으면 거부한다. 기본 mysql-data는 마운트하지 않는다. 같은 프로젝트와 모드로 다시 시작하면 시드와 시간 기준을 새로 만든다. 초기 시각과 시드, 가중치와 간격, 외부 입력을 동일하게 지정해 계획을 비교한다.
+
+## chaos 장애 확인
+
+Compose의 chaos 모드에서만 주입한다. WEBHOOK_DUPLICATE_PROBABILITY와 WEBHOOK_DELAY_PROBABILITY는 최초 전송마다 독립 추첨하며 각각 같은 이벤트 한 번 추가 전송과 30초 보류를 뜻한다. 두 값을 0으로 두면 CHAOS_FAULTS에 선택한 장애만 확인할 수 있다.
+
+- reverse는 첫 버전이 있는 이벤트를 최대 30초 보류한다. 같은 발신자·지점·원본의 상위 버전이 도착하면 이를 먼저 전송한다.
+- response-loss는 첫 안내 발송 성공 후 연결을 끊는다. transient와 permanent는 첫 작업에 각각 재시도 가능 또는 불가능한 실패를 적용한다.
+- candidate-taken은 검토 중인 제안의 지점·등급·기간에 해당하는 공실 재조회 시 다른 예약으로 배정을 변경한다. candidate-occupied 로그의 eventId로 PMS 변경 내역을 확인한다.
+
+시뮬레이터의 JSON 로그에서 kind가 fault인 행의 sequence와 target으로 장애 적용 순서와 대상을 확인한다. 종료 시 target이 null이면 해당 요청이 없어 주입하지 못했다. 보류 중인 이벤트는 DB에 미전송 상태로 남고 프로세스를 재시작하면 추첨과 일회성 장애 선택이 초기화된다.

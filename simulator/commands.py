@@ -177,6 +177,11 @@ def accept(runtime, request, identity, reservation, kind, body):
 def execute(runtime, db, identity, reservation, kind, body, attempt):
     service, _, key = identity
     failure = runtime.command_failures.get((service, key, attempt))
+    if failure is None and not attempt:
+        if runtime.chaos.take("transient", kind):
+            failure = True
+        elif runtime.chaos.take("permanent", kind):
+            failure = False
     control = runtime.controls.get(service)
     rollback = False
     if control:

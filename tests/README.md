@@ -351,3 +351,9 @@ SC-02·15 / AC-02·15에서 가상 시계로 PMS와 정비 원본을 두 번 읽
 ### 생성 제어와 격리 초기화 (#340)
 
 SC-06·AC-06 및 SC-39·AC-39의 추가 검사로 `python -B -m pytest tests/simulation_control.py tests/random_generation.py -q`를 실행한다. 일시정지 전 커밋 기록, 재개 후 순번과 같은 시드의 계획을 대조한다. 초기화는 가상 Docker 명령과 pytest 임시 디렉터리로 범위 오류·소유 불일치·실행 중 거부와 다른 모드 보존을 확인한다. 실제 Compose 신호와 접수 후 전달 추적은 별도 통합 검증 대상이다.
+
+### 장애 주입과 모드 격리 (#337)
+
+루트에서 `python -B -m pytest tests/chaos_injection.py -q`로 [장애 주입 검사](chaos_injection.py)를 실행한다. SC-40·AC-40은 동일 본문·ID의 중복 1회, 지연 30초, 같은 지점·원본의 역순과 후속 버전 부재 시 해제를 가상 시계로 확인한다. SC-03·21·AC-03·21 후보 선점, SC-05·AC-05 응답 유실, SC-38·AC-38 일시·영구 실패는 첫 대상 1회 적용, 동시 요청 경합, 순서와 미주입 기록을 검사한다. 기본·demo·random에서는 장애가 없어야 한다.
+
+업무 효과는 별도로 `bash tools/e2e/run.sh -k 'test_u09_x01_competing_candidates or test_response_lost_after_acceptance or test_notice_rows or test_u06_tc38_operation_status or test_webhook_durable_receipt_replay_and_conflict or test_cancellation_and_late_reservation_update'`로 검증한다. 실제 chaos 프로필의 제어 연결과 주입 결과는 해당 로그와 가상 DB를 대조한다.
