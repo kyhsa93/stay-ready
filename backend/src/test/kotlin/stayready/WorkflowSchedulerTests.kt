@@ -46,7 +46,16 @@ class WorkflowSchedulerTests {
         Mockito.verify(webhook).readinessNext()
         repeat(2) { scheduler.poll() }
         Mockito.verify(webhook, Mockito.times(3)).readinessNext()
-        Mockito.verify(confirmations, Mockito.times(2)).runNext()
+        Mockito.verify(confirmations, Mockito.times(3)).runNext()
+    }
+
+    @Test
+    fun newActiveSlotWakesPreviousSlotImmediately() {
+        Mockito.`when`(webhook.readinessNext()).thenReturn(true, false)
+        Mockito.`when`(confirmations.runNext()).thenReturn(false, true)
+        repeat(3) { scheduler.poll() }
+        Mockito.verify(webhook, Mockito.times(3)).readinessNext()
+        Mockito.verify(confirmations, Mockito.times(3)).runNext()
     }
 
     @Test
@@ -62,6 +71,7 @@ class WorkflowSchedulerTests {
         Mockito.`when`(confirmations.runNext()).thenReturn(true)
         repeat(5) { scheduler.poll() }
         Mockito.verify(confirmations, Mockito.times(5)).runNext()
+        Mockito.verify(webhook, Mockito.times(5)).readinessNext()
         held.single().run()
     }
 

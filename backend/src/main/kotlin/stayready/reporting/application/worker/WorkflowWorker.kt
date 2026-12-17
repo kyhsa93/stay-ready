@@ -73,6 +73,22 @@ class WorkflowWorker(
 
     private val idleTicks = IntArray(jobs.size) { 3 }
 
+    private var previousActive: Int? = null
+
+    private fun resumeAll(): Boolean {
+        var active: Int? = null
+        for ((index, task) in tasks.withIndex()) {
+            if (!task.isDone || task.isCompletedExceptionally || (task.getNow(false) && active != null)) {
+                previousActive = null
+                return true
+            }
+            if (task.getNow(false)) active = index
+        }
+        val changed = active != null && active != previousActive
+        previousActive = active
+        return changed
+    }
+
     @Volatile
     private var started = controls == null
 
@@ -85,10 +101,11 @@ class WorkflowWorker(
     @Synchronized
     fun poll(scheduled: Boolean = false): List<CompletableFuture<Boolean>> {
         if (started && executor.accepting()) {
+            val pollAll = resumeAll() || !scheduled
             jobs.forEachIndexed { i, job ->
                 val previous = tasks[i]
                 if (previous.isDone) {
-                    if (scheduled && !previous.isCompletedExceptionally && !previous.getNow(false) && ++idleTicks[i] < 4) {
+                    if (!pollAll && !previous.isCompletedExceptionally && !previous.getNow(false) && ++idleTicks[i] < 4) {
                         return@forEachIndexed
                     }
                     idleTicks[i] = 0
