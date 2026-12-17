@@ -61,6 +61,7 @@ def test_default(run):
     assert all(m["target"] != "/run/stayready" for v in enabled.values() for m in v.get("volumes", []))
     assert "simulator" in enabled
     assert not enabled["simulator"].get("ports")
+    assert any(v["target"] == "/examples.sql" for v in enabled["simulator"]["volumes"])
     dependency = enabled["backend"]["depends_on"]["simulator"]
     assert dependency["condition"] == "service_healthy"
     assert dependency.get("required", True)
@@ -75,6 +76,8 @@ def test_profiles(run, mode):
     assert "SIM_CLOCK_ORIGIN" not in env
     assert env["SPRING_CONFIG_IMPORT"] == "file:/run/stayready/simulation.properties"
     assert {"simulator", "event-generator"} <= enabled.keys()
+    assert all(v["target"] != "/examples.sql" for v in enabled["simulator"]["volumes"])
+    assert "restore_examples" not in " ".join(enabled["simulator"]["command"])
     mounts = {v["target"]: v for v in enabled["database"]["volumes"]}
     assert mounts["/var/lib/mysql"]["source"] == "simulation-data"
     base = {v["target"]: v for v in services(run, "")["database"]["volumes"]}
