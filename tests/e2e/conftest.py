@@ -46,6 +46,7 @@ def ddl_file(directory):
     blocks = re.findall(r"^```sql\n(.*?)^```$", document.decode(), re.M | re.S)
     if len(blocks) != 1:
         raise ValueError("Expected one complete SQL block")
+    blocks[0] += "\n" + (Path(__file__).resolve().parents[2] / "database/arrival-index.sql").read_text()
     retry_schema = Path(__file__).resolve().parents[2] / "contracts/events/inbox-retry.sql"
     blocks[0] += "\n" + retry_schema.read_text()
     blocks[0] += "\n" + (Path(__file__).resolve().parents[2] / "database/queue-indexes.sql").read_text()

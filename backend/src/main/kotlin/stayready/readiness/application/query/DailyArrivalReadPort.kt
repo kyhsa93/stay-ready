@@ -8,5 +8,18 @@ interface DailyArrivalReadPort {
     fun findAll(
         propertyId: String,
         date: LocalDate,
-    ): List<StoredDailyArrival>
+    ): Sequence<StoredDailyArrival> = scan(propertyId, date, null, 512)
+
+    fun position(
+        propertyId: String,
+        date: LocalDate,
+        id: String,
+    ): ArrivalPosition?
+
+    fun scan(
+        propertyId: String,
+        date: LocalDate,
+        after: ArrivalPosition?,
+        chunkSize: Int,
+    ): Sequence<StoredDailyArrival>
 }

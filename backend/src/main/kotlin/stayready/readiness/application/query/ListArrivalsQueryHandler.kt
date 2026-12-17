@@ -26,30 +26,41 @@ class ListArrivalsQueryHandler(
             val now = clock.instant()
             val zone = arrivals.timeZone(propertyId) ?: throw ApiFailure.missing()
             val date = BusinessDay.at(now, zone).date
-            val rows = arrivals.findAll(propertyId, date).map { it.status(now) }
             val prefix = "arrivals:$date:$priority:$readiness:${propertyId.length}:$propertyId:"
 
-            fun token(row: DailyArrivalStatus): String {
-                val key = "$prefix${row.checkInAt}:${row.reservationId}"
+            fun token(row: ArrivalPosition): String {
+                val key = "$prefix${row.checkIn}:${row.id}"
                 return Base64.getUrlEncoder().withoutPadding().encodeToString(key.toByteArray())
             }
-            val start =
-                if (cursor == null) {
-                    0
-                } else {
-                    val anchor = rows.indexOfFirst { token(it) == cursor }
-                    if (anchor < 0) throw ApiFailure(400, "invalid-parameter", "입실 목록 커서를 확인하세요.")
-                    anchor + 1
+
+            fun invalid(): Nothing = throw ApiFailure(400, "invalid-parameter", "입실 목록 커서를 확인하세요.")
+            val after =
+                cursor?.let {
+                    val raw =
+                        try {
+                            Base64.getUrlDecoder().decode(it).decodeToString()
+                        } catch (_: IllegalArgumentException) {
+                            invalid()
+                        }
+                    if (!raw.startsWith(prefix)) invalid()
+                    val id = raw.removePrefix(prefix).substringAfter("Z:", "")
+                    val anchor = arrivals.position(propertyId, date, id) ?: invalid()
+                    if (token(anchor) != it) invalid()
+                    anchor
                 }
+            val chunkSize = if (priority == null && readiness == null) limit + 1 else 256
             val page =
-                rows
-                    .asSequence()
-                    .drop(start)
+                arrivals
+                    .scan(propertyId, date, after, chunkSize)
+                    .map { it.status(now) }
                     .filter { priority == null || it.priority == priority }
                     .filter { readiness == null || it.readiness == readiness }
                     .take(limit + 1)
                     .toList()
-            ListArrivalsResult(page.take(limit), if (page.size > limit) token(page[limit - 1]) else null)
+            ListArrivalsResult(
+                page.take(limit),
+                if (page.size > limit) page[limit - 1].let { token(ArrivalPosition(it.checkInAt, it.reservationId)) } else null,
+            )
         }
     }
 }
