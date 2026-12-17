@@ -334,6 +334,12 @@ Python 3.11 이상과 pytest, Docker Compose v2가 필요하다. 루트에서 `p
 
 REQ-08 · SC-40·41 · TC-40·41의 추가 회귀 검사다. Java 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.WebhookBatchTests --rerun-tasks`로 실행한다. 별도 Testcontainers MySQL에 동일 시각 가상 이벤트 1,000건을 넣고 앞 200건의 원본을 조회 불가로 설정한다. 첫 정상 건 0201까지 대기 목록 SELECT 횟수와 JDBC 반환 행 합계·최댓값을 `build/test-results/test/TEST-stayready.WebhookBatchTests.xml`의 pending queries에서 확인한다. 물리 스캔 행은 측정하지 않는다. 이 표본에서는 배치당 최대 200행과 전체 1,000행 미만 반환을 검사한다. 이후 0205 이후 건의 수신 확인을 미리 채우고 두 소비자와 새로 구성한 작업자가 0201~0204를 각각 한 번만 반영하는지 확인한다.
 
+### 사건 추적과 실행 요약 (#338)
+
+루트에서 `python -B -m pytest tests/simulation_trace.py -q`로 SC-39·40·41과 AC-39·40·41의 실행 설정, 발신자가 다른 동일 이벤트 ID, 전달 시도와 수신·구독 효과, 실패와 대기, 버전 불일치 거부 및 민감값 제외를 검사한다. 재전송 시도는 각각 세고 수신은 발신자와 이벤트 ID별로, 처리는 구독자별로 센다. 실패는 원본 변경을 확인하지 못한 요청이며 대기는 아직 수신되지 않은 원본이다.
+
+`RUN_SIM_TRACE=1 python -B -m pytest tests/simulation_trace.py -q`는 Docker Compose에서 tc329 시드로 별도 프로젝트를 기동한다. 원본 커밋 3건과 구독 처리를 기다려 생성 로그를 simulator.trace에 전달하고 Outbox 시도, Inbox 수신, 구독자 확인, 초기 표본을 제외한 발송 성공 안내 건수를 MySQL에서 독립적으로 검산한다. 종료 시 이 프로젝트의 볼륨만 제거한다.
+
 ### 무작위 사건 계획과 제한 (#334)
 
 루트에서 Python 3.11 이상과 pytest로 `python -B -m pytest tests/random_generation.py -q`를 실행한다. SC-02·AC-02의 자동 승인 금지와 단일 가중치, SC-06·AC-06의 취소 후 변경 금지, SC-08·AC-08의 기간 중복 시 대기, SC-39·AC-39의 적체·유실 시 전송량 제한 및 종료를 가상 단조 시계와 모의 제어 기록으로 검사한다. 실제 원본과 전달 효과는 별도 HTTP 검증 대상이다. 격리한 두 실행의 동일 계획 비교는 Docker Compose에서 `python -B -m pytest tests/compose_simulation.py -k replay_same_inputs -q`로 확인한다.

@@ -14,6 +14,7 @@ from decimal import Decimal
 from threading import Event
 
 from .seed import settings
+from .run_log import run_log
 
 
 def clock_origin(env):
@@ -72,7 +73,7 @@ class Generator:
         validate(env)
         if env["SIM_MODE"] != "random":
             raise ValueError("SIM_MODE")
-        self.control, self.emit, self.clock = control, emit, clock
+        self.control, self.emit, self.clock = control, run_log(env, emit), clock
         self.rng = Random(env.get("SIM_SEED", "stayready"))
         self.weights = list(map(int, env.get("EVENT_TYPE_WEIGHTS", "1,1,1,1").split(",")))
         self.minimum = int(env.get("EVENT_INTERVAL_MIN_SECONDS", "3"))
@@ -116,7 +117,7 @@ class Generator:
         if stopped():
             return
         self.sequence += 1
-        self.emit(dict(kind="plan", sequence=self.sequence, scheduledAt=self.scheduled.isoformat(),
+        self.emit(dict(kind="plan", producer=service, sequence=self.sequence, scheduledAt=self.scheduled.isoformat(),
                        eventType=action, target={k: v for k, v in details.items() if k.endswith("Id")},
                        sourceVersion=details.get("expectedSourceVersion", details.get("expectedReservationVersion"))))
         if stopped():
@@ -127,9 +128,9 @@ class Generator:
         try:
             result = self.control(service, action, details)
         except (OSError, HTTPException, ValueError):
-            self.emit(dict(kind="skipped", sequence=self.sequence, reason="rejected-or-unconfirmed"))
+            self.emit(dict(kind="skipped", producer=service, sequence=self.sequence, reason="rejected-or-unconfirmed"))
         else:
-            self.emit(dict(kind="committed", sequence=self.sequence,
+            self.emit(dict(kind="committed", producer=service, sequence=self.sequence,
                            eventId=result["eventId"], sourceVersion=result["sourceVersion"]))
 
 
