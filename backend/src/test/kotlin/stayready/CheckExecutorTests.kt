@@ -1,9 +1,11 @@
 package stayready
 
+import com.sun.management.ThreadMXBean
 import com.sun.net.httpserver.HttpServer
 import jakarta.persistence.OptimisticLockException
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.context.annotation.AnnotationConfigApplicationContext
@@ -36,6 +38,7 @@ import stayready.dispatch.application.command.RecordOperationCommandHandler
 import stayready.dispatch.application.support.GuestNoticeFactory
 import stayready.dispatch.infrastructure.HttpCommandGateway
 import stayready.readiness.application.command.CheckControl
+import stayready.readiness.application.command.CheckQueue
 import stayready.readiness.application.command.ExecuteBatchCommandHandler
 import stayready.readiness.application.command.ExecuteCheckCommand
 import stayready.readiness.application.command.ExecuteCheckCommandHandler
@@ -195,6 +198,105 @@ class CheckExecutorTests {
                     .toList()
             assertEquals(expected.drop(100).toSet(), remaining.toSet())
             assertEquals("001", queue.pending())
+        }
+
+    @Test
+    fun continuousAppendsCannotDelayHeadBeyondInitialSweep() =
+        withSources { jdbc, _, _ ->
+            val queue = JdbcCheckQueue(jdbc)
+
+            fun append(offset: Int) {
+                jdbc.update(
+                    "INSERT INTO readiness_check(check_id,trigger_kind,requested_at,status) " +
+                        "WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<100) " +
+                        "SELECT LPAD(n+?,3,'0'),'manual','2026-12-16 12:00:00.000123','pending' FROM ids",
+                    offset,
+                )
+            }
+            append(0)
+            append(100)
+            repeat(2) { page ->
+                repeat(100) { assertEquals((page * 100 + it + 1).toString().padStart(3, '0'), queue.pending()) }
+                append(200 + page * 100)
+            }
+            assertEquals("001", queue.pending())
+        }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "RUN_CHECK_SCALE", matches = "1")
+    fun measureQueue() =
+        withSources { jdbc, tx, client ->
+            val memory =
+                java.lang.management.ManagementFactory
+                    .getThreadMXBean() as ThreadMXBean
+            memory.isThreadAllocatedMemoryEnabled = true
+            val mapper = JsonMapper()
+            val store = ReadinessFixture(jdbc, tx, eventBusOf())
+            jdbc.update("UPDATE arrival SET check_generation=100001")
+
+            fun sample(
+                size: Int,
+                legacy: Boolean,
+            ) {
+                val queue = JdbcCheckQueue(jdbc)
+                val all =
+                    object : CheckQueue by queue {
+                        override fun pending() =
+                            jdbc
+                                .queryForList(
+                                    "SELECT check_id FROM readiness_check WHERE status='pending' AND trigger_kind <> 'scheduled' " +
+                                        "ORDER BY requested_at,check_id",
+                                    String::class.java,
+                                ).firstOrNull()
+                    }
+                val handler =
+                    ExecuteCheckCommandHandler(
+                        tasks,
+                        if (legacy) all else queue,
+                        store.finishBus,
+                        tx,
+                        JdbcArrivalLock(jdbc, tx),
+                        clock,
+                        PmsAdapterImpl(client, mapper),
+                        HttpHousekeepingSource(client, mapper),
+                        HttpGrantSource(client, mapper, GrantPageSize()),
+                        HttpNoticeSource(client, mapper),
+                        eventBusOf(),
+                    )
+                val bytes = memory.currentThreadAllocatedBytes
+                val start = System.nanoTime()
+                val ran = handler.execute(ExecuteCheckCommand())
+                val micros = (System.nanoTime() - start) / 1000
+                val allocated = memory.currentThreadAllocatedBytes - bytes
+                assertEquals(size > 0, ran)
+                if (ran) {
+                    assertEquals(
+                        1,
+                        jdbc.update(
+                            "UPDATE readiness_check SET status='pending',finished_at=NULL,superseded_by=NULL " +
+                                "WHERE generation=1 AND status='superseded'",
+                        ),
+                    )
+                }
+                println("size=$size legacy=$legacy micros=$micros bytes=$allocated")
+            }
+
+            for (size in listOf(0, 1000, 100000)) {
+                jdbc.update("DELETE FROM readiness_check")
+                if (size > 0) {
+                    jdbc.update(
+                        "INSERT INTO readiness_check(check_id,property_id,reservation_id,generation,trigger_kind,requested_at,status) " +
+                            "WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<?) " +
+                            "SELECT /*+ SET_VAR(cte_max_recursion_depth=100001) */ LPAD(n,6,'0'),'p','A',n,'event'," +
+                            "'2026-12-16 12:00:00','pending' FROM ids",
+                        size,
+                    )
+                }
+                repeat(4) {
+                    sample(size, it % 2 == 0)
+                    sample(size, it % 2 != 0)
+                }
+            }
         }
 
     private fun withSources(exercise: (JdbcTemplate, Transactions, HttpServiceClient) -> Unit) {
