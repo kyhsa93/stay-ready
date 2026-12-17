@@ -143,3 +143,43 @@ def test_pms_rejects_invalid_or_overlapping_changes(env):
             response = control(env, action, service="pms", **(target | changes))
             assert response.status_code == 400, response.text
         assert env.snapshot(*tables) == before
+
+
+def test_generator_state_and_version_guard(env):
+    seed(env)
+    env.sql("INSERT INTO mock_room VALUES ('p2','2203','2203','standard')")
+    env.sql("INSERT INTO mock_room_condition VALUES ('p2','2203',1,1,0,'staff',1,UTC_TIMESTAMP())")
+    runtime = Runtime(dict(env.variables, E2E_CONTROL_ENABLED="1", SIM_PROPERTIES='["p1"]'))
+    with running(runtime):
+        def state(**kwargs):
+            return control(env, "generator-state", service="pms", **kwargs)
+
+        assert state(actor="operator").status_code == 403
+        assert state(actor="unauthorized").status_code == 401
+        assert state(propertyId="p2").status_code == 400
+        snapshot = state().json()
+        assert snapshot["pending"] == snapshot["failed"] == 0
+        assert snapshot["reservations"] == [dict(
+            propertyId="p1", reservationId="A", status="confirmed", reservationVersion=12,
+            checkInAt="2026-12-16T16:00:00+09:00", checkOutDate="2026-12-18",
+            roomId="1203", requiredRoomGrade="standard",
+        )]
+        assert [room["roomId"] for room in snapshot["rooms"]] == ["1203", "1205"]
+        assert snapshot["rooms"][0]["occupied"] == [["2026-12-16", "2026-12-18"]]
+        assert snapshot["rooms"][1]["occupied"] == []
+
+        def change(version, fault):
+            return control(env, "set-room-condition", service="housekeeping", propertyId="p1",
+                           roomId="1203", cleaned=True, inspected=True, outOfService=fault,
+                           expectedSourceVersion=version)
+
+        assert change(1, False).status_code == 400
+        assert change(True, True).status_code == 400
+        assert change(1, True).status_code == 200
+        assert change(1, False).status_code == 400
+        assert change(2, True).status_code == 400
+        env.sql("UPDATE event_outbox SET delivery_attempts=1")
+        result = state().json()
+        assert result["rooms"][0]["sourceVersion"] == 2
+        assert result["rooms"][0]["outOfService"] is True
+        assert result["pending"] == result["failed"] == 1

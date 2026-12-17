@@ -3,7 +3,13 @@
 import os
 import re
 import signal
-from datetime import datetime
+import json
+import time
+from collections import deque
+from http.client import HTTPConnection, HTTPException
+from random import Random
+from .planning import plan
+from datetime import datetime, timedelta
 from decimal import Decimal
 from threading import Event
 
@@ -61,12 +67,112 @@ def validate(env):
         raise ValueError("CHAOS_FAULTS")
 
 
+class Generator:
+    def __init__(self, env, control, emit, clock=None):
+        validate(env)
+        if env["SIM_MODE"] != "random":
+            raise ValueError("SIM_MODE")
+        self.control, self.emit, self.clock = control, emit, clock
+        self.rng = Random(env.get("SIM_SEED", "stayready"))
+        self.weights = list(map(int, env.get("EVENT_TYPE_WEIGHTS", "1,1,1,1").split(",")))
+        self.minimum = int(env.get("EVENT_INTERVAL_MIN_SECONDS", "3"))
+        self.maximum = int(env.get("EVENT_INTERVAL_MAX_SECONDS", "15"))
+        self.count = int(env.get("EVENT_MAX_COUNT", "100"))
+        self.limit = int(env.get("EVENT_MAX_PER_MINUTE", "20"))
+        self.scheduled = datetime.fromisoformat(env.get("E2E_CLOCK", "2026-12-16T15:30:00+09:00"))
+        self.window = deque()
+        self.sequence = 0
+        self.due = None
+
+    def schedule(self, now):
+        delay = self.rng.randint(self.minimum, self.maximum)
+        self.scheduled += timedelta(seconds=delay)
+        self.due = now + delay
+
+    def tick(self, now, stopped):
+        if stopped() or self.sequence >= self.count:
+            return
+        if self.due is None:
+            self.schedule(now)
+        if now < self.due:
+            return
+        while self.window and self.window[0] <= now - 60:
+            self.window.popleft()
+        if len(self.window) >= self.limit:
+            self.due = self.window[0] + 60
+            return
+        self.due = now + self.minimum
+        try:
+            snapshot = self.control("pms", "generator-state", {})
+        except (OSError, HTTPException, ValueError):
+            self.emit(dict(kind="wait", reason="state-unavailable"))
+            return
+        if stopped() or snapshot["pending"] >= 100 or snapshot["failed"]:
+            return
+        change = plan(snapshot, self.weights, self.rng)
+        if change is None:
+            return
+        service, action, details = change
+        if stopped():
+            return
+        self.sequence += 1
+        self.emit(dict(kind="plan", sequence=self.sequence, scheduledAt=self.scheduled.isoformat(),
+                       eventType=action, target={k: v for k, v in details.items() if k.endswith("Id")},
+                       sourceVersion=details.get("expectedSourceVersion", details.get("expectedReservationVersion"))))
+        if stopped():
+            return
+        sent = self.clock() if self.clock else now
+        self.window.append(sent)
+        self.schedule(sent)
+        try:
+            result = self.control(service, action, details)
+        except (OSError, HTTPException, ValueError):
+            self.emit(dict(kind="skipped", sequence=self.sequence, reason="rejected-or-unconfirmed"))
+        else:
+            self.emit(dict(kind="committed", sequence=self.sequence,
+                           eventId=result["eventId"], sourceVersion=result["sourceVersion"]))
+
+
+def transport(env):
+    urls = json.loads(env["E2E_URLS"])
+    ports = {"pms": 8101, "housekeeping": 8102}
+    if env.get("SIM_NETWORK") != "compose" or any(
+        urls.get(key) != f"http://simulator:{port}" for key, port in ports.items()
+    ):
+        raise ValueError("E2E_URLS")
+    token = json.loads(env["E2E_TOKENS"])["worker"]
+
+    def control(service, action, details):
+        client = HTTPConnection("simulator", ports[service], timeout=5)
+        try:
+            payload = json.dumps(dict(service=service, action=action, details=details))
+            client.request("POST", "/__control", payload, {
+                "Authorization": "Bearer " + token, "Content-Type": "application/json",
+            })
+            response = client.getresponse()
+            if response.status != 200:
+                raise OSError(response.status)
+            return json.load(response)
+        finally:
+            client.close()
+
+    return control
+
+
 def main():
     stop = Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
     validate(os.environ)
-    print(f"{os.environ['SIM_MODE']} 생성기 설정 확인 완료, 사건 생성 대기", flush=True)
+    if os.environ["SIM_MODE"] == "random":
+        worker = Generator(os.environ, transport(os.environ),
+                           lambda row: print(json.dumps(row), flush=True), time.monotonic)
+        while not stop.is_set() and worker.sequence < worker.count:
+            worker.tick(time.monotonic(), stop.is_set)
+            if worker.due is not None:
+                stop.wait(max(0, worker.due - time.monotonic()))
+    else:
+        print(f"{os.environ['SIM_MODE']} 생성기 설정 확인 완료, 사건 생성 대기", flush=True)
     stop.wait()
 
 
