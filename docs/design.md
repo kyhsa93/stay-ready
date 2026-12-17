@@ -83,3 +83,12 @@ domain은 프레임워크 없이 상태 전이와 금지 조건을 판정한다.
 | TC-30, TC-44, TC-47 | 같은 키·다른 키·취소 뒤 재생 | U07·U08 Location과 대체 ID, 후속 작업 수 |
 | TC-33, TC-40 | 롤백·ACK 유실·구독 중단 | outbox·inbox·구독자별 처리 기록과 효과 횟수 |
 | TC-38, TC-46 | 인계 상태와 성공 웹훅 선행 | U05·U06과 작업 상태의 비가역 성공, 중복 효과 0건 |
+
+## 내부 Outbox 복구 (SC-51·52, REQ-08)
+
+delivery의 JDBC 저장소는 Wiki DDL에 [격리 사유 컬럼 추가 SQL](../contracts/events/outbox-quarantine.sql)을 한 번 적용한 스키마를 사용한다. 기존 행은 NULL이다. readiness와 room-change 발신 건 중 delivered_at과 quarantine_reason이 모두 NULL이고 next_attempt_at이 가상 현재 시각 이하인 행만 자동 선택한다. 수신과 전달 완료는 같은 트랜잭션으로 확정한다. 성공과 동일 내용 재접수는 delivered_at을 기록하고 격리 사유를 지운다. 매 시도마다 delivery_attempts를 한 번 누적한다.
+
+- AC-51에서 같은 발신자와 ID의 다른 본문을 만나면 즉시 ID_CONFLICT로 격리한다. 두 원본 모두 유지하고 다음 호출에서 다른 예약의 정상 건이 수신되는지 확인한다.
+- AC-52에서 수신 직후 일시 오류가 나면 트랜잭션 전체를 롤백한다. 별도 쓰기에서 선택한 키와 시도 횟수, 미전달 및 격리 상태가 그대로일 때만 실패를 반영한다. 첫 실패는 1초 뒤, 둘째 실패는 2초 뒤로 예약하고 셋째 실패는 RETRY_EXHAUSTED로 격리한다. 가상 시각 T에서 시작해 T+1초와 T+3초 각각의 1µs 전과 정각에 수신 여부와 누적 횟수를 대조한다.
+
+운영 담당자는 발신자와 ID로 Outbox의 사유·시도 횟수·원본과 Inbox의 기존 수신을 대조한다. 원인 조치 후 내부 저장소의 `JdbcEventStore.retryQuarantined(producer: String, eventId: String, now: Instant): Boolean`을 호출한다. 전달 성공 시에만 true를 반환한다. 해당 격리 행만 잠가 같은 봉투로 수신 절차를 한 번 실행한다. 충돌이 지속되거나 재실패하면 격리를 유지한다. 이미 전달된 행은 재실행하지 않는다. 원본 삭제, 새 ID 발급, 외부 명령 호출은 허용하지 않는다. HTTP와 이벤트 형식은 유지한다.

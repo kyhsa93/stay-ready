@@ -1,8 +1,10 @@
 package stayready.delivery.infrastructure
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.dao.DataAccessException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
+import org.springframework.transaction.TransactionException
 import stayready.delivery.application.Envelope
 import stayready.delivery.application.EventStore
 import stayready.delivery.application.ExternalInbox
@@ -14,7 +16,9 @@ import stayready.delivery.domain.Receipt
 import stayready.shared.arrival.application.BusinessDay
 import stayready.shared.cqrs.application.CommandBus
 import stayready.shared.cqrs.application.EventBus
+import stayready.shared.security.application.ApiFailure
 import stayready.shared.transaction.application.Transactions
+import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Instant
 import java.time.LocalDate
@@ -52,24 +56,80 @@ class JdbcEventStore(
         }
     }
 
+    private data class Attempt(
+        val event: Envelope,
+        val attempts: Int,
+        val reason: String?,
+    )
+
     override fun relayNext(now: Instant): Boolean =
-        tx.write {
-            val event =
-                next(
-                    "SELECT * FROM event_outbox WHERE producer IN ('readiness','room-change') " +
-                        "AND delivered_at IS NULL AND next_attempt_at<=? " +
-                        "ORDER BY next_attempt_at,producer,event_id LIMIT 1 FOR UPDATE SKIP LOCKED",
-                    Timestamp.from(now),
-                ) ?: return@write false
-            check(commandBus.execute(ReceiveWebhookCommand(event, now)) != Receipt.CONFLICT)
-            jdbc.update(
-                "UPDATE event_outbox SET delivered_at=?, delivery_attempts=delivery_attempts+1 WHERE producer=? AND event_id=?",
-                Timestamp.from(now),
-                event.producer,
-                event.eventId,
-            )
-            true
+        relay(now, "quarantine_reason IS NULL AND next_attempt_at<=? ORDER BY next_attempt_at,producer,event_id", Timestamp.from(now))
+
+    fun retryQuarantined(
+        producer: String,
+        eventId: String,
+        now: Instant,
+    ): Boolean = relay(now, "quarantine_reason IS NOT NULL AND producer=? AND event_id=?", producer, eventId)
+
+    private fun relay(
+        now: Instant,
+        condition: String,
+        vararg args: Any,
+    ): Boolean {
+        var selected: Attempt? = null
+        try {
+            return tx.write {
+                val row =
+                    jdbc
+                        .query(
+                            "SELECT * FROM event_outbox WHERE producer IN ('readiness','room-change') AND delivered_at IS NULL " +
+                                "AND $condition LIMIT 1 FOR UPDATE SKIP LOCKED",
+                            { rs, _ -> Attempt(envelope(rs), rs.getInt("delivery_attempts"), rs.getString("quarantine_reason")) },
+                            *args,
+                        ).singleOrNull() ?: return@write false
+                selected = row
+                val event = row.event
+                val conflict = commandBus.execute(ReceiveWebhookCommand(event, now)) == Receipt.CONFLICT
+                jdbc.update(
+                    "UPDATE event_outbox SET delivered_at=?, quarantine_reason=?, delivery_attempts=delivery_attempts+1 " +
+                        "WHERE producer=? AND event_id=?",
+                    if (conflict) null else Timestamp.from(now),
+                    if (conflict) "ID_CONFLICT" else null,
+                    event.producer,
+                    event.eventId,
+                )
+                !conflict
+            }
+        } catch (failure: RuntimeException) {
+            val row = selected ?: throw failure
+            if (failure !is DataAccessException && failure !is TransactionException &&
+                !(failure is ApiFailure && failure.status == 503)
+            ) {
+                throw failure
+            }
+            recordFailure(row, now)
+            return false
         }
+    }
+
+    private fun recordFailure(
+        row: Attempt,
+        now: Instant,
+    ) {
+        val reason = row.reason ?: if (row.attempts >= 2) "RETRY_EXHAUSTED" else null
+        tx.write {
+            jdbc.update(
+                "UPDATE event_outbox SET delivery_attempts=delivery_attempts+1, quarantine_reason=?, next_attempt_at=? " +
+                    "WHERE producer=? AND event_id=? AND delivered_at IS NULL AND delivery_attempts=? AND quarantine_reason <=> ?",
+                reason,
+                Timestamp.from(if (reason == null) now.plusSeconds(row.attempts + 1L) else now),
+                row.event.producer,
+                row.event.eventId,
+                row.attempts,
+                row.reason,
+            )
+        }
+    }
 
     override fun consumeReadiness(
         eventType: String,
@@ -193,13 +253,14 @@ class JdbcEventStore(
         sql: String,
         vararg args: Any?,
     ) = jdbc
-        .query(sql, { rs, _ ->
-            Envelope(
-                rs.getString("producer"),
-                rs.getString("event_id"),
-                rs.getString("property_id"),
-                rs.getString("event_type"),
-                rs.getString("envelope_json"),
-            )
-        }, *args)
+        .query(sql, { rs, _ -> envelope(rs) }, *args)
+
+    private fun envelope(rs: ResultSet) =
+        Envelope(
+            rs.getString("producer"),
+            rs.getString("event_id"),
+            rs.getString("property_id"),
+            rs.getString("event_type"),
+            rs.getString("envelope_json"),
+        )
 }

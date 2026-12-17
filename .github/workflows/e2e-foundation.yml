@@ -3,6 +3,7 @@ on:
   pull_request:
     paths: &inputs
       - 'tests/e2e/**'
+      - 'contracts/events/outbox-quarantine.sql'
       - '!tests/e2e/**/*.md'
       - '.github/workflows/e2e-foundation.yml'
   push:

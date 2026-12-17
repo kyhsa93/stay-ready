@@ -3,6 +3,7 @@ on:
   pull_request:
     paths: &inputs
       - 'backend/**/*.kt'
+      - 'tests/kotlin/**/*.kt'
       - 'backend/**/*.kts'
       - '.editorconfig'
       - 'backend/**/.editorconfig'
@@ -43,7 +44,7 @@ jobs:
           grep -q 'Example.kt:' violations.log
       - name: Check tracked backend Kotlin and Gradle scripts
         run: |
-          git ls-files -z -- 'backend/*.kt' 'backend/*.kts' > "$RUNNER_TEMP/sources"
+          git ls-files -z -- 'backend/*.kt' 'backend/*.kts' 'tests/kotlin/*.kt' > "$RUNNER_TEMP/sources"
           if [[ ! -s "$RUNNER_TEMP/sources" ]]; then
             echo "::notice::No tracked backend Kotlin sources. Only lint fixtures were checked."
             exit 0

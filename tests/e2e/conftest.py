@@ -47,7 +47,8 @@ def ddl_file(directory):
     if len(blocks) != 1:
         raise ValueError("Expected one complete SQL block")
     path = directory / "mvp.sql"
-    path.write_text(blocks[0])
+    migration = Path(__file__).resolve().parents[2] / "contracts/events/outbox-quarantine.sql"
+    path.write_text(blocks[0] + "\n" + migration.read_text())
     return path
 
 

@@ -44,3 +44,7 @@ kotlin {
 tasks.withType<Test> {
     useJUnitPlatform()
 }
+
+kotlin.sourceSets.test {
+    kotlin.srcDir("../tests/kotlin")
+}
