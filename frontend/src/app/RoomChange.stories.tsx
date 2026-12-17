@@ -5,6 +5,8 @@ const meta = {
   component: ChangeView,
   title: "운영/객실 변경",
   args: {
+    propertyId: "ga",
+    changeId: "fault",
     reason: "고장",
     roomId: "1203",
     version: 12,

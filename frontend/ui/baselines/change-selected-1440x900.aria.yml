@@ -13,5 +13,6 @@
   - radio /추천 객실 \d+호/ [checked]
   - text: /추천 객실 \d+호/
   - status: /승인 대상 · \d+호/
+  - button "승인 검토"
   - button "다시 조회"
 - alert

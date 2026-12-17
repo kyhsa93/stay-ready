@@ -36,6 +36,12 @@ SC-11 · AC-11의 test_late_property_response와 test_request_identity는 늦은
 
 `python -B -m pytest tests/operator_ui/test_cache.py -q`는 정상 9건 통과, 같은 명령 앞에 `SR_SAMPLE=invalid`를 붙이면 위반 9건 실패를 기대한다. 정적 관측 예시의 검출력만 확인하며 실제 제품 동작은 구현 후 별도로 검사한다.
 
+## 객실 변경 승인 사전 검증 (#293)
+
+[U09 관측 예시](operator_ui/test_approval.py)의 SC-02 → AC-02는 후보 선택과 대화상자 열기·취소·Escape 시 PUT 0건, 확인 후 연속 클릭 시 선택 제안 URI와 버전 12로 PUT 1건, 200·201 승인 기록과 최종 배정 완료의 구분을 확인한다. SC-03 → AC-03은 예약 버전 변경 시 기존 제안 승인 차단을 검사한다.
+
+저장소 루트에서 `python -B -m pytest tests/operator_ui/test_approval.py -q`로 정상 10건 통과, `SR_SAMPLE=invalid python -B -m pytest tests/operator_ui/test_approval.py -q`로 위반 10건 실패를 기대한다. 정적 예시이며 구현 후 브라우저에서 확인창의 접근성 이름·초점 복귀, 요청 횟수와 본문, 승인 결과 알림을 검증한다.
+
 ## 대체 객실 후보 사전 검증 (#292)
 
 [후보 관측 예시](operator_ui/test_candidates.py)의 SC-02·16 → AC-02·16은 현재 객실과 추천 객실 레이블, 활성 변경·제안·객실·기대 버전, 만료된 후보 선택 차단과 상세 복귀를 확인한다. SC-08 → AC-08은 다섯 가지 부적격 사유별로 긴급 표시, 승인 버튼 부재와 재조회 GET만 관측되는지 검사한다.
