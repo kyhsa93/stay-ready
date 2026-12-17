@@ -2,7 +2,9 @@ package stayready.reporting.infrastructure
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.context.annotation.Bean
 import org.springframework.scheduling.annotation.Scheduled
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler
 import org.springframework.stereotype.Component
 import stayready.reporting.application.worker.WorkflowWorker
 
@@ -12,7 +14,13 @@ import stayready.reporting.application.worker.WorkflowWorker
 class WorkflowScheduler(
     private val worker: WorkflowWorker,
 ) {
-    @Scheduled(fixedDelay = 120)
+    @Bean
+    fun workflowTimer() =
+        ThreadPoolTaskScheduler().apply {
+            setThreadNamePrefix("stayready-workflow-timer-")
+        }
+
+    @Scheduled(scheduler = "workflowTimer", fixedDelay = 120)
     fun poll() {
         worker.poll()
     }

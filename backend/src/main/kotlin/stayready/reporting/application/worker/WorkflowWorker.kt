@@ -1,6 +1,7 @@
 package stayready.reporting.application.worker
 
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.change.application.worker.AccessPreparationWorker
@@ -36,24 +37,34 @@ class WorkflowWorker(
     finals: FinalCheckWorker,
     private val executor: WorkflowTasks,
     private val controls: LocalControls? = null,
+    @Value("\${WORKFLOW_RELAY_SLOTS:2}") relaySlots: Int = 2,
+    @Value("\${WORKFLOW_CHECK_SLOTS:2}") checkSlots: Int = 2,
+    @Value("\${WORKFLOW_OPERATION_SLOTS:2}") operationSlots: Int = 2,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val revision = AtomicLong()
     private val jobs =
-        listOf<() -> Boolean>(
-            { events.relayNext(clock.instant()) },
-            { controls?.enabled("readiness") != false && webhooks.readinessNext() },
-            { changeEnabled() && confirmations.runNext() },
-            { changeEnabled() && problems.runNext() },
-            { changeEnabled() && finals.runNext() },
-            proposals::runNext,
-            access::runNext,
-            notices::runNext,
-            { commandBus.execute(ExecuteCheckCommand()) },
-            { commandBus.execute(ExecuteCheckCommand()) },
-            { commandBus.execute(ExecuteOperationCommand()) },
-            { commandBus.execute(ExecuteOperationCommand()) },
-        )
+        buildList<() -> Boolean> {
+            require(relaySlots in 1..8) { "WORKFLOW_RELAY_SLOTS는 1~8이어야 합니다" }
+            require(checkSlots in 1..8) { "WORKFLOW_CHECK_SLOTS는 1~8이어야 합니다" }
+            require(operationSlots in 1..8) { "WORKFLOW_OPERATION_SLOTS는 1~8이어야 합니다" }
+            repeat(relaySlots) {
+                add {
+                    var delivered = 0
+                    while (delivered < 4 && !Thread.currentThread().isInterrupted && events.relayNext(clock.instant())) delivered++
+                    delivered > 0
+                }
+            }
+            add { controls?.enabled("readiness") != false && webhooks.readinessNext() }
+            add { changeEnabled() && confirmations.runNext() }
+            add { changeEnabled() && problems.runNext() }
+            add { changeEnabled() && finals.runNext() }
+            add(proposals::runNext)
+            add(access::runNext)
+            add(notices::runNext)
+            repeat(checkSlots) { add { commandBus.execute(ExecuteCheckCommand()) } }
+            repeat(operationSlots) { add { commandBus.execute(ExecuteOperationCommand()) } }
+        }
     private val tasks = Array(jobs.size) { CompletableFuture.completedFuture(false) }
 
     @Volatile
