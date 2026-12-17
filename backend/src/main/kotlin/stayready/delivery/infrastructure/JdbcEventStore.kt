@@ -233,8 +233,8 @@ class JdbcEventStore(
             return tx.write {
                 val event = select() ?: return@write false
                 val retry = retryState(subscriber, event, now) ?: return@write false
-                selected = event to retry
                 record(subscriber, event, now)
+                selected = event to retry
                 apply(event)
                 if (retry.attempts > 0) {
                     jdbc.update(
