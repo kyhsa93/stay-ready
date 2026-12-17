@@ -260,3 +260,7 @@ Docker와 E2E Python 의존성을 준비하고 루트에서 `python -B -m pytest
 - SC-11·36·41 / AC-11·36·41의 공통 기동 설정은 `python -B -m pytest tests/secret_startup.py -q`로 확인한다. 기본 실행은 Compose 설정만 검사하고 실제 기동 1건을 건너뛴다.
 - Docker 빌드가 가능한 환경에서는 `RUN_LOCAL_SECRETS=1 python -B -m pytest tests/secret_startup.py -q`로 격리 프로젝트를 실행한다. 임시 볼륨에 넣은 표본 유지, Next.js 지점 조회, 무인증 거부, LocalStack 조회 횟수, 재시작 후 토큰 교체와 기동 오류를 확인한다. 접근 거부는 같은 내부 주소에서 가짜 403 서버로 재현한다. 종료 시 해당 프로젝트와 볼륨을 제거한다. 실제 AWS 자격은 사용하지 않는다.
 - 지점 제한 계정과 웹훅 발신자 회귀는 `bash tools/e2e/run.sh -k 'test_u01_properties or test_webhook_validation'`로 별도 확인한다.
+
+### 서버 설정 검증 (#347)
+
+SC-11·36·41 / AC-11·36·41의 공통 기동 조건을 `cd backend && ./gradlew test --tests stayready.StartupSettingsTests`로 검사한다. MockEnvironment와 모의 시크릿 조회기를 사용해 업무·Compose·루프백 설정, 필수 키, 경계값, 모드 충돌, URL과 시각, 오류 키 일괄 보고 및 예외 내 민감값 비노출을 확인한다. 일반 설정 오류와 명시적 E2E는 원격 조회 0회, 정상 업무 기동과 조회 후 토큰 오류는 1회다. 실제 프로세스의 기동·로그와 인증 회귀는 위 #345 절차로 별도 확인한다.

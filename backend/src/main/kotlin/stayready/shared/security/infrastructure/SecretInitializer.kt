@@ -11,6 +11,7 @@ import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.retries.StandardRetryStrategy
 import software.amazon.awssdk.services.secretsmanager.SecretsManagerClient
 import software.amazon.awssdk.services.secretsmanager.model.SecretsManagerException
+import stayready.shared.security.application.RuntimeSettings
 import tools.jackson.core.StreamReadFeature
 import tools.jackson.databind.DeserializationFeature
 import tools.jackson.databind.json.JsonMapper
@@ -28,36 +29,51 @@ class SecretInitializer : ApplicationContextInitializer<ConfigurableApplicationC
         env: ConfigurableEnvironment,
         loader: (String, String, String) -> String,
     ) {
-        val source = env.getProperty("STAYREADY_SECRET_SOURCE")
         val args = env.propertySources["commandLineArgs"]
-        if (source == "test" && args?.getProperty("STAYREADY_SECRET_SOURCE") == "test" &&
-            args.getProperty("server.address") == "127.0.0.1" && env.getProperty("server.address") == "127.0.0.1" &&
-            env.getProperty("MYSQL_HOST") in setOf("localhost", "127.0.0.1")
-        ) {
-            return
-        }
-        require(source == "localstack" || source == "aws") { "STAYREADY_SECRET_SOURCE 설정 오류" }
-        val region = env.getProperty("AWS_REGION")
-        require(region != null && region.matches(Regex("[a-z]{2}(-[a-z]+)+-[0-9]+"))) { "AWS_REGION 설정 오류" }
-        val id = env.getProperty("STAYREADY_SECRET_ID")
-        require(!id.isNullOrBlank()) { "STAYREADY_SECRET_ID 설정 오류" }
+        val settings =
+            RuntimeSettings(env).validate(
+                args?.getProperty("STAYREADY_SECRET_SOURCE") == "test" &&
+                    args.getProperty("server.address") == "127.0.0.1" && env.getProperty("server.address") == "127.0.0.1",
+            )
+        val source = settings.source
         val raw =
             try {
-                loader(source, region, id)
+                if (source == "test") {
+                    val mapper =
+                        JsonMapper
+                            .builder()
+                            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+                            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                            .build()
+                    mapper
+                        .writeValueAsString(
+                            mapOf(
+                                "dbPassword" to env.getRequiredProperty("MYSQL_PWD"),
+                                "tokens" to mapper.readTree(env.getRequiredProperty("E2E_TOKENS")),
+                            ),
+                        )
+                } else {
+                    loader(source, settings.region, settings.secretId)
+                }
             } catch (ex: SecretsManagerException) {
                 error("시크릿 조회 실패 HTTP ${ex.statusCode()}")
             } catch (_: Exception) {
-                error("시크릿 조회 실패")
+                error(if (source == "test") "E2E_TOKENS 형식 오류" else "시크릿 조회 실패")
             }
         val values =
             try {
-                decode(raw, env.containsProperty("E2E_URLS"), env.getProperty("E2E_CONTROL_ENABLED") == "1")
+                decode(raw, settings.simulation, settings.control)
             } catch (_: Exception) {
-                error("시크릿 형식 오류 (dbPassword, tokens)")
+                error(if (source == "test") "E2E_TOKENS 또는 MYSQL_PWD 형식 오류" else "시크릿 형식 오류 (dbPassword, tokens)")
             }
         env.propertySources.addFirst(
             object : PropertySource<Any>("startupCredentials") {
-                override fun getProperty(name: String): Any? = values[name]
+                override fun getProperty(name: String): Any? =
+                    when (name) {
+                        "stayready.runtime" -> settings;
+                        "stayready.workflow.enabled" -> settings.enabled.toString();
+                        else -> values[name]
+                    }
             },
         )
     }

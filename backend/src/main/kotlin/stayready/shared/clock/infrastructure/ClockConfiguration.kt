@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.env.Environment
 import stayready.shared.clock.application.VirtualClock
+import stayready.shared.security.application.RuntimeSettings
 import java.time.Clock
 import java.time.OffsetDateTime
 
@@ -12,7 +13,7 @@ import java.time.OffsetDateTime
 class ClockConfiguration {
     @Bean
     @ConditionalOnProperty(name = ["E2E_CLOCK"])
-    fun virtualClock(env: Environment) = VirtualClock(OffsetDateTime.parse(env.getRequiredProperty("E2E_CLOCK")).toInstant())
+    fun virtualClock(env: Environment) = VirtualClock(requireNotNull(RuntimeSettings.from(env).clock))
 
     @Bean
     @ConditionalOnProperty(name = ["E2E_CLOCK"], havingValue = "false", matchIfMissing = true)
