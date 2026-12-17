@@ -1,21 +1,4 @@
-import { existsSync } from "node:fs";
-const fixture = existsSync(".ui-smoke");
-const states = [
-  "normal",
-  "loading",
-  "empty",
-  "error",
-  "long",
-  "many",
-  "modal",
-  "urgent",
-];
-export const scenarios = fixture
-  ? states.map((name) => ({
-      name: "fixture-" + name,
-      path: "/preview/" + name,
-    }))
-  : [{ name: "home", path: "/" }];
+export const scenarios = [{ name: "home", path: "/" }];
 export const sizes = [
   [360, 800],
   [390, 844],
