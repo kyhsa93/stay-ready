@@ -316,6 +316,7 @@ SC-11·36·41 / AC-11·36·41에서 `python -B -m pytest tests/secret_startup.py
 ### 로컬 시크릿 기동 (#345)
 
 - SC-11·36·41 / AC-11·36·41의 공통 기동 설정은 `python -B -m pytest tests/secret_startup.py -q`로 확인한다. 기본 실행은 Compose 설정만 검사하고 실제 기동 2건을 건너뛴다.
+- #394 SC-11 / AC-11은 `RUN_LOCAL_SECRETS=1 python -B -m pytest tests/secret_startup.py -k boot_rotation_and_fail_closed -q`로 확인한다. LocalStack만 재시작하면 기존 서버는 추가 조회 없이 지점을 반환하지만 서버를 재시작하면 시크릿 누락으로 종료된다. 볼륨을 지우지 않고 `docker compose up --wait`로 초기화 작업을 다시 실행해 지점 조회와 기존 DB 표본 보존을 검증한다.
 - Docker 빌드가 가능한 환경에서는 `RUN_LOCAL_SECRETS=1 python -B -m pytest tests/secret_startup.py -q`로 격리 프로젝트를 실행한다. 임시 볼륨에 넣은 표본 유지, Next.js 지점 조회, 무인증 거부, LocalStack 조회 횟수, 재시작 후 토큰 교체와 기동 오류를 확인한다. 접근 거부는 같은 내부 주소에서 가짜 403 서버로 재현한다. 종료 시 해당 프로젝트와 볼륨을 제거한다. 실제 AWS 자격은 사용하지 않는다.
 - 지점 제한 계정과 웹훅 발신자 회귀는 `bash tools/e2e/run.sh -k 'test_u01_properties or test_webhook_validation'`로 별도 확인한다.
 

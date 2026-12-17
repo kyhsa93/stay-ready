@@ -134,6 +134,16 @@ def test_boot_rotation_and_fail_closed(compose):
         assert properties("backend", old).status_code == 200
         assert lookups() == count
         sql("CREATE TABLE tc345 (n INT); INSERT INTO tc345 VALUES (345)")
+        run("restart", "--no-deps", "localstack")
+        run("up", "--no-deps", "--no-recreate", "--wait", "localstack", timeout=120)
+        count = lookups()
+        assert properties("backend", old).status_code == 200
+        assert lookups() == count
+        rejected()
+        assert lookups() == count + 1
+        run("up", "--wait", "--wait-timeout", "180", timeout=240)
+        assert sql("SELECT n FROM tc345") == "345"
+        assert {item["name"] for item in properties("frontend").json()["items"]} == {"서울", "부산"}
         run("down")
         run("up", "--wait", "--wait-timeout", "180", timeout=240)
         assert sql("SELECT n FROM tc345") == "345"
