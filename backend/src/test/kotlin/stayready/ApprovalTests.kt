@@ -275,7 +275,9 @@ class ApprovalTests {
             val clock = app.getBean(VirtualClock::class.java)
             val requests = ConcurrentLinkedQueue<String>()
             val gets = AtomicInteger()
+            val unavailableScans = AtomicInteger()
             server.createContext("/api/v1/properties/p1/grants") { exchange ->
+                if (mode == "offline") unavailableScans.incrementAndGet()
                 exchange.use {
                     val bytes = """{"snapshotId":"s","sourceVersion":5,"observedAt":"$now","nextCursor":null,"items":[]}""".toByteArray()
                     it.sendResponseHeaders(if (mode == "offline") 503 else 200, bytes.size.toLong())
@@ -336,10 +338,13 @@ class ApprovalTests {
             }
             jdbc.update("UPDATE operation SET status='succeeded' WHERE operation_key=?", pms)
             mode = "offline"
+            Thread.sleep(300)
             assertFalse(grants.runNext())
+            assertTrue(unavailableScans.get() > 0)
             assertEquals("awaiting-confirmations", state())
             assertEquals(0, count())
             mode = "assigned"
+            Thread.sleep(300)
             val scans = List(2) { CompletableFuture.supplyAsync { grants.runNext() } }
             assertEquals(1, scans.count { it.get() })
             assertEquals("preparing-access", state())
