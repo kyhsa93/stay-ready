@@ -1,8 +1,18 @@
 import { recoveryCases } from "./recovery";
+import { progressScreens } from "./progress";
 export const scenarios = [
   ...Object.entries(recoveryCases).map(([key, ready]) => ({
     name: "recovery-" + key,
     path: "/properties/ga/arrivals/fault/room-changes/fault",
+    ready,
+  })),
+  ...Object.entries(progressScreens).map(([key, ready]) => ({
+    name: "progress-" + key,
+    path:
+      "/properties/ga/arrivals/progress-" +
+      key +
+      "/room-changes/progress-" +
+      key,
     ready,
   })),
   ...Object.entries({

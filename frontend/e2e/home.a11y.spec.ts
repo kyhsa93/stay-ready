@@ -30,3 +30,19 @@ test("예약 상세 판정과 미확인·대상 없음 접근성", async ({ page
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   }
 });
+test("회수 미확인과 재검증 결과 접근성", async ({ page }) => {
+  await mockProperties(page);
+  for (const [key, text] of [
+    ["revoke", "회수 미확인"],
+    ["withdrawn", "1205호 검수 미완료"],
+  ]) {
+    await page.goto(
+      "/properties/ga/arrivals/progress-" +
+        key +
+        "/room-changes/progress-" +
+        key,
+    );
+    await expect(page.getByText(text)).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  }
+});
