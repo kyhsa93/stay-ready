@@ -1,0 +1,59 @@
+.report {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 24px;
+}
+.report section {
+  padding: clamp(12px, 2vw, 24px);
+  min-width: 0;
+  line-height: 1.7;
+}
+.report h2 {
+  margin: 24px 0 12px;
+}
+.report table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.report caption,
+.report strong {
+  font-size: 19px;
+  display: table-caption;
+  text-align: left;
+  font-weight: bold;
+  color: #005cac;
+}
+.report strong {
+  display: block;
+  margin-bottom: 8px;
+}
+.report td,
+.report th {
+  padding: 9px 0;
+  text-align: right;
+  border-bottom: 1px solid #dce4ed;
+}
+.report th:first-child,
+.report td:first-child {
+  text-align: left;
+  width: 43%;
+}
+.report thead,
+.report time {
+  color: #415a72;
+  font-size: 14px;
+}
+.report time {
+  display: block;
+  margin-top: 12px;
+}
+.report tbody td:last-child {
+  font-weight: bold;
+  color: #005cac;
+}
+@media (max-width: 450px) {
+  .report table {
+    font-size: 14px;
+  }
+}

@@ -3,6 +3,15 @@ import { recheckScreens } from "./recheck";
 import { recoveryCases } from "./recovery";
 import { progressScreens } from "./progress";
 export const scenarios = [
+  ...Object.entries({
+    report: "run1 · 표본 10건",
+    zero: "run1 · 표본 0건",
+    denied: "평가 권한이 필요합니다.",
+  }).map(([key, ready]) => ({
+    name: "evaluation-" + key,
+    path: "/evaluation-runs/run1",
+    ready,
+  })),
   ...Object.entries(historyCases).map(([key, ready]) => ({
     name: "history-" + key,
     path: "/properties/ga/arrivals/A",

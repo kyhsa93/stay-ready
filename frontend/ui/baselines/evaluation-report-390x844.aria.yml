@@ -1,0 +1,76 @@
+- banner:
+  - strong: StayReady
+  - text: 효과 검증
+- main:
+  - heading "운영 방식별 효과 검증" [level=1]
+  - heading /run1 · 표본 \d+건/ [level=2]
+  - table "전수 확인":
+    - caption: 전수 확인
+    - rowgroup:
+      - row /예외 비율 \d+% · 건당 검토 \d+초/:
+        - cell /예외 비율 \d+% · 건당 검토 \d+초/
+      - row "지표 분자 / 분모 결과":
+        - columnheader "지표"
+        - columnheader "분자 / 분모"
+        - columnheader "결과"
+    - rowgroup:
+      - row /정시 준비 완료율 8\/\d+ \d+%/:
+        - rowheader "정시 준비 완료율"
+        - cell /8\/\d+/
+        - cell /\d+%/
+      - row /수동 확인 시간 감소율 0\/\d+ 0%/:
+        - rowheader "수동 확인 시간 감소율"
+        - cell /0\/\d+/
+        - cell "0%"
+      - row /자동 해결률 2\/4 \d+%/:
+        - rowheader "자동 해결률"
+        - cell "2/4"
+        - cell /\d+%/
+      - row /미탐률 1\/4 \d+%/:
+        - rowheader "미탐률"
+        - cell "1/4"
+        - cell /\d+%/
+      - row /오탐률 1\/6 \d+\.\d+%/:
+        - rowheader "오탐률"
+        - cell "1/6"
+        - cell /\d+\.\d+%/
+  - table "예외 중심 확인":
+    - caption: 예외 중심 확인
+    - rowgroup:
+      - row /예외 비율 \d+% · 건당 검토 \d+초/:
+        - cell /예외 비율 \d+% · 건당 검토 \d+초/
+      - row "지표 분자 / 분모 결과":
+        - columnheader "지표"
+        - columnheader "분자 / 분모"
+        - columnheader "결과"
+    - rowgroup:
+      - row /정시 준비 완료율 8\/\d+ \d+%/:
+        - rowheader "정시 준비 완료율"
+        - cell /8\/\d+/
+        - cell /\d+%/
+      - row /수동 확인 시간 감소율 \d+\/\d+ \d+%/:
+        - rowheader "수동 확인 시간 감소율"
+        - cell /\d+\/\d+/
+        - cell /\d+%/
+      - row /자동 해결률 2\/4 \d+%/:
+        - rowheader "자동 해결률"
+        - cell "2/4"
+        - cell /\d+%/
+      - row /미탐률 1\/4 \d+%/:
+        - rowheader "미탐률"
+        - cell "1/4"
+        - cell /\d+%/
+      - row /오탐률 1\/6 \d+\.\d+%/:
+        - rowheader "오탐률"
+        - cell "1/6"
+        - cell /\d+\.\d+%/
+  - heading "예약별 사례 · 2건" [level=2]
+  - paragraph: 오안내 1건 · 미탐 1건
+  - strong: 오안내 · 예약 A
+  - text: /기대 결과 · \d+호 실제 결과 · \d+호/
+  - time: /\d+-\d+-16T15:\d+:\d+\+\d+:\d+/
+  - strong: 미탐 · 예약 C
+  - text: 기대 결과 · 탐지 실제 결과 · 누락 문제 P2
+  - time: /\d+-\d+-16T15:\d+:\d+\+\d+:\d+/
+  - button "결과 다시 조회"
+- alert

@@ -1,0 +1,8 @@
+- banner:
+  - strong: StayReady
+  - text: 효과 검증
+- main:
+  - heading "운영 방식별 효과 검증" [level=1]
+  - alert: 평가 권한이 필요합니다.
+  - button "결과 다시 조회"
+- alert

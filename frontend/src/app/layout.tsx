@@ -1,3 +1,4 @@
+import { Mode } from "./Mode";
 import "@fontsource/noto-sans-kr/400.css";
 import "@fontsource/noto-sans-kr/700.css";
 import "./style.css";
@@ -25,7 +26,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               </svg>
               StayReady
             </strong>
-            <span>운영자 모드</span>
+            <Mode />
           </div>
         </header>
         <main>{children}</main>
