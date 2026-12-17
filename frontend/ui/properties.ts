@@ -32,6 +32,61 @@ export async function mockProperties(page: Page) {
         },
       });
     }
+    const detail = url.pathname.match(/\/arrivals\/([^/]+)$/);
+    if (detail) {
+      const id = detail[1];
+      if (id === "missing")
+        return route.fulfill({
+          status: 404,
+          json: { code: "not-found", message: "대상 없음" },
+        });
+      const ready = id === "A";
+      const unknown = id === "unknown";
+      const reason = ready
+        ? null
+        : unknown
+          ? "source-unavailable"
+          : "inspection-incomplete";
+      const met = {
+        status: "met",
+        lastConfirmedAt: "2026-12-16T15:29:00+09:00",
+        reasonCode: null,
+      };
+      return route.fulfill({
+        json: {
+          reservationId: id,
+          roomId: id === "C" ? "1207" : "1203",
+          checkInAt: "2026-12-16T16:00:00+09:00",
+          lastCheckedAt: "2026-12-16T15:30:00+09:00",
+          reservationVersion: 1,
+          activeRoomChangeId: null,
+          readiness: ready ? "ready" : "not-ready",
+          priority: ready ? "normal" : "urgent",
+          reasonCodes: reason ? [reason] : [],
+          recommendedAction: ready
+            ? null
+            : unknown
+              ? "이전 권한 회수 확인"
+              : "객실 검수 요청",
+          conditions: {
+            reservation: met,
+            assignment: met,
+            housekeeping:
+              ready || unknown
+                ? met
+                : { ...met, status: "unmet", reasonCode: reason },
+            access: unknown
+              ? {
+                  status: "unknown",
+                  lastConfirmedAt: "2026-12-16T15:26:00+09:00",
+                  reasonCode: reason,
+                }
+              : met,
+            notice: met,
+          },
+        },
+      });
+    }
     const ga = url.pathname === "/api/v1/properties/ga/arrivals";
     if (!ga && url.pathname !== "/api/v1/properties/na/arrivals")
       return route.abort();

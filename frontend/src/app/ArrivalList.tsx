@@ -1,5 +1,6 @@
 "use client";
 import { useState, type ReactNode } from "react";
+import { ReservationDetail } from "./ReservationDetail";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useOperatorQuery, type StayReady } from "@/shared/api";
@@ -36,11 +37,13 @@ function suffix(filters: Filters) {
   return params.size ? "?" + params : "";
 }
 export function DetailEntry({
+  property,
   propertyId,
   reservationId,
 }: {
   propertyId: string;
   reservationId: string;
+  property: StayReady.components["schemas"]["Property"];
 }) {
   const filters = filtersFrom(useSearchParams());
   return (
@@ -48,11 +51,15 @@ export function DetailEntry({
       <Link prefetch={false} href={base(propertyId) + suffix(filters)}>
         ← 입실 목록
       </Link>
+      <div className="date">
+        지점 {property.name} · {property.timeZone}
+      </div>
       <h1>예약 상세</h1>
-      <section>
-        <h2>예약 {reservationId}</h2>
-        <p>상세 정보를 표시할 수 없습니다.</p>
-      </section>
+      <ReservationDetail
+        propertyId={propertyId}
+        reservationId={reservationId}
+        timeZone={property.timeZone}
+      />
     </>
   );
 }

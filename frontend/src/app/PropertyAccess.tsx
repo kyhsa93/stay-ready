@@ -72,7 +72,11 @@ export function PropertyAccess({
   if (!property) return <Forbidden />;
   if (reservationId)
     return (
-      <DetailEntry propertyId={propertyId} reservationId={reservationId} />
+      <DetailEntry
+        property={property}
+        propertyId={propertyId}
+        reservationId={reservationId}
+      />
     );
   return (
     <>
