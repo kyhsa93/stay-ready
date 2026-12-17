@@ -42,6 +42,7 @@ def configuration(run):
     assert config["AWS_REGION"] and config["STAYREADY_SECRET_ID"]
     assert not {"MYSQL_PWD", "E2E_TOKENS"}.intersection(config)
     assert backend["depends_on"]["database"]["condition"] == "service_healthy"
+    assert backend["depends_on"]["localstack"]["restart"] is True
     assert "secret-init" not in services
     assert sum(service.get("image") == services["localstack"]["image"] for service in services.values()) == 1
     assert any(volume["target"] == "/etc/localstack/init/ready.d/local_secret.py" and volume["read_only"]
@@ -146,6 +147,13 @@ def test_boot_rotation_and_fail_closed(compose):
         assert lookups() == count + 1
         assert sql("SELECT n FROM tc345") == "345"
         assert {item["name"] for item in properties("frontend").json()["items"]} == {"서울", "부산"}
+        settings["STAYREADY_OPERATOR_TOKEN"] = new
+        run("up", "--wait", "--wait-timeout", "180", timeout=240)
+        assert properties("frontend").status_code == 200
+        assert properties("backend", old).status_code == 401
+        assert properties("backend", new).status_code == 200
+        assert sql("SELECT n FROM tc345") == "345"
+        settings["STAYREADY_OPERATOR_TOKEN"] = old
         run("down")
         run("up", "--wait", "--wait-timeout", "180", timeout=240)
         assert sql("SELECT n FROM tc345") == "345"

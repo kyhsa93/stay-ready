@@ -8,7 +8,7 @@
 
 ## 빠른 실행
 
-Docker 엔진과 Compose v2를 준비하고 저장소 루트에서 실행합니다. 기본 포트 3000과 8080이 비어 있어야 합니다. 호스트에 Node.js, npm, JDK를 설치할 필요가 없습니다. 첫 빌드는 Node.js 24와 Temurin 21 이미지 및 잠금 파일에 지정된 npm 패키지와 Gradle 의존성을 내려받습니다.
+Docker 엔진과 Compose v2.17 이상을 준비하고 저장소 루트에서 실행합니다. 기본 포트 3000과 8080이 비어 있어야 합니다. 호스트에 Node.js, npm, JDK를 설치할 필요가 없습니다. 첫 빌드는 Node.js 24와 Temurin 21 이미지 및 잠금 파일에 지정된 npm 패키지와 Gradle 의존성을 내려받습니다.
 
 ```sh
 docker compose up --build --wait
@@ -143,9 +143,9 @@ Compose는 호스트 AWS 설정을 사용하지 않습니다. 포트를 공개�
 
 DB 주소·포트·이름·사용자는 MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER로 별도 설정합니다. 모의 서비스 연동에는 tokens 안에 worker, pms, housekeeping, access, messaging을 추가합니다. 토큰은 역할마다 서로 다른 값이 필요합니다. Spring 설정 치환을 막기 위해 비밀번호와 토큰에 `${...}` 형식을 사용하지 마세요. [시크릿 계약](docs/design.md#서버-기동-시-시크릿-조회-345)을 참고하세요.
 
-서버는 시작할 때 한 번 조회합니다. LocalStack에서 가상 값을 바꿨다면 `docker compose restart backend`로 다시 읽습니다. 운영자 토큰 변경 시 Next.js도 같은 값으로 설정해야 합니다. 전체 환경을 내렸다가 올리면 초기화 작업이 Compose 입력값으로 다시 등록합니다. 조회 실패 시 서버는 기동을 중단합니다. `docker compose ps -a`와 `docker compose logs backend localstack`으로 준비 상태와 오류 분류를 확인합니다. 로그나 시크릿 원문은 공유하지 마세요.
+서버는 시작할 때 한 번 조회합니다. LocalStack에서 가상 값을 바꿨다면 `docker compose restart backend`로 다시 읽습니다. Compose의 `STAYREADY_OPERATOR_TOKEN`을 변경했다면 같은 프로젝트에서 `docker compose up --wait`으로 전체 구성을 갱신합니다. LocalStack이 다시 만들어지면 Compose가 등록 완료 후 서버를 재시작하고 Next.js에도 변경된 설정이 적용됩니다. 아래 지점 조회로 확인하세요. 실행 중인 서버는 토큰을 주기적으로 읽지 않습니다. 전체 환경을 내렸다가 올리면 초기화 작업이 Compose 입력값으로 다시 등록합니다. 조회 실패 시 서버는 기동을 중단합니다. `docker compose ps -a`와 `docker compose logs backend localstack`으로 준비 상태와 오류 분류를 확인합니다. 로그나 시크릿 원문은 공유하지 마세요.
 
-LocalStack만 재시작해도 컨테이너 내부 훅이 Compose 설정으로 가상 시크릿을 다시 등록합니다. LocalStack에서만 변경한 값은 유지되지 않습니다. 실행 중인 서버는 기존 설정을 계속 사용합니다. 서버를 다시 시작하려면 먼저 LocalStack이 `healthy`인지 확인하세요. 훅이 실패하면 새 서버와 모의 서비스가 시작되지 않습니다. 같은 프로젝트와 기존 DB 비밀번호로 아래 명령을 실행해 상태를 확인하세요.
+`docker compose restart --no-deps localstack`으로 LocalStack만 재시작해도 컨테이너 내부 훅이 Compose 설정으로 가상 시크릿을 다시 등록합니다. LocalStack에서만 변경한 값은 유지되지 않습니다. 실행 중인 서버는 기존 설정을 계속 사용합니다. 서버를 다시 시작하려면 먼저 LocalStack이 `healthy`인지 확인하세요. 훅이 실패하면 새 서버와 모의 서비스가 시작되지 않습니다. 같은 프로젝트와 기존 DB 비밀번호로 아래 명령을 실행해 상태를 확인하세요.
 
 ```sh
 docker compose up --wait
