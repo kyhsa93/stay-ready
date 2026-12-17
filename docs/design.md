@@ -84,6 +84,21 @@ Java 21 내장 서버에서 application.properties의 spring.threads.virtual.ena
 
 고정 시각에 실제 HTTP로 U04를 호출한다. 테스트 전용 MVC 관찰 지점에서 요청 스레드의 Thread.currentThread().isVirtual()을 기록한다. 비활성은 false, 기본 실행은 true여야 한다. 두 서버에서 SC-01의 A는 200 Detail과 준비 완료, 없는 예약은 404 Error가 일치해야 한다. 추가 명령은 0건이다. 요청을 멈춘 뒤 주기 작업의 실행 횟수가 증가하고 컨텍스트 종료 후 새 작업 시작 횟수는 증가하지 않는지 확인한다.
 
+## 서버 설정의 단계별 검증 (#347)
+
+기동 시 타입이 지정된 설정 객체에 일반 설정을 모은다. 먼저 아래 모드와 키의 오류를 모두 모아 검증하고 통과한 경우에만 #345의 SecretInitializer를 호출한다. 업무 서버의 STAYREADY_SECRET_SOURCE 누락은 오류다. 기본값은 키가 없을 때만 적용하며 공백·잘못된 자료형은 거부한다.
+
+| 모드 | 필수 조건과 허용 범위 |
+|---|---|
+| 업무 서버와 기본 Compose | STAYREADY_SECRET_SOURCE는 aws 또는 localstack이다. AWS_REGION은 `[a-z]{2}(-[a-z]+)+-[0-9]+`, STAYREADY_SECRET_ID는 공백이 아닌 문자열이다. localstack은 http://localstack:4566으로 고정한다. 주소 재지정과 평문 자격 주입은 허용하지 않는다. 모의 연동이 없으면 시스템 UTC 시계로 실행하고 모의 URL·가상 시각·제어 활성화는 거부한다. |
+| #332 Compose 시뮬레이션 | localstack과 SIM_NETWORK=compose를 명시한다. MYSQL_HOST=database, MYSQL_PORT=3306과 E2E_CLOCK·E2E_URLS가 필수다. [내부 주소](../simulator/compose.md)대로 pms·housekeeping·access·messaging은 각각 http://simulator:8101부터 8104까지, app은 http://backend:8080만 허용한다. |
+| 로컬 E2E | [실행기](../tools/e2e/stack.py)가 명령행에 STAYREADY_SECRET_SOURCE=test와 server.address=127.0.0.1을 모두 지정하고 실제 바인딩 설정도 일치해야 한다. MYSQL_HOST는 localhost 또는 127.0.0.1이다. SIM_NETWORK는 생략하고 [테스트 구성](../tests/e2e/conftest.py)의 E2E_CLOCK·E2E_URLS와 MYSQL_PWD·E2E_TOKENS를 사용한다. 다섯 URL은 http://127.0.0.1과 1~65535의 명시적 포트만 허용한다. |
+| 독립 테스트 | 테스트 클래스패스의 stayready-unit-test.marker가 있고 시크릿 소스를 지정하지 않은 경우에만 독립 빈 검사와 DB 없는 기동을 허용한다. 필요한 자격과 시계는 테스트별 모의 설정으로 제공한다. 업무 서버에서 환경 변수만으로 이 경로를 선택할 수 없다. |
+
+- DB를 사용하는 모드는 MYSQL_HOST·MYSQL_USER에 공백 없는 문자열, MYSQL_PORT에 1~65535의 정수, MYSQL_DATABASE에 `[A-Za-z0-9_-]+`를 요구한다. MYSQL_POOL_*는 SC-55의 네 기본값과 범위, 최소 유휴 수 ≤ 최대 연결 수를 적용한다. 네 서비스의 HTTP_*_MAX_CONCURRENT와 HTTP_*_PERMIT_TIMEOUT_MS는 SC-56의 기본값과 범위를 따른다.
+- E2E_CLOCK은 UTC 오프셋이 있는 ISO 8601 시각이다. E2E_URLS는 위 다섯 키가 한 번씩 있는 단일 JSON 객체다. 사용자 정보·경로·쿼리·조각을 허용하지 않는다. E2E_CONTROL_ENABLED는 0 또는 1이며 기본 0이다. 1은 로컬 E2E와 독립 테스트에만 허용한다. stayready.workflow.enabled는 true 또는 false다. 모의 연동 시 기본 true이며 비연동 시 스케줄러를 등록하지 않고 명시적인 true를 거부한다.
+- 마지막으로 #345가 검증한 자격 또는 명시적 E2E 입력에서 DB 비밀번호와 both, 모의 연동 시 worker·pms·housekeeping·access·messaging을 확인한다. 제어 사용 시 worker가 필요하다. 비어 있거나 중복된 토큰은 거부한다. 원격 조회를 반복하지 않는다. 실패 시 단계·키 이름·수정 사유만 보고하고 원문과 예외 상세는 숨긴다. DB 풀·스케줄러·업무 요청 처리 전에 실패로 종료한다. 정상 기동 후 SC-11의 지점 조회, SC-36의 접근 제한, SC-41의 발신자 인증을 회귀 검사한다.
+
 ## 시간과 원본
 
 시연 기본값은 설정으로 주입한다. 매 60초와 지점 자정에 당일 입실을 다시 읽는다. 가상 시계로 즉시 실행할 수도 있다. 원본 성공 관측 후 PMS·정비·출입·안내 각각 120초 이상이면 해당 근거는 unknown이다. 조회 실패도 즉시 unknown으로 표시하며 이전 성공 시각을 유지한다. 읽기 시점에도 만료를 반영한다. 동일 스냅샷의 모든 페이지를 읽고 만료나 식별자 변경 시 부분 목록을 버리고 첫 페이지부터 한 번 다시 읽는다. 다시 실패하면 다음 검사까지 보류한다.

@@ -11,36 +11,24 @@ import org.springframework.orm.jpa.JpaTransactionManager
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter
 import org.springframework.transaction.annotation.EnableTransactionManagement
+import stayready.shared.security.application.RuntimeSettings
 import stayready.shared.transaction.application.Transactions
 
 @Configuration(proxyBeanMethods = false)
 @EnableTransactionManagement
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class MySqlConfiguration {
-    private fun Environment.poolSetting(
-        key: String,
-        default: Int,
-        range: IntRange,
-    ): Int {
-        val raw = getProperty(key) ?: return default
-        val value = raw.toIntOrNull()
-        require(value != null && value in range) { "$key must be an integer in $range" }
-        return value
-    }
-
     @Bean
     fun dataSource(env: Environment): HikariDataSource {
-        val host = env.getRequiredProperty("MYSQL_HOST")
-        val port = env.getRequiredProperty("MYSQL_PORT").toInt()
-        val database = env.getRequiredProperty("MYSQL_DATABASE")
-        require(database.matches(Regex("[A-Za-z0-9_-]+")))
+        val settings = RuntimeSettings.from(env)
         return HikariDataSource().apply {
-            maximumPoolSize = env.poolSetting("MYSQL_POOL_MAX_SIZE", 10, 1..Int.MAX_VALUE)
-            minimumIdle = env.poolSetting("MYSQL_POOL_MIN_IDLE", maximumPoolSize, 0..maximumPoolSize)
-            connectionTimeout = env.poolSetting("MYSQL_POOL_CONNECTION_TIMEOUT_MS", 30000, 250..Int.MAX_VALUE).toLong()
-            maxLifetime = env.poolSetting("MYSQL_POOL_MAX_LIFETIME_MS", 1800000, 30000..Int.MAX_VALUE).toLong()
-            jdbcUrl = "jdbc:mysql://$host:$port/$database?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
-            username = env.getRequiredProperty("MYSQL_USER")
+            maximumPoolSize = settings.maximum
+            minimumIdle = settings.minimum
+            connectionTimeout = settings.connectionTimeout.toLong()
+            maxLifetime = settings.lifetime.toLong()
+            jdbcUrl =
+                "jdbc:mysql://${settings.host}:${settings.port}/${settings.database}?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
+            username = settings.user
             password = env.getRequiredProperty("MYSQL_PWD")
         }
     }

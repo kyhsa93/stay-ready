@@ -98,6 +98,41 @@ DB 주소·포트·이름·사용자는 MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, 
 RUN_LOCAL_SECRETS=1 python -B -m pytest tests/secret_startup.py -q
 ```
 
+### 실행 모드별 설정 검증
+
+일반 설정 오류는 시크릿을 조회하기 전에 키별로 함께 보고합니다. 자격 검증에 실패하면 DB 풀과 작업 스케줄러가 시작되지 않습니다. 잘못된 값을 빈 문자열로 두면 오류가 발생하므로 기본값을 쓸 선택 키는 생략하세요.
+
+| 모드 | 필수 설정과 제한 |
+|---|---|
+| 기본 Compose·업무 서버 | 앞의 시크릿 소스·리전·식별자 및 아래 DB 필수 키를 지정합니다. AWS_REGION은 ap-northeast-2와 같은 소문자 리전, STAYREADY_SECRET_ID는 공백이 아닌 문자열입니다. 평문 DB 비밀번호·토큰과 엔드포인트 재지정은 거부합니다. 모의 연동은 꺼져 있습니다. |
+| Compose 시뮬레이션 | localstack, SIM_NETWORK=compose, MYSQL_HOST=database, MYSQL_PORT=3306과 가상 시각 및 내부 주소 5개를 사용합니다. [시뮬레이터 주소](simulator/compose.md)를 참고하세요. |
+| 루프백 통합 테스트 | [실행기](tools/e2e/stack.py)가 명령행에서 test와 서버 주소 127.0.0.1을 지정합니다. MYSQL_HOST는 localhost 또는 127.0.0.1입니다. MYSQL_PWD와 E2E_TOKENS는 격리 환경에서만 주입하며 DB 비밀번호와 역할별 모의 자격을 사용합니다. |
+| 독립 테스트 | 테스트 클래스패스의 표식과 시크릿 소스 생략을 함께 확인합니다. 이 경로에서만 DB 없는 독립 검사를 실행할 수 있습니다. |
+
+아래 정수의 상한은 별도 표기가 없으면 2147483647입니다. HTTP 키의 SERVICE에는 PMS, HOUSEKEEPING, ACCESS, MESSAGING을 각각 대입합니다.
+
+| 키 | 자료형과 허용 범위 | 생략 시 |
+|---|---|---|
+| MYSQL_HOST, MYSQL_USER | 호스트는 [A-Za-z0-9._-]+이고 대소문자와 관계없이 false 금지, 사용자명은 공백 금지 | DB 사용 시 필수 |
+| MYSQL_PORT | 정수 1~65535 | DB 사용 시 필수 |
+| MYSQL_DATABASE | 영문·숫자·밑줄·하이픈 문자열 | DB 사용 시 필수 |
+| MYSQL_POOL_MAX_SIZE | 정수 1 이상 | 10 |
+| MYSQL_POOL_MIN_IDLE | 정수 0부터 최대 연결 수까지 | 최대 연결 수 |
+| MYSQL_POOL_CONNECTION_TIMEOUT_MS | 정수 250 이상 | 30000 |
+| MYSQL_POOL_MAX_LIFETIME_MS | 정수 30000 이상 | 1800000 |
+| HTTP_SERVICE_MAX_CONCURRENT | 정수 1 이상 | 8 |
+| HTTP_SERVICE_PERMIT_TIMEOUT_MS | 정수 0 이상 | 500 |
+| E2E_CLOCK | UTC 오프셋이 있는 ISO 8601 시각 | 모의 연동 시 필수, 그 외 시스템 시계 |
+| E2E_URLS | app·pms·housekeeping·access·messaging 주소를 담은 JSON 객체. 루프백은 http://127.0.0.1 및 포트 1~65535 | 모의 연동 시 필수, 그 외 사용 금지 |
+| E2E_CONTROL_ENABLED | 0 또는 1, 활성화는 로컬 테스트 전용 | 0 |
+| stayready.workflow.enabled | true 또는 false | 모의 연동 시 true, 그 외 false만 허용 |
+
+예를 들어 기본 환경에서 아래 명령은 포트와 풀 크기 오류를 함께 출력하고 실패해야 합니다. 호스트 AWS 설정이나 실제 자격은 필요하지 않습니다.
+
+```sh
+docker compose run --rm --no-deps -e MYSQL_PORT=0 -e MYSQL_POOL_MAX_SIZE=0 backend
+```
+
 ### 로컬에서 개발
 
 JDK 21을 준비하고 저장소 루트에서 다음 명령을 실행합니다. Gradle은 Wrapper가 내려받습니다.

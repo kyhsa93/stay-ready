@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component
 import stayready.shared.http.application.ServiceClient
 import stayready.shared.http.application.ServiceResponse
 import stayready.shared.http.application.fieldText
+import stayready.shared.security.application.RuntimeSettings
 import tools.jackson.databind.json.JsonMapper
 import java.io.IOException
 import java.net.URI
@@ -22,19 +23,17 @@ class HttpServiceClient(
     mapper: JsonMapper,
 ) : ServiceClient,
     AutoCloseable {
-    private val urls = mapper.readTree(env.getProperty("E2E_URLS", "{}"))
+    private val settings = RuntimeSettings.from(env)
     private val worker = mapper.readTree(env.getProperty("E2E_TOKENS", "{}")).takeIf { it.has("worker") }?.fieldText("worker")
 
     private class Limit(
-        env: Environment,
-        service: String,
+        limit: RuntimeSettings.Limit,
     ) {
-        private val prefix = "HTTP_${service.uppercase()}_"
-        val permits = Semaphore((env.getProperty(prefix + "MAX_CONCURRENT")?.toInt() ?: 8).also { require(it > 0) }, true)
-        val waitMillis = (env.getProperty(prefix + "PERMIT_TIMEOUT_MS")?.toInt() ?: 500).also { require(it >= 0) }.toLong()
+        val permits = Semaphore(limit.concurrent, true)
+        val waitMillis = limit.timeout.toLong()
     }
 
-    private val limits = listOf("pms", "housekeeping", "access", "messaging").associateWith { Limit(env, it) }
+    private val limits = settings.limits.mapValues { Limit(it.value) }
     private val timeout = Duration.ofSeconds(5)
     private val http =
         HttpClient
@@ -53,8 +52,8 @@ class HttpServiceClient(
     ): ServiceResponse? {
         val token = worker ?: return null
         return try {
-            val base = urls.fieldText(service)
-            require(base.matches(Regex("http://127[.]0[.]0[.]1:[0-9]+")))
+            val base = settings.urls[service] ?: return null
+            require(settings.simulation || base.matches(Regex("http://127[.]0[.]0[.]1:[0-9]+")))
             val route =
                 (listOf(propertyId) + path).joinToString("/") {
                     require(it.isNotBlank() && it != "." && it != "..")
