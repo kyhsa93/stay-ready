@@ -536,3 +536,7 @@ SC-37·43의 [실제 권한 조회 검사](e2e/test_grant_snapshot_recovery.py)�
 python -B -m pytest -q tests/e2e/check_grant_chain.py
 bash tools/e2e/run.sh -k test_restart_incomplete_grant_scan
 ```
+
+## 지점 잠금 경합 대조 (#458)
+
+SC/AC-02~06에서 지점별 시간대 조회와 예약별 잠금을 함께 사용할 때의 대기 시간을 `python -B -m pytest -qs tests/property_contention.py`로 비교한다. 격리한 MySQL에서 이벤트·배치의 실제 시간대 SQL과 첫 예약의 행 잠금을 5초간 유지하고 동일 예약, 같은 지점 다른 예약, 다른 지점의 세 트랜잭션을 병렬로 보낸다. 서로 다른 예약의 대기 시간은 같은 예약의 절반 미만이어야 한다. 이 검사는 잠금의 영향만 분리하며 전체 업무 처리량, 영업일 전환 및 중복 처리 정합성은 통합 검사가 필요하다.

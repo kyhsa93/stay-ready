@@ -114,8 +114,38 @@ class WebhookDispatchTests {
                 tables(jdbc)
                 HttpServiceClient(MockEnvironment(), JsonMapper()).use { client ->
                     exercise(jdbc, tx, client)
+                    sourceConcurrency(jdbc, tx)
                 }
             }
+        }
+    }
+
+    private fun sourceConcurrency(
+        jdbc: JdbcTemplate,
+        tx: Transactions,
+    ) {
+        val inbox = JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf())
+        val other = event("other-room", 100)
+        for (item in listOf(event("newer", 101), event("older", 100), other.copy(json = other.json.replace("101", "102")))) {
+            assertEquals(Receipt.ACCEPTED, receiver(jdbc, tx).receive(item, now))
+        }
+        val events = inbox.pending(Subscriber.READINESS, now).associateBy { it.eventId }
+        Executors.newSingleThreadExecutor().use { pool ->
+            val consumed =
+                inbox.consume(Subscriber.READINESS, events.getValue("newer"), now) {
+                    pool
+                        .submit {
+                            assertFalse(inbox.consume(Subscriber.READINESS, events.getValue("older"), now) { error("concurrent") })
+                            var applied = false
+                            assertTrue(inbox.consume(Subscriber.READINESS, events.getValue("other-room"), now) { applied = true })
+                            assertTrue(applied)
+                        }.get(5, TimeUnit.SECONDS)
+                }
+            assertTrue(consumed)
+            pool
+                .submit {
+                    assertTrue(inbox.consume(Subscriber.READINESS, events.getValue("older"), now) { error("obsolete") })
+                }.get(5, TimeUnit.SECONDS)
         }
     }
 

@@ -23,7 +23,7 @@ class BatchRepositoryImpl(
     override fun lockBatch(
         propertyId: String,
         checkId: String,
-    ) = load(propertyId, checkId, " FOR UPDATE")
+    ) = load(propertyId, checkId, " FOR UPDATE OF b FOR SHARE OF p")
 
     private fun load(
         propertyId: String,

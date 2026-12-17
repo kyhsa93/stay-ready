@@ -5,6 +5,8 @@ import org.springframework.dao.DataAccessException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 import org.springframework.transaction.TransactionException
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import stayready.delivery.application.Envelope
 import stayready.delivery.application.EventStore
 import stayready.delivery.application.ExternalInbox
@@ -283,12 +285,12 @@ class JdbcEventStore(
             zone =
                 requireNotNull(
                     jdbc.queryForObject(
-                        "SELECT time_zone FROM property WHERE property_id=? FOR UPDATE",
+                        "SELECT time_zone FROM property WHERE property_id=? FOR SHARE",
                         String::class.java,
                         event.propertyId,
                     ),
                 )
-            locked(event)?.takeIf { it == event }
+            if (lockSource(event)) locked(event)?.takeIf { it == event } else null
         }) {
             if (!obsolete(subscriber, event)) {
                 apply(BusinessDay.at(now, zone).date)
@@ -296,6 +298,29 @@ class JdbcEventStore(
                 eventBus.publish(HistoricalWebhookEvent(event))
             }
         }
+    }
+
+    private fun lockSource(event: Envelope): Boolean {
+        check(TransactionSynchronizationManager.isSynchronizationActive())
+        val key =
+            requireNotNull(
+                jdbc.queryForObject(
+                    "SELECT SHA2(JSON_ARRAY(DATABASE(), ?, ?, JSON_EXTRACT(?, '$.sourceId')), 256)",
+                    String::class.java,
+                    event.propertyId,
+                    event.producer,
+                    event.json,
+                ),
+            )
+        if (jdbc.queryForObject("SELECT GET_LOCK(?, 0)", Int::class.java, key) != 1) return false
+        TransactionSynchronizationManager.registerSynchronization(
+            object : TransactionSynchronization {
+                override fun afterCompletion(status: Int) {
+                    check(jdbc.queryForObject("SELECT RELEASE_LOCK(?)", Int::class.java, key) == 1)
+                }
+            },
+        )
+        return true
     }
 
     private fun obsolete(
