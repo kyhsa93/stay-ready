@@ -25,9 +25,21 @@ x-tokens: &tokens '{"worker":"local-worker","pms":"local-pms","housekeeping":"lo
 
 services:
   configure:
+    build: ./simulator
+    entrypoint: ["python", "/compose_mode.py"]
+    user: "0:0"
     environment:
       <<: *settings
+      PYTHONPATH: /app
+    volumes:
+      - mode-data:/run/stayready
+      - ./tools/compose_mode.py:/compose_mode.py:ro
+    healthcheck:
+      disable: true
   database:
+    depends_on:
+      configure:
+        condition: service_completed_successfully
     command: ["mysqld", "--datadir=/simulation/${SIM_MODE}"]
     volumes:
       - simulation-data:/simulation
@@ -43,7 +55,17 @@ services:
     command: ["python", "-m", "simulator.seed"]
     healthcheck:
       disable: true
+  backend:
+    environment:
+      SIM_CLOCK_ORIGIN: !reset null
+      E2E_CLOCK: "${E2E_CLOCK-2026-12-16T15:30:00+09:00}"
+      SIM_PROPERTY_COUNT: "${SIM_PROPERTY_COUNT-3}"
+      SPRING_CONFIG_IMPORT: file:/run/stayready/simulation.properties
+    volumes:
+      - mode-data:/run/stayready:ro
   simulator:
+    volumes:
+      - mode-data:/run/stayready:ro
     depends_on:
       seed:
         condition: service_completed_successfully
@@ -74,4 +96,5 @@ services:
     healthcheck:
       disable: true
 volumes:
+  mode-data:
   simulation-data:

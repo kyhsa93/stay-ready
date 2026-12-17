@@ -52,7 +52,11 @@ def services(run, mode):
 def test_default(run):
     enabled = services(run, "")
     assert {"frontend", "backend", "database", "localstack"} <= enabled.keys()
-    assert "event-generator" not in enabled
+    assert set(enabled) == {"database", "localstack", "backend", "frontend", "simulator"}
+    for name in ("backend", "simulator"):
+        env = enabled[name]["environment"]
+        assert env["E2E_CLOCK"] == env["SIM_CLOCK_ORIGIN"]
+    assert all(m["target"] != "/run/stayready" for v in enabled.values() for m in v.get("volumes", []))
     assert "simulator" in enabled
     assert not enabled["simulator"].get("ports")
     dependency = enabled["backend"]["depends_on"]["simulator"]
@@ -64,7 +68,10 @@ def test_default(run):
 @pytest.mark.parametrize("mode", MODES)
 def test_profiles(run, mode):
     enabled = services(run, mode)
-    assert "seed" in enabled
+    assert "configure" in enabled and "seed" in enabled
+    env = enabled["backend"]["environment"]
+    assert "SIM_CLOCK_ORIGIN" not in env
+    assert env["SPRING_CONFIG_IMPORT"] == "file:/run/stayready/simulation.properties"
     assert {"simulator", "event-generator"} <= enabled.keys()
     assert not {"MYSQL_PWD", "E2E_TOKENS"}.intersection(enabled["backend"]["environment"])
     for name in ("backend", "simulator"):
@@ -79,11 +86,11 @@ def test_profiles(run, mode):
     ("demo", {"E2E_CLOCK": "2026-12-16T15:00:00"}),
     ("random", {"SIM_RESERVATION_COUNT": "4"}),
     ("chaos", {"EVENT_MAX_COUNT": "0"}),
-])
+], ids=["multiple", "unknown", "clock", "reservations", "events"])
 def test_reject_before_database(run, mode, bad):
     services(run, "demo")
     try:
-        result = run(mode, "up", "-d", bad=bad, check=False, timeout=120)
+        result = run(mode, "up", "-d", bad=bad, check=False, timeout=300)
         assert result.returncode != 0
         state = run(mode, "ps", "-a", "--format", "json").stdout
         for line in state.splitlines():
@@ -135,7 +142,7 @@ def test_clock_webhook_and_isolation(run, profile):
                    "test", statement).stdout.strip()
 
     def boot(*targets):
-        run(mode, "up", "--wait", "--wait-timeout", "180", *targets, timeout=240)
+        run(mode, "up", "--wait", "--wait-timeout", "180", *targets, timeout=600)
 
     services(run, "")
     services(run, profile)

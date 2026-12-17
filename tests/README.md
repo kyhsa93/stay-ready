@@ -354,6 +354,8 @@ SC-36·39·40 및 AC-36·39·40의 [웹훅 접근 검사](kotlin/ComposeWebhookS
 
 ### Compose 기동 범위 (#332)
 
+Compose integration의 startup 작업은 시크릿 및 브라우저 검사와 병렬로 이 파일 전체를 실행한다. 기본·단일·반복 기동 3건, 테스트 구성 3건, 오류 차단 5건, 가상 자정과 웹훅·격리 3건을 JUnit 이름으로 대조한다. 필수 사례의 누락과 건너뜀은 실패다.
+
 Python 3.11 이상과 pytest, Docker Compose v2가 필요하다. 루트에서 `python -B -m pytest tests/compose_startup.py -q`로 SC-01·11의 단일 예제 구성과 SC-13·14·39의 테스트 전용 설정, 포트 격리와 생성기 의존 조건을 검사한다. 기존 COMPOSE_PROFILES와 --profile 지정에도 일반 실행의 서비스 목록은 같다.
 
 `RUN_SIM_STARTUP=1 python -B -m pytest tests/compose_startup.py -q`로 실제 기동을 검사한다. test_repeat_default는 새 프로젝트에서 예제 예약의 버전을 바꾸고 두 차례 종료·재기동한다. 종료 후 네트워크와 컨테이너가 남지 않고 재기동 시 상시 서비스 5개가 새 네트워크에 연결되며 예제 5건과 수정한 버전이 유지돼야 한다. 시뮬레이션은 별도 프로젝트에 `-f compose.yaml -f tests/compose.simulation.yaml`과 SIM_MODE를 적용한다. 잘못된 설정 5건은 DB 기동 전에 거부한다. 종료 후 테스트 프로젝트의 볼륨만 제거한다.
@@ -407,6 +409,10 @@ HTTP 호출자 최대 8개, 앱 힙 384MiB, Hikari 풀 2개를 사용한다. 1,0
 
 후보 적용 후 워커·풀·수신 복구 8건도 통과했다. 릴레이 1,000건은 초당 41.96건, 대기 p95 22,576ms, 풀 및 릴레이 동시 최대 2였다.
 
+### 서버 유휴 쿼리 (#441)
+
+SC/AC-01·11·36·41은 `RUN_IDLE_DB=1 python -B -m pytest -qs tests/idle_backend.py`로 확인한다. 별도 프로젝트에서 단계마다 6초 안정화 후 10초간 MySQL 전역 카운터를 측정한다. 구간 양끝에서 미전달 이벤트가 0건인지 확인한다. 모의 서비스만 기동한 구간 대비 서버 추가 후 초당 SELECT 증가량이 80회 미만이어야 한다. 측정값은 전체 DB의 구간 차이이며 개별 처리기 호출 수는 별도 검사한다.
+
 ### 웹훅 적체와 재시작 (#264)
 
 REQ-08 · SC-40·41 · TC-40·41의 추가 회귀 검사다. Java 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.WebhookBatchTests --rerun-tasks`로 실행한다. 별도 Testcontainers MySQL에 동일 시각 가상 이벤트 1,000건을 넣고 앞 200건의 원본을 조회 불가로 설정한다. 첫 정상 건 0201까지 대기 목록 SELECT 횟수와 JDBC 반환 행 합계·최댓값을 `build/test-results/test/TEST-stayready.WebhookBatchTests.xml`의 pending queries에서 확인한다. 물리 스캔 행은 측정하지 않는다. 이 표본에서는 배치당 최대 200행과 전체 1,000행 미만 반환을 검사한다. 이후 0205 이후 건의 수신 확인을 미리 채우고 두 소비자와 새로 구성한 작업자가 0201~0204를 각각 한 번만 반영하는지 확인한다.
@@ -424,6 +430,10 @@ REQ-08 · SC-40·41 · TC-40·41의 추가 회귀 검사다. Java 21과 Docker�
 ### 모의 원본의 재확인 시각 (#369)
 
 SC-02·15 / AC-02·15에서 가상 시계로 PMS와 정비 원본을 두 번 읽는다. Compose에서는 4분이 지난 후에도 성공한 재조회 시각을 사용하고 원본 버전과 검수 미완료 상태를 유지한다. 고정 시계에서는 명시된 과거 관측을 보존한다. 저장소 루트에서 E2E 의존성을 설치한 뒤 `python -B -m pytest tests/source_observation.py -q`로 실행한다.
+
+### 모의 서비스 유휴 연결 (#440)
+
+SC/AC-11·36·39·41은 `RUN_IDLE_DB=1 python -B -m pytest -qs tests/idle_simulator.py`로 확인한다. 별도 프로젝트에서 단계마다 6초 안정화 후 10초간 MySQL 전역 카운터를 측정한다. 구간 양끝에서 미전달 이벤트가 0건인지 확인한다. 10초 동안 측정과 상태 검사를 포함한 연결 증가량이 60회 미만이어야 한다.
 
 ### 생성 제어와 격리 초기화 (#340)
 
@@ -476,7 +486,7 @@ RUN_DEFAULT_SEED=1 RUN_PROFILE_CHECK=1 python -B -m pytest -qs tests/profile_che
 
 | 모드 | 원본과 전달 | 운영 화면과 효과 |
 | --- | --- | --- |
-| 기본 | 모의 서비스와 생성기 없음 | 기존 #339 시점 예약 0건. #385부터 두 지점의 당일 예제 확인 |
+| 기본 | 모의 서비스 실행, 생성기 없음 | 빈 볼륨 첫 기동 시 서울 3건·부산 2건. 기존 볼륨은 [예제 진단](../tools/examples.sql) 참고 |
 | demo | 생성기 재시작 후에도 정비 고장 1건, 수신 1건 | 승인 전 신규 안내 0건, 승인 후 1203호 권한 회수와 1205호 안내 성공 1건, 준비 완료 |
 | random | A·R001 취소 2건, 전달 시도 2건, 수신 2건 | 입실 대상 0건, 신규 안내 0건 |
 | chaos | 같은 순번·대상 및 15시 30분 02초·04초 계획, 전달 시도 4건, 수신 2건 | 입실 대상 0건, 신규 안내 0건 |

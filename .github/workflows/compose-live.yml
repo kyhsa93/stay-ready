@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [secrets, profiles]
+        suite: [secrets, profiles, startup]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v5
@@ -43,21 +43,40 @@ jobs:
         env:
           RUN_LOCAL_SECRETS: '1'
         run: python -B -m pytest -q --tb=no --no-summary --show-capture=no --junitxml=results.xml tests/secret_startup.py
-      - name: 기본 예제 반복 기동과 격리 시뮬레이션 검증
-        if: matrix.suite == 'profiles'
+      - name: 기동 구성과 오류 차단 및 가상 시계 검증
+        if: matrix.suite == 'startup'
         env:
           RUN_SIM_STARTUP: '1'
+        run: |
+          SIM_MODE=demo docker compose -f compose.yaml -f tests/compose.simulation.yaml build
+          python -B -m pytest -q --tb=no --no-summary --show-capture=no --junitxml=results.xml tests/compose_startup.py
+      - name: 기본 예제와 격리 시뮬레이션 검증
+        if: matrix.suite == 'profiles'
+        env:
           RUN_PROFILE_CHECK: '1'
           RUN_DEFAULT_SEED: '1'
         run: |
           shopt -s nullglob
-          python -B -m pytest -q --tb=no --no-summary --show-capture=no --junitxml=results.xml tests/compose_startup.py::test_single_configuration tests/compose_startup.py::test_repeat_default tests/profile_check.py tests/example_*.py
+          python -B -m pytest -q --tb=no --no-summary --show-capture=no --junitxml=results.xml tests/profile_check.py tests/example_*.py
       - name: 검사 누락 및 건너뜀 확인
+        env:
+          SUITE: ${{ matrix.suite }}
         run: |
           python - <<'PY'
+          import os
           from xml.etree import ElementTree
           cases = ElementTree.parse("results.xml").findall(".//testcase")
           if not cases or any(case.find("skipped") is not None for case in cases):
               raise SystemExit("실제 Compose 검사 누락 또는 건너뜀")
+          if os.environ["SUITE"] == "startup":
+              required = {"test_default", "test_single_configuration", "test_repeat_default"}
+              for mode in ("demo", "random", "chaos"):
+                  required.add(f"test_profiles[{mode}]")
+                  required.add(f"test_clock_webhook_and_isolation[{mode}]")
+              for reason in ("multiple", "unknown", "clock", "reservations", "events"):
+                  required.add(f"test_reject_before_database[{reason}]")
+              missing = required - {case.get("name") for case in cases}
+              if missing:
+                  raise SystemExit(f"필수 기동 검사 누락 {sorted(missing)}")
           print(f"실행한 검사 {len(cases)}건")
           PY

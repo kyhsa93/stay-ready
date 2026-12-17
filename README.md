@@ -8,7 +8,7 @@
 
 ## 빠른 실행
 
-Docker 엔진과 Compose v2를 준비하고 저장소 루트에서 실행합니다. 기본 포트 3000과 8080이 비어 있어야 합니다. 호스트에 Node.js, npm, JDK를 설치할 필요가 없습니다. 첫 빌드는 Node.js 24와 Temurin 21 이미지 및 잠금 파일에 지정된 npm 패키지와 Gradle 의존성을 내려받습니다.
+Docker 엔진과 Compose v2.17 이상을 준비하고 저장소 루트에서 실행합니다. 기본 포트 3000과 8080이 비어 있어야 합니다. 호스트에 Node.js, npm, JDK를 설치할 필요가 없습니다. 첫 빌드는 Node.js 24와 Temurin 21 이미지 및 잠금 파일에 지정된 npm 패키지와 Gradle 의존성을 내려받습니다.
 
 ```sh
 docker compose up --build --wait
@@ -19,8 +19,10 @@ MySQL이 준비되고 LocalStack 내부에서 가상 시크릿 등록이 성공�
 
 ```sh
 curl -fsS http://127.0.0.1:8080/actuator/health
-curl -fsS http://127.0.0.1:3000/api/v1/properties
+docker compose exec -T frontend node /check-api.mjs
 ```
+
+화면의 `healthy`는 페이지 응답 상태입니다. 위의 단발성 지점 조회는 Next.js에서 백엔드까지 연결해 응답 형식을 검사합니다. 401은 운영자 토큰, 403은 지점 권한, 502는 백엔드 연결 상태를 확인하세요. 실패하면 명령이 0이 아닌 코드로 종료합니다. 외부 포트를 변경해도 같은 명령을 사용합니다.
 
 기본 구성은 내부 가상 PMS·정비·출입·안내 서비스와 연동합니다. 무작위 사건은 생성하지 않습니다. 예제 구성 하나만 사용하며 별도 프로필 선택은 필요하지 않습니다.
 
@@ -45,6 +47,14 @@ docker compose up --build --wait
 [상세 시연 순서와 예상 화면](docs/demo.md) · [승인 취소와 후보 선점 검증](docs/operator-demo.md)
 
 실습이 끝나면 `docker compose down`으로 종료합니다. 처리 결과와 최초 기동일의 입실 시각(한국 시간 16시)은 같은 볼륨에 유지됩니다. 기존 볼륨에는 예제가 자동으로 추가되지 않습니다.
+
+지점만 보이거나 예약이 비어 있다면 [예제 진단](tools/examples.sql)으로 입실 목록과 가상 원본을 읽기 전용으로 대조합니다. 아래 명령은 기본 프로젝트에서 실행합니다. 별도 프로젝트는 `docker compose` 뒤에 `-p "$project"`를 추가하세요.
+
+```sh
+docker compose exec -T database sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u stayready stayready' < tools/examples.sql
+```
+
+`today`는 예제 5건과 원본의 서울 입실일이 모두 오늘인 상태입니다. 이미 승인한 예약도 포함합니다. `empty`는 기존 DB에 예약이 없고 `past`는 입실일이 지난 상태입니다. `incomplete`나 `date-mismatch`는 예제 일부가 없거나 날짜가 다르다는 뜻입니다. 기존 볼륨에 SQL을 다시 적용하지 마세요.
 
 **당일 예약이 없거나 처음부터 다시 실습하려면** 기존 프로젝트를 종료하고 새 프로젝트 이름으로 실행합니다. 기존 볼륨은 유지됩니다.
 
@@ -143,9 +153,9 @@ Compose는 호스트 AWS 설정을 사용하지 않습니다. 포트를 공개�
 
 DB 주소·포트·이름·사용자는 MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER로 별도 설정합니다. 모의 서비스 연동에는 tokens 안에 worker, pms, housekeeping, access, messaging을 추가합니다. 토큰은 역할마다 서로 다른 값이 필요합니다. Spring 설정 치환을 막기 위해 비밀번호와 토큰에 `${...}` 형식을 사용하지 마세요. [시크릿 계약](docs/design.md#서버-기동-시-시크릿-조회-345)을 참고하세요.
 
-서버는 시작할 때 한 번 조회합니다. LocalStack에서 가상 값을 바꿨다면 `docker compose restart backend`로 다시 읽습니다. 운영자 토큰 변경 시 Next.js도 같은 값으로 설정해야 합니다. 전체 환경을 내렸다가 올리면 초기화 작업이 Compose 입력값으로 다시 등록합니다. 조회 실패 시 서버는 기동을 중단합니다. `docker compose ps -a`와 `docker compose logs backend localstack`으로 준비 상태와 오류 분류를 확인합니다. 로그나 시크릿 원문은 공유하지 마세요.
+서버는 시작할 때 한 번 조회합니다. LocalStack에서 가상 값을 바꿨다면 `docker compose restart backend`로 다시 읽습니다. Compose의 `STAYREADY_OPERATOR_TOKEN`을 변경했다면 같은 프로젝트에서 `docker compose up --wait`으로 전체 구성을 갱신합니다. LocalStack이 다시 만들어지면 Compose가 등록 완료 후 서버를 재시작하고 Next.js에도 변경된 설정이 적용됩니다. 아래 지점 조회로 확인하세요. 실행 중인 서버는 토큰을 주기적으로 읽지 않습니다. 전체 환경을 내렸다가 올리면 초기화 작업이 Compose 입력값으로 다시 등록합니다. 조회 실패 시 서버는 기동을 중단합니다. `docker compose ps -a`와 `docker compose logs backend localstack`으로 준비 상태와 오류 분류를 확인합니다. 로그나 시크릿 원문은 공유하지 마세요.
 
-LocalStack만 재시작해도 컨테이너 내부 훅이 Compose 설정으로 가상 시크릿을 다시 등록합니다. LocalStack에서만 변경한 값은 유지되지 않습니다. 실행 중인 서버는 기존 설정을 계속 사용합니다. 서버를 다시 시작하려면 먼저 LocalStack이 `healthy`인지 확인하세요. 훅이 실패하면 새 서버와 모의 서비스가 시작되지 않습니다. 같은 프로젝트와 기존 DB 비밀번호로 아래 명령을 실행해 상태를 확인하세요.
+`docker compose restart --no-deps localstack`으로 LocalStack만 재시작해도 컨테이너 내부 훅이 Compose 설정으로 가상 시크릿을 다시 등록합니다. LocalStack에서만 변경한 값은 유지되지 않습니다. 실행 중인 서버는 기존 설정을 계속 사용합니다. 서버를 다시 시작하려면 먼저 LocalStack이 `healthy`인지 확인하세요. 훅이 실패하면 새 서버와 모의 서비스가 시작되지 않습니다. 같은 프로젝트와 기존 DB 비밀번호로 아래 명령을 실행해 상태를 확인하세요.
 
 ```sh
 docker compose up --wait
