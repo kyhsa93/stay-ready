@@ -1,0 +1,18 @@
+:root {
+  --sr-ink: #172b40;
+  --sr-muted: #456078;
+  --sr-action: #005cac;
+  --sr-ready: #006649;
+  --sr-watch: #944200;
+  --sr-urgent: #a51d29;
+  --sr-surface: #fff;
+  --sr-border: #d4e0ec;
+  --sr-space-xs: 4px;
+  --sr-space-sm: 8px;
+  --sr-space-md: 12px;
+  --sr-space-lg: 16px;
+  --sr-space-xl: 24px;
+  --sr-space-xxl: 32px;
+  --sr-radius: 8px;
+  --sr-target: 44px;
+}
