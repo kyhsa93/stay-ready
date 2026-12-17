@@ -65,7 +65,7 @@ docker compose -p "$project" ps
 
 ### 검토 자료
 
-- [검증 보고서](docs/verification.md)와 [테스트별 재현 명령](tests/README.md)
+- [검증 보고서](docs/verification.md)와 [테스트별 재현 명령](tests/README.md) · [제출 점검 기록](docs/submission.md)
 - [MVP 범위와 운영 전환 조건](docs/limitations.md), [AI 활용과 검토 사례](docs/ai-usage.md)
 - [제품 Wiki](https://github.com/kyhsa93/stay-ready/wiki)와 [이슈 및 변경 이력](https://github.com/kyhsa93/stay-ready/issues?q=is%3Aissue)
 
