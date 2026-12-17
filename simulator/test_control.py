@@ -114,3 +114,32 @@ def test_pause(env, outcome):
             env.request("access", "GET", P + path, actor="worker").json()["status"]
             == "succeeded"
         )
+
+
+def test_pms_rejects_invalid_or_overlapping_changes(env):
+    seed(env)
+    env.sql(
+        """INSERT INTO mock_reservation VALUES
+        ('p1','B',1,1,'confirmed','standard','2026-12-17 07:00:00',
+         '2026-12-17','2026-12-19',UTC_TIMESTAMP())"""
+    )
+    env.sql(
+        """INSERT INTO mock_assignment(property_id,reservation_id,room_id,starts_on,ends_on,origin)
+        VALUES ('p1','B','1205','2026-12-17','2026-12-19','import')"""
+    )
+    tables = ("mock_reservation", "mock_assignment", "event_outbox")
+    before = env.snapshot(*tables)
+    target = dict(propertyId="p1", reservationId="A", expectedReservationVersion=12)
+    with running(Runtime(dict(env.variables, E2E_CONTROL_ENABLED="1"))):
+        for action, changes in (
+            ("change-reservation", dict(checkInAt="2026-12-16T07:00:00Z")),
+            ("change-reservation", dict(checkInAt="2026-12-16T16:30:00")),
+            ("change-reservation", dict(checkInAt="2026-12-16T16:30:00Z")),
+            ("change-assignment", dict(roomId="1203")),
+            ("change-assignment", dict(roomId="1205")),
+            ("cancel-reservation", dict(expectedReservationVersion=12.0)),
+            ("cancel-reservation", dict(roomId="1203")),
+        ):
+            response = control(env, action, service="pms", **(target | changes))
+            assert response.status_code == 400, response.text
+        assert env.snapshot(*tables) == before
