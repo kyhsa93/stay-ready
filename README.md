@@ -174,3 +174,9 @@ docker compose up --build --wait backend
 ```
 
 빌드에는 임의 포트에서 실제 HTTP 응답을 확인하는 테스트가 포함됩니다. 위의 curl 명령으로 확인하고 docker compose down으로 종료합니다.
+
+### 평가자 전용 효과 검증 화면
+
+운영자 화면과 별개로 로컬 평가자 인스턴스를 실행합니다. 가상 실행 데이터와 해당 지점의 평가자 자격이 준비된 모의 백엔드가 필요합니다. 기본 Compose는 운영자 전용이며 평가 자격을 발급하지 않습니다.
+
+frontend에서 제품 빌드 후 STAYREADY_API_ORIGIN을 모의 서버 주소(예: http://127.0.0.1:8080)로 지정합니다. 서버 환경의 STAYREADY_EVALUATOR_TOKEN에 모의 평가자 값만 설정하고 STAYREADY_OPERATOR_TOKEN은 해제합니다. `npm run start -- --hostname 127.0.0.1 --port 3101`로 시작하고 브라우저에서 `http://127.0.0.1:3101/evaluation-runs/run1`을 엽니다. run1은 준비한 실행 ID로 바꿉니다. 두 자격이 함께 있거나 평가 자격이 없으면 403을 반환합니다. 가상 표본과 거부 응답은 `npx playwright test evaluation.spec.ts`로 확인할 수 있습니다.

@@ -1,4 +1,5 @@
 import { startCheck } from "./recheck";
+import { sample } from "./evaluation";
 import { checkHistoryDetail, mockHistory } from "./history";
 import { recover } from "./recovery";
 import { mockProperties } from "./properties";
@@ -11,6 +12,14 @@ for (const scenario of scenarios) {
     test(id, async ({ page }, info) => {
       await page.setViewportSize({ width, height });
       await mockProperties(page);
+      if (scenario.name.startsWith("evaluation-"))
+        await page.route("**/api/v1/evaluation-runs/run1", (route) =>
+          route.fulfill(
+            scenario.name === "evaluation-denied"
+              ? { status: 403, json: {} }
+              : { json: sample(scenario.name === "evaluation-zero") },
+          ),
+        );
       const responses = new Map<string, { status: number; json: object }>([
         [
           "empty-properties",

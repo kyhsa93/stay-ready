@@ -12,6 +12,12 @@ JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.IoBoundar
 
 SC-55 → AC-55 → [PoolRecoveryTests](kotlin/PoolRecoveryTests.kt)를 Docker와 JDK 21에서 `cd backend && ./gradlew test --tests stayready.PoolRecoveryTests`로 실행한다. defaultBudget과 invalidSettings는 기본값과 잘못된 입력 거부를 검사한다. concurrentReadAndWorkerRecover는 MySQL 연결 두 개를 모두 점유한 상태에서 당일 예약 조회와 정비 검사 명령을 동시에 실행한다. 두 요청의 획득 실패 후 점유를 해제하고 같은 서버에서 준비 완료 조회, 주의 단계 처리와 재검사 후 알림 이벤트 한 건을 확인한다. 모의 원본과 서울 시각 14시 00분 01초를 사용한다.
 
+## 평가 실행 사전 검증 (#303)
+
+SC-19 · AC-19 · U11의 [화면 관측 예시](operator_ui/test_evaluation.py)를 [TC-19 정답표](../docs/requirements.md#지표-검산)와 대조한다. 루트에서 `python -B -m pytest tests/operator_ui/test_evaluation.py -q` 정상 15건 통과, `SR_SAMPLE=invalid python -B -m pytest tests/operator_ui/test_evaluation.py -q` 오류 15건 실패를 기대한다.
+
+평가자가 실행 ID로 열면 표본 10건과 두 운영 방식이 구분되고 예외 중심 방식의 다섯 지표는 8/10, 80/100, 2/4, 1/4, 1/6이다. 분모 0은 산출 불가다. 별도 경계 표본에서는 취소 D 제외 정시 완료 2/3과 A 오안내·C 미탐을 확인한다. 운영자 403과 일부 지점 평가자 404에는 기존 결과가 없어야 한다. 구현 후 키보드로 실행을 열고 결과·분모 0·거부 화면에서 제목, 이름 있는 비교 표와 오류 알림, 좁은 화면의 가림 여부를 브라우저 및 ARIA로 확인한다.
+
 ## 당일 집계 사전 검증 (#287)
 
 [정적 인수 예시](operator_ui/test_summary.py)에서 SC-01·07 → AC-01·07의 준비 여부와 우선순위 분리, SC-11 → AC-11의 긴급 필터 진입과 전체 집계 유지, SC-13 → AC-13의 서울 자정 갱신 및 조회 실패를 확인한다. 저장소 루트에서 `python -B -m pytest tests/operator_ui/test_summary.py -q`로 정상 예시 6건 통과, `SR_SAMPLE=invalid python -B -m pytest tests/operator_ui/test_summary.py -q`로 위반 예시 6건 실패를 확인한다. 실제 화면과 요청은 구현 후 별도로 검증한다.
