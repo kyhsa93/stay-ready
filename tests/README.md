@@ -32,6 +32,12 @@ SC-01·08·11 · AC-01·08·11의 test_visible_state와 test_retry_replaces_fail
 
 SC-53 → AC-53 → [InboxRecoveryTests](kotlin/InboxRecoveryTests.kt)의 `isolatedRetriesSurviveRestart`는 실패 롤백, 다른 구독자와 예약, 재시도 경계, 격리와 단건 해제를 검사한다. `olderWebhookCannotReplaceRecoveredVersion`은 웹훅 재시도 시 구버전의 효과가 없는지 확인한다. JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.InboxRecoveryTests`로 실행한다.
 
+### 운영 경로의 화면과 키보드 (#297)
+
+SC-01·02·03 / AC-01·02·03의 [화면 관측 예시](operator_ui/test_responsive.py)는 [화면 검토 기준](../docs/ui-review.md)의 여섯 크기에서 가로 넘침·잘림·버튼 겹침·모달 이탈과 axe 위반을 구분한다. SC-01은 키보드로 정상 예약을 열고 승인 없이 목록으로 복귀한다. SC-02·03은 키보드로 후보 선택 후 승인 검토, 취소와 승인 사이의 Tab 순환, Escape 후 초점 복귀, 재진입과 승인 한 번을 확인한다. SC-03은 409 뒤 기존 선택을 지우고 후보를 다시 읽으며 자동 승인하지 않는다.
+
+루트에서 `python -B -m pytest tests/operator_ui/test_responsive.py -q`로 정상 18건 통과, 앞에 `SR_SAMPLE=invalid`를 붙이면 위반 18건 실패를 기대한다. 관측값을 모의한 사전 단언이다. 실제 브라우저에서는 각 크기에서 같은 경로를 키보드만으로 실행하고 레이아웃 및 axe 결과를 별도로 기록한다.
+
 ## 당일 목록 사전 검증 (#288)
 
 [정적 인수 예시](operator_ui/test_arrivals.py)에서 SC-01·07 → AC-01·07의 준비 상태와 정비 지연 우선순위, SC-11 → AC-11의 필터 변경과 커서 초기화·상세 복귀·빈 결과·200건 목록 선택, SC-13 → AC-13의 당일 유효 예약만 표시하는 조건을 확인한다. 저장소 루트에서 `python -B -m pytest tests/operator_ui/test_arrivals.py -q`로 정상 예시 10건 통과, `SR_SAMPLE=invalid python -B -m pytest tests/operator_ui/test_arrivals.py -q`로 위반 예시 10건 실패를 확인한다. 실제 화면과 요청은 구현 후 별도로 검증한다.
