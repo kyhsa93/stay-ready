@@ -10,6 +10,12 @@ SC-55 → AC-55 → [PoolRecoveryTests](kotlin/PoolRecoveryTests.kt)를 Docker�
 
 SC-53 → AC-53 → [InboxRecoveryTests](kotlin/InboxRecoveryTests.kt)의 `isolatedRetriesSurviveRestart`는 실패 롤백, 다른 구독자와 예약, 재시도 경계, 격리와 단건 해제를 검사한다. `olderWebhookCannotReplaceRecoveredVersion`은 웹훅 재시도 시 구버전의 효과가 없는지 확인한다. JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.InboxRecoveryTests`로 실행한다.
 
+## 조회 수명 사전 검증 (#284)
+
+SC-11 · AC-11의 test_late_property_response와 test_request_identity는 늦은 지점 응답 폐기와 조회 키별 중복 방지를 검사한다. SC-06 · AC-06의 test_cancel_invalidates_all_pages와 test_poll_stops는 취소 후 잔존 데이터와 종료 후 요청을 탐지한다. SC-13 · AC-13의 test_reconnect_reads_current_day는 날짜 변경 후 재접속 시 당일 목록을 대조한다.
+
+`python -B -m pytest tests/operator_ui/test_cache.py -q`는 정상 9건 통과, 같은 명령 앞에 `SR_SAMPLE=invalid`를 붙이면 위반 9건 실패를 기대한다. 정적 관측 예시의 검출력만 확인하며 실제 제품 동작은 구현 후 별도로 검사한다.
+
 ## 구현 전 검증
 
 저장소 루트에서 pytest 환경을 사용한다. [설치 방법](e2e/README.md)의 가상 환경에서 아래 명령을 실행한다.
