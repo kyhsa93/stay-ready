@@ -1,4 +1,25 @@
 export const scenarios = [
+  ...Object.entries({
+    fault: "추천 객실 1205호",
+    empty: "대체 가능 객실 없음",
+    mismatch: "예약 정보가 일치하지 않습니다.",
+    error: "다시 조회",
+    gone: "변경 건을 찾을 수 없습니다.",
+  }).map(([id, ready]) => ({
+    name: "change-" + id,
+    path: "/properties/ga/arrivals/" + id + "/room-changes/" + id,
+    ready,
+  })),
+  {
+    name: "change-selected",
+    path: "/properties/ga/arrivals/fault/room-changes/fault",
+    ready: "승인 대상 · 1205호",
+  },
+  {
+    name: "change-inactive",
+    path: "/properties/ga/arrivals/A/room-changes/old",
+    ready: "현재 활성 변경이 아닙니다.",
+  },
   { name: "home", path: "/", ready: "지점 나" },
   { name: "arrivals", path: "/properties/ga/arrivals", ready: "예약 A" },
   {

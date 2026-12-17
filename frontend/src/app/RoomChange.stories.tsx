@@ -1,0 +1,34 @@
+import type { Meta, StoryObj } from "@storybook/nextjs-vite";
+import { ChangeView } from "./RoomChange";
+import "./style.css";
+const meta = {
+  component: ChangeView,
+  title: "운영/객실 변경",
+  args: {
+    reason: "고장",
+    roomId: "1203",
+    version: 12,
+    onRefresh: () => {},
+    change: {
+      reservationId: "A",
+      stage: "review",
+      blockedReason: null,
+      operations: [],
+      proposals: [
+        {
+          id: "P",
+          roomId: "r5",
+          roomLabel: "1205호",
+          expectedReservationVersion: 12,
+          status: "pending",
+        },
+      ],
+    },
+  },
+} satisfies Meta<typeof ChangeView>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+export const Review: Story = {};
+export const Empty: Story = {
+  args: { change: { ...meta.args.change, proposals: [] } },
+};

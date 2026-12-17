@@ -1,4 +1,5 @@
 "use client";
+import { RoomChange } from "./RoomChange";
 import Link from "next/link";
 import { useOperatorQuery, type StayReady } from "@/shared/api";
 import { Badge, QueryState } from "@/shared/ui";
@@ -120,10 +121,14 @@ export function DetailView({
 }
 export function ReservationDetail({
   propertyId,
+  search,
+  changeId,
   reservationId,
   timeZone,
 }: {
   propertyId: string;
+  search: string;
+  changeId?: string;
   reservationId: string;
   timeZone: string;
 }) {
@@ -155,5 +160,44 @@ export function ReservationDetail({
   }
   if (state.status !== "success" || state.data.reservationId !== reservationId)
     return <QueryState state="failed" onRetry={refresh} />;
-  return <DetailView detail={state.data} timeZone={timeZone} />;
+  const detail = state.data;
+  if (changeId)
+    return detail.activeRoomChangeId === changeId ? (
+      <RoomChange
+        detail={detail}
+        propertyId={propertyId}
+        changeId={changeId}
+        reason={
+          detail.reasonCodes
+            .map((code) => reasons.get(code) ?? code)
+            .join(" · ") ||
+          detail.recommendedAction ||
+          "변경 사유 미확인"
+        }
+        refreshDetail={refresh}
+      />
+    ) : (
+      <section role="alert">현재 활성 변경이 아닙니다.</section>
+    );
+  return (
+    <>
+      {detail.activeRoomChangeId && (
+        <Link
+          prefetch={false}
+          href={
+            "/properties/" +
+            encodeURIComponent(propertyId) +
+            "/arrivals/" +
+            encodeURIComponent(reservationId) +
+            "/room-changes/" +
+            encodeURIComponent(detail.activeRoomChangeId) +
+            search
+          }
+        >
+          객실 변경 확인 →
+        </Link>
+      )}
+      <DetailView detail={detail} timeZone={timeZone} />
+    </>
+  );
 }

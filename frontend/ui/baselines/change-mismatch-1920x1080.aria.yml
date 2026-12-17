@@ -1,0 +1,10 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - link "← 예약 상세":
+    - /url: /properties/ga/arrivals/mismatch
+  - text: 지점 가 · Asia/Seoul
+  - heading "객실 변경" [level=1]
+  - alert: 예약 정보가 일치하지 않습니다.
+- alert

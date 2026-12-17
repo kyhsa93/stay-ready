@@ -1,0 +1,33 @@
+.body {
+  overflow-wrap: anywhere;
+  max-width: 760px;
+}
+.body p {
+  margin: 12px 0;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 12px;
+  background: #f3f7fc;
+  border: 1px solid #becddd;
+  border-radius: 8px;
+  margin: 12px 0;
+  cursor: pointer;
+  font-weight: 700;
+}
+.choice:has(input:checked) {
+  border-color: var(--sr-action);
+  color: var(--sr-action);
+}
+.choice input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--sr-action);
+}
+.choice:focus-within {
+  outline: 3px solid var(--sr-action);
+  outline-offset: 2px;
+}

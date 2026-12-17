@@ -32,6 +32,40 @@ export async function mockProperties(page: Page) {
         },
       });
     }
+    if (url.pathname.includes("/room-changes/")) {
+      const id = url.pathname.split("/").at(-1);
+      if (id === "error" || id === "gone")
+        return route.fulfill({
+          status: id === "gone" ? 404 : 503,
+          json: { code: "failure", message: "retry" },
+        });
+      return route.fulfill({
+        json: {
+          reservationId: id === "mismatch" ? "A" : id,
+          stage: "review",
+          blockedReason: null,
+          operations: [
+            {
+              kind: "access-revocation",
+              status: "in-flight",
+              lastUpdatedAt: "2026-12-16T15:31:00+09:00",
+            },
+          ],
+          proposals:
+            id === "empty"
+              ? []
+              : [
+                  {
+                    id: "P",
+                    roomId: "r5",
+                    roomLabel: "1205호",
+                    expectedReservationVersion: 1,
+                    status: "pending",
+                  },
+                ],
+        },
+      });
+    }
     const detail = url.pathname.match(/\/arrivals\/([^/]+)$/);
     if (detail) {
       const id = detail[1];
@@ -59,10 +93,23 @@ export async function mockProperties(page: Page) {
           checkInAt: "2026-12-16T16:00:00+09:00",
           lastCheckedAt: "2026-12-16T15:30:00+09:00",
           reservationVersion: 1,
-          activeRoomChangeId: null,
+          activeRoomChangeId: [
+            "fault",
+            "empty",
+            "error",
+            "mismatch",
+            "gone",
+          ].includes(id)
+            ? id
+            : null,
           readiness: ready ? "ready" : "not-ready",
           priority: ready ? "normal" : "urgent",
-          reasonCodes: reason ? [reason] : [],
+          reasonCodes:
+            id === "fault" || id === "empty"
+              ? ["fault"]
+              : reason
+                ? [reason]
+                : [],
           recommendedAction: ready
             ? null
             : unknown
