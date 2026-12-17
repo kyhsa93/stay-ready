@@ -7,9 +7,9 @@ import stayready.change.domain.GrantReview
 import stayready.change.domain.PriorGrant
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.command.ScheduleOperationCommand
+import stayready.shared.arrival.application.ArrivalLock
 import stayready.shared.cqrs.application.CommandBus
 import stayready.shared.cqrs.application.CommandHandler
-import stayready.shared.transaction.application.Transactions
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.Instant
@@ -19,13 +19,13 @@ import java.time.Instant
 class RevokeGrantsCommandHandler(
     private val reviews: GrantReviewSources,
     private val commandBus: CommandBus,
-    private val tx: Transactions,
+    private val arrivalLock: ArrivalLock,
     private val clock: Clock,
     private val mapper: JsonMapper,
 ) : CommandHandler<RevokeGrantsCommand, RevokeGrantsResult> {
     override fun execute(command: RevokeGrantsCommand): RevokeGrantsResult {
         val (review, evidence) = command
-        return tx.withArrivalLock(review.property, review.reservation) {
+        return arrivalLock.withArrivalLock(review.property, review.reservation) {
             if (review !in reviews.pending()) return@withArrivalLock RevokeGrantsResult.STALE
             val at = clock.instant()
             val targets = review.targets(evidence, at) ?: return@withArrivalLock RevokeGrantsResult.UNKNOWN

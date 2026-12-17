@@ -5,20 +5,20 @@ import org.springframework.stereotype.Component
 import stayready.dispatch.application.request
 import stayready.dispatch.domain.Operation
 import stayready.dispatch.domain.OperationRepository
+import stayready.shared.arrival.application.ArrivalLock
 import stayready.shared.cqrs.application.CommandBus
 import stayready.shared.cqrs.application.CommandHandler
-import stayready.shared.transaction.application.Transactions
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class ScheduleOperationCommandHandler(
     private val operations: OperationRepository,
-    private val tx: Transactions,
+    private val arrivalLock: ArrivalLock,
     private val commandBus: CommandBus,
 ) : CommandHandler<ScheduleOperationCommand, String?> {
     override fun execute(command: ScheduleOperationCommand): String? =
         with(command.request) {
-            tx
+            arrivalLock
                 .withArrivalLock(property, reservation) {
                     val previous = operations.findOperationKey(property, reservation, kind, basis, target)
                     if (previous != null) {

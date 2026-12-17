@@ -15,6 +15,8 @@ bash tools/architecture/check.sh
 - `legacy-platform`은 이전 platform 패키지의 재도입을 차단한다.
 - `shared-package`는 등록되지 않은 기능, domain 계층, 임의의 하위 패키지를 차단한다.
 - `shared-to-business`는 공통 모듈에서 업무 코드나 서버 진입점으로 향하는 의존을 차단한다.
+- `shared-technical-dependency`는 cqrs, transaction, persistence, clock, security, http에서 입실과 외부 원본 연동을 담당하는 arrival, integration으로 향하는 의존을 차단한다.
+- `arrival-lock-owner`는 기술 모듈에 `withArrivalLock` 메서드를 다시 선언하면 실패한다. 이름이 다른 메서드나 SQL의 업무 의미는 리뷰에서 확인한다.
 - `shared-internal`은 모듈 경계 밖에서 공통 기능의 구현이나 HTTP 어댑터를 직접 사용하는 경우다.
 
 ## 2단계 설계와 3A 구현

@@ -66,6 +66,7 @@ import stayready.reporting.application.event.CheckConcludedEventHandler
 import stayready.reporting.application.event.OperationTransitionedEventHandler
 import stayready.reporting.application.event.RoomChangeSavedEventHandler
 import stayready.reporting.infrastructure.JdbcReservationHistory
+import stayready.shared.arrival.infrastructure.JdbcArrivalLock
 import stayready.shared.clock.application.VirtualClock
 import stayready.shared.cqrs.application.EventHandler
 import stayready.shared.http.infrastructure.HttpServiceClient
@@ -180,6 +181,7 @@ class CheckExecutorTests {
                 context
                     .register(
                         MySqlConfiguration::class.java,
+                        JdbcArrivalLock::class.java,
                         RoomChangeRepositoryImpl::class.java,
                         JdbcReservationHistory::class.java,
                         RoomChangeSavedEventHandler::class.java,
@@ -215,6 +217,7 @@ class CheckExecutorTests {
                         JdbcCheckQueue(jdbc),
                         store.finishBus,
                         tx,
+                        JdbcArrivalLock(jdbc, tx),
                         clock,
                         PmsAdapterImpl(client, mapper),
                         housekeeping,
@@ -316,7 +319,7 @@ class CheckExecutorTests {
             operationTables(jdbc)
             historyTable(jdbc)
             val mapper = JsonMapper()
-            val history = JdbcReservationHistory(jdbc, tx)
+            val history = JdbcReservationHistory(jdbc, JdbcArrivalLock(jdbc, tx))
             val ledger =
                 operationLedger(jdbc, tx, eventBusOf(OperationTransitionedEventHandler(history)))
             val store = ReadinessFixture(jdbc, tx, eventBusOf(CheckConcludedEventHandler(history)))
@@ -334,6 +337,7 @@ class CheckExecutorTests {
                         JdbcCheckQueue(jdbc),
                         store.finishBus,
                         tx,
+                        JdbcArrivalLock(jdbc, tx),
                         clock,
                         pms,
                         housekeeping,
@@ -446,7 +450,7 @@ class CheckExecutorTests {
             val events = JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf())
             val store = ReadinessFixture(jdbc, tx, eventBusOf())
             val queries = JdbcChangeIntake(jdbc)
-            val create = commandBusOf(CreateRoomChangeCommandHandler(queries, changes, tx, clock))
+            val create = commandBusOf(CreateRoomChangeCommandHandler(queries, changes, JdbcArrivalLock(jdbc, tx), clock))
             val intake = AssignmentProblemWorker(events, mapper, eventBusOf(AssignmentProblemEventHandler(create)), clock)
             val executor =
                 commandBusOf(
@@ -454,6 +458,7 @@ class CheckExecutorTests {
                         JdbcCheckQueue(jdbc),
                         store.finishBus,
                         tx,
+                        JdbcArrivalLock(jdbc, tx),
                         clock,
                         PmsAdapterImpl(client, mapper),
                         HttpHousekeepingSource(client, mapper),
@@ -600,7 +605,7 @@ class CheckExecutorTests {
             val events = JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf())
             val store = ReadinessFixture(jdbc, tx, eventBusOf())
             val queries = JdbcChangeIntake(jdbc)
-            val create = commandBusOf(CreateRoomChangeCommandHandler(queries, changes, tx, clock))
+            val create = commandBusOf(CreateRoomChangeCommandHandler(queries, changes, JdbcArrivalLock(jdbc, tx), clock))
             val intake = AssignmentProblemWorker(events, mapper, eventBusOf(AssignmentProblemEventHandler(create)), clock)
             val executor =
                 commandBusOf(
@@ -608,6 +613,7 @@ class CheckExecutorTests {
                         JdbcCheckQueue(jdbc),
                         store.finishBus,
                         tx,
+                        JdbcArrivalLock(jdbc, tx),
                         clock,
                         PmsAdapterImpl(client, mapper),
                         HttpHousekeepingSource(client, mapper),
@@ -634,7 +640,7 @@ class CheckExecutorTests {
                 }
             val lookup = CandidateEvidenceCollector(AvailabilityAdapterImpl(client, mapper), housekeeping, clock)
             val proposalState = JdbcProposalState(jdbc)
-            val publish = commandBusOf(PublishProposalsCommandHandler(proposalState, changes, tx, clock))
+            val publish = commandBusOf(PublishProposalsCommandHandler(proposalState, changes, JdbcArrivalLock(jdbc, tx), clock))
             val proposals = ProposalRefreshWorker(publish, proposalState, lookup, clock)
             val rooms = "available-rooms?grade=G&checkInDate=2026-12-16&checkOutDate=2026-12-18"
             val candidate = "rooms/105/condition"
@@ -713,9 +719,9 @@ class CheckExecutorTests {
             )
             val mapper = JsonMapper()
             val events = JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf())
-            val history = JdbcReservationHistory(jdbc, tx)
+            val history = JdbcReservationHistory(jdbc, JdbcArrivalLock(jdbc, tx))
             val store = ReadinessFixture(jdbc, tx, eventBusOf(CheckConcludedEventHandler(history)))
-            val apply = commandBusOf(ApplyFinalCheckCommandHandler(JdbcFinalCheckState(jdbc), changes, tx))
+            val apply = commandBusOf(ApplyFinalCheckCommandHandler(JdbcFinalCheckState(jdbc), changes, JdbcArrivalLock(jdbc, tx)))
             val consumer = FinalCheckWorker(events, mapper, eventBusOf(ReadinessCheckCompletedEventHandler(apply)), clock)
             val publisher = PublishFinalCheckEventHandler(events, mapper)
             var before: (String) -> String? = { null }
@@ -725,6 +731,7 @@ class CheckExecutorTests {
                         JdbcCheckQueue(jdbc),
                         store.finishBus,
                         tx,
+                        JdbcArrivalLock(jdbc, tx),
                         clock,
                         PmsAdapterImpl(client, mapper),
                         HttpHousekeepingSource(client, mapper),
@@ -834,6 +841,7 @@ class CheckExecutorTests {
                     JdbcCheckQueue(jdbc),
                     store.finishBus,
                     tx,
+                    JdbcArrivalLock(jdbc, tx),
                     clock,
                     pms,
                     HttpHousekeepingSource(client, mapper),
@@ -917,6 +925,7 @@ class CheckExecutorTests {
                     queue,
                     store.finishBus,
                     tx,
+                    JdbcArrivalLock(jdbc, tx),
                     clock,
                     PmsAdapterImpl(client, mapper),
                     HttpHousekeepingSource(client, mapper),

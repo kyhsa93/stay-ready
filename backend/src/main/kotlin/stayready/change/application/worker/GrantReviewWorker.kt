@@ -6,15 +6,15 @@ import stayready.change.application.command.RevokeGrantsCommand
 import stayready.change.application.command.RevokeGrantsResult
 import stayready.change.application.support.GrantReviewSources
 import stayready.change.domain.GrantReview
+import stayready.shared.arrival.application.ArrivalLock
 import stayready.shared.cqrs.application.CommandBus
-import stayready.shared.transaction.application.Transactions
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class GrantReviewWorker(
     private val reviews: GrantReviewSources,
     private val commandBus: CommandBus,
-    private val tx: Transactions,
+    private val arrivalLock: ArrivalLock,
 ) {
     fun runNext(onCleared: (GrantReview) -> Boolean = { false }) =
         reviews.pending().any {
@@ -35,7 +35,7 @@ class GrantReviewWorker(
         onCleared: (GrantReview) -> Boolean,
     ): RevokeGrantsResult {
         val evidence = reviews.collect(review)
-        return tx.withArrivalLock(review.property, review.reservation) {
+        return arrivalLock.withArrivalLock(review.property, review.reservation) {
             val result = commandBus.execute(RevokeGrantsCommand(review, evidence))
             if (result != RevokeGrantsResult.CLEAR || !review.confirmed) return@withArrivalLock result
             val issued = requireNotNull(evidence).grants.any { it.version == review.version }

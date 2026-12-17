@@ -30,9 +30,9 @@ import stayready.readiness.domain.Observation
 import stayready.readiness.domain.ReadinessEvidence
 import stayready.readiness.domain.ReadinessPolicy
 import stayready.readiness.domain.RoomCondition
+import stayready.shared.arrival.application.ArrivalLock
 import stayready.shared.clock.application.VirtualClock
 import stayready.shared.cqrs.application.CommandBus
-import stayready.shared.transaction.application.Transactions
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
 import java.net.URI
@@ -471,7 +471,7 @@ class ApprovalTests {
                 assessment,
                 ResponsePolicy.recommend(assessment.toResponseAssessment(), work.checkInAt, at),
             )
-        app.getBean(Transactions::class.java).withArrivalLock("p1", "A") {
+        app.getBean(ArrivalLock::class.java).withArrivalLock("p1", "A") {
             eventBusOf(
                 RecoverMissingNoticeEventHandler(
                     app.getBean(OperationLedger::class.java),

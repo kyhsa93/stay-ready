@@ -53,8 +53,5 @@ class MySqlConfiguration {
     fun transactionManager(factory: EntityManagerFactory) = JpaTransactionManager(factory)
 
     @Bean
-    fun transactions(
-        jdbc: JdbcTemplate,
-        manager: JpaTransactionManager,
-    ): Transactions = JdbcTransactions(jdbc, manager)
+    fun transactions(manager: JpaTransactionManager): Transactions = JdbcTransactions(manager)
 }
