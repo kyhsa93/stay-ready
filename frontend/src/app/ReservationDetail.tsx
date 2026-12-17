@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { History } from "./History";
+import { useRecheck } from "./Recheck";
 import { Progress } from "./Progress";
 import { AccessDenied } from "./ApprovalRecovery";
 import { RoomChange } from "./RoomChange";
@@ -155,6 +156,19 @@ function LiveDetail({
     operation: "U04",
     params: { path: { propertyId, reservationId } },
   });
+  const recheck = useRecheck({ propertyId, reservationId });
+  if (
+    !changeId &&
+    state.status === "error" &&
+    (state.httpStatus === 401 || state.httpStatus === 403)
+  )
+    return <AccessDenied status={state.httpStatus} />;
+  if (
+    !changeId &&
+    recheck.blocking &&
+    !(state.status === "error" && state.httpStatus === 404)
+  )
+    return recheck.blocking;
   if (state.status === "loading") return <QueryState state="loading" />;
   if (state.status === "error") {
     if (changeId && (state.httpStatus === 401 || state.httpStatus === 403))
@@ -245,7 +259,10 @@ function LiveDetail({
         reservationId={reservationId}
         timeZone={timeZone}
       >
-        <DetailView detail={detail} timeZone={timeZone} />
+        <div>
+          <DetailView detail={detail} timeZone={timeZone} />
+          {recheck.control}
+        </div>
       </History>
     </>
   );

@@ -1,3 +1,4 @@
+import { startCheck } from "./recheck";
 import { checkHistoryDetail, mockHistory } from "./history";
 import { recover } from "./recovery";
 import { mockProperties } from "./properties";
@@ -68,6 +69,8 @@ for (const scenario of scenarios) {
         if (scenario.name === "history-older")
           await page.getByText("이전 기록 더 보기").click();
       }
+      if (scenario.name.startsWith("recheck-"))
+        await startCheck(page, scenario.name.slice(8));
       if (scenario.name.startsWith("recovery-"))
         await recover(page, scenario.name.slice(9));
       if (scenario.name.startsWith("approval-")) {

@@ -1,10 +1,16 @@
 import { historyCases } from "./history";
+import { recheckScreens } from "./recheck";
 import { recoveryCases } from "./recovery";
 import { progressScreens } from "./progress";
 export const scenarios = [
   ...Object.entries(historyCases).map(([key, ready]) => ({
     name: "history-" + key,
     path: "/properties/ga/arrivals/A",
+    ready,
+  })),
+  ...Object.entries(recheckScreens).map(([key, ready]) => ({
+    name: "recheck-" + key,
+    path: "/properties/ga/arrivals/C?priority=urgent&readiness=not-ready",
     ready,
   })),
   ...Object.entries(recoveryCases).map(([key, ready]) => ({

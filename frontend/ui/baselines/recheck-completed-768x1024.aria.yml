@@ -1,0 +1,49 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - link "← 입실 목록":
+    - /url: /properties/ga/arrivals?priority=urgent&readiness=not-ready
+  - text: 지점 가 · Asia/Seoul
+  - heading "예약 상세" [level=1]
+  - region "입실 정보":
+    - heading /예약 C · \d+호/ [level=2]
+    - text: 미준비 긴급
+    - term: 입실 예정
+    - definition:
+      - time: /\d+\. \d+\. \d+\. \d+:\d+/
+    - term: 마지막 검사
+    - definition:
+      - time: /\d+\. \d+\. \d+\. \d+:\d+/
+    - strong: 권장 조치
+    - text: 출입 권한 확인
+  - region "준비 조건":
+    - heading "준비 조건" [level=2]
+    - list:
+      - listitem:
+        - strong: 예약
+        - text: 충족 마지막 확인 ·
+        - time: /\d+\. \d+\. \d+\. \d+:\d+/
+      - listitem:
+        - strong: 배정
+        - text: 충족 마지막 확인 ·
+        - time: /\d+\. \d+\. \d+\. \d+:\d+/
+      - listitem:
+        - strong: 정비
+        - text: 충족 마지막 확인 ·
+        - time: /\d+\. \d+\. \d+\. \d+:\d+/
+      - listitem:
+        - strong: 출입
+        - text: 미확인 확인 정보 만료 마지막 확인 ·
+        - time: /\d+\. \d+\. \d+\. \d+:\d+/
+      - listitem:
+        - strong: 안내
+        - text: 충족 마지막 확인 ·
+        - time: /\d+\. \d+\. \d+\. \d+:\d+/
+  - region "입실 준비 재검사":
+    - status: 재검사 완료
+    - button "입실 준비 재검사"
+  - region "처리 이력":
+    - heading "처리 이력" [level=2]
+    - button "이력 보기"
+- alert
