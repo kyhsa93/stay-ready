@@ -232,7 +232,21 @@ SC-01·TC-01과 SC-10·TC-10의 목록·상세 비교는 `bash tools/e2e/run.sh 
 
 ## 워크플로와 입실 검사 실행기 (#268)
 
-SC/AC-01~07 (#460)의 슬롯별 유휴 대기는 JDK 21로 `cd backend && ./gradlew test --tests stayready.ActiveSlotTests`를 실행해 확인한다. 준비 검사 웹훅이 연속으로 20회 활성일 때 유휴 확인 작업은 5~6회 실행돼야 한다. 실제 SQL 수와 지연은 별도 측정한다.
+SC/AC-01~07 (#460)의 슬롯별 유휴 대기는 JDK 21로 `cd backend && ./gradlew test --tests stayready.ActiveSlotTests`를 실행해 확인한다. 준비 검사 웹훅이 연속으로 20회 활성일 때 유휴 확인 작업은 5~6회 실행돼야 한다. 실제 SQL 수와 지연은 다음과 같이 측정한다.
+
+JDK 21과 Docker, tests/e2e/requirements.txt를 설치한 환경에서 저장소 루트에서 실행한다. 이전 버전과 비교할 때는 변경 후의 테스트 파일 절대 경로를 `probe`에 유지한 채 각 버전의 루트에서 해당 버전을 빌드하고 동일한 명령으로 실행한다.
+
+```sh
+probe="$PWD/tests/e2e/slot_load.py"
+(cd backend && ./gradlew bootJar)
+export E2E_START_COMMAND="python -B -m tools.e2e.stack"
+export E2E_CONTROL_COMMAND="python -B -m tools.e2e.control"
+RUN_SLOT_LOAD=1 python -B -m pytest -qs "$probe"
+```
+
+객실 변경 구독을 중지하고 예약이 없는 객실의 정비 웹훅을 준비 검사 구독이 처리할 때마다 다음 건을 전송한다. 수동 작업 실행은 호출하지 않는다. 8건 예열 후 60건에 대해 HTTP 전송 직전부터 처리 영수증 조회 성공까지의 p95를 측정한다. 관측 간격은 약 5ms이며 실제 예약의 입실 준비 완료 시간은 측정하지 않는다. SLOT_LOAD 결과의 queries는 격리된 DB의 performance_schema.events_statements_summary_by_digest에서 대표 SELECT 패턴별 실행 횟수 차이다. 준비 검사 구독(readiness), 중계(relay), 검사(check), 외부 작업(operation), 정기 배치(batch)를 구분하며 실험 시간이 다를 때는 queries_per_s도 비교한다. 영수증 확인용 SQL은 포함하지 않는다.
+
+로컬에서 86e0e36과 변경 후를 각각 한 번 실행했다. 60건 처리에 7.351초와 7.369초, 이벤트 p95는 129.3ms와 129.6ms였다. 대표 SQL 횟수는 준비 검사 구독 120→120, 중계 144→54, 검사 120→29, 외부 작업 119→29, 정기 배치 15→14였다. 유휴 슬롯이 다시 바빠질 때는 탐색 간격이 최대 480ms이므로 지속 활성 표본의 지연을 첫 이벤트 지연에 적용할 수 없다.
 
 SC-57 → AC-57 → [TaskLifecycleTests](kotlin/TaskLifecycleTests.kt)의 `namedWorkersLeaveMvcAvailableAndStopWithContext`를 JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.TaskLifecycleTests`로 실행한다. 두 실행 계약에 지연 작업을 제출하고 이름과 가상 스레드 여부, MVC 기본 실행기, U04 준비 완료, 종료 후 중단과 추가 제출 거부를 확인한다. 실제 업무 작업과 정비 알림 중복 방지는 백엔드 회귀 검사에서 확인한다.
 
