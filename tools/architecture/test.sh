@@ -150,6 +150,32 @@ printf 'package sample.rooms.application.command\nclass OpenRoomCommandHandler {
 printf 'package sample.rooms.application.query\ndata class ListRoomsQuery(val limit: Int)\n' > bad/sample/rooms/application/query/ListRoomsQuery.kt
 printf 'package sample.rooms.application.query\nclass ListRoomsQueryHandler { fun execute(limit: Int) = limit }\n' > bad/sample/rooms/application/query/ListRoomsQueryHandler.kt
 printf 'package sample.rooms.application.query\ninterface StayReadPort\n' > bad/sample/rooms/application/query/StayReadPort.kt
+cat > good/sample/rooms/infrastructure/RoomRows.kt <<'KT'
+package sample.rooms.infrastructure
+class RoomRows : sample.rooms.application.query.RoomReadPort {
+    fun map(id: String) = sample.rooms.application.query.RoomRow(id.trim())
+}
+KT
+printf 'package sample.rooms.application.query\ndata class RoomRow(val id: String)\n' > good/sample/rooms/application/query/RoomRow.kt
+cat > bad/sample/rooms/domain/Status.kt <<'KT'
+package sample.rooms.domain
+class Status {
+    companion object {
+        fun from() = "ready"
+    }
+}
+KT
+cat > bad/sample/rooms/infrastructure/StayRows.kt <<'KT'
+package sample.rooms.infrastructure
+import sample.rooms.domain.Status
+interface ExtendedPort : sample.rooms.application.query.StayReadPort
+class StayRows : ExtendedPort {
+    fun find() = Status.from()
+    class Nested {
+        fun map() = Status.from()
+    }
+}
+KT
 printf 'package sample.rooms.interfaces\nclass ReadController(val port: sample.rooms.application.query.StayReadPort)\n' > bad/sample/rooms/interfaces/ReadController.kt
 printf 'package sample.rooms.application.event\nannotation class EventListener\nclass LegacyEventHandler { @EventListener fun execute(event: RoomClosedEvent) = event.id }\n' > bad/sample/rooms/application/event/LegacyEventHandler.kt
 mkdir -p bad/sample/rooms/domain/nested
@@ -213,6 +239,9 @@ if java -cp "$CHECK_CP" VerifyKt bad bad-classes > result 2>&1; then
 fi
 grep -Fq 'command-save: sample.rooms.application.command.CloseRoomCommandHandler -> sample.rooms.domain.Room.close' result || { cat result; exit 1; }
 grep -Fq 'unhandled-message: sample.rooms.application.query.FindSiteQuery' result || { cat result; exit 1; }
+for owner in StayRows 'StayRows$Nested'; do
+  grep -Fq "read-port-domain-call: sample.rooms.infrastructure.$owner -> sample.rooms.domain.Status\$Companion.from(" result || { cat result; exit 1; }
+done
 grep -Fq 'repository-missing: sample.rooms.domain.Orphan' result || { cat result; exit 1; }
 grep -Fq 'repository-root: sample.rooms.domain.RoomRepository -> sample.rooms.domain.RoomRepository.savePart' result || { cat result; exit 1; }
 for expected in repository-save-missing message-location message-contract handler-contract handler-result duplicate-handler command-cycle handler-reference handler-call handler-injection domain-bus command-query-bus query-command-bus direct-write direct-sql command-write-order repository-write command-load command-save command-domain openapi-operation-documented read-port-bypass event-listener handler-entry handler-input unhandled-message mutable-message aggregate-missing command-bypass aggregate-command shared-command command-to-query-qualified domain-to-query-import query-to-domain-import domain-to-query query-to-domain command-to-query-import query-to-command-import command-to-query query-to-command adapter-name service-name command-name query-name handler-name event-name result-name role-file domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
