@@ -67,34 +67,10 @@ def test_restart_incomplete_grant_scan(env, failure):
             "WHERE grant_id='z-active' AND revoked_at IS NOT NULL"
         )
     )
-    calls = env.control("access", "grant-list-request-log", reservationId="A")
-    failed = next(i for i, call in enumerate(calls) if call["status"] == failure)
-    assert failed > 0
-    assert (
-        calls[failed - 1]["nextCursor"]
-        and calls[failed]["cursor"] == calls[failed - 1]["nextCursor"]
+    calls = env.until(
+        lambda: before_revocation(env.control("access", "received-requests"))
     )
-    fresh = calls[failed + 1]
-    assert (
-        fresh["cursor"] is None
-        and fresh["snapshotId"] != calls[failed - 1]["snapshotId"]
-    )
-    pages = [
-        call
-        for call in calls[failed + 1 :]
-        if call["snapshotId"] == fresh["snapshotId"]
-    ]
-    assert fresh["snapshotId"] and len(pages) == 3
-    assert sorted(grant for page in pages for grant in page["grantIds"]) == [
-        "g-first",
-        "g-old",
-        "z-active",
-    ]
-    assert all(
-        right["cursor"] == left["nextCursor"] for left, right in zip(pages, pages[1:])
-    )
-    assert pages[-1]["nextCursor"] is None and "z-active" in pages[-1]["grantIds"]
-    assert all("z-active" not in page["grantIds"] for page in pages[:-1])
+    assert_restart(calls, failure)
     env.until(
         lambda: env.sql(
             "SELECT change_id FROM change_case WHERE change_id=%s AND stage='completed'",
@@ -107,3 +83,41 @@ def test_restart_incomplete_grant_scan(env, failure):
     assert env.sql(
         "SELECT room_id FROM mock_guest_notice WHERE property_id='p1' AND reservation_id='A' AND notice_kind='room-change' AND status='succeeded'"
     ) == [{"room_id": "1205"}]
+
+
+def before_revocation(requests):
+    calls = []
+    for request in requests:
+        if request["method"] == "PUT" and "/access-revocations/" in request["path"]:
+            return calls
+        if request.get("reservationId") == "A":
+            calls.append(request)
+    return None
+
+
+def assert_restart(calls, failure):
+    failed = next(i for i, call in enumerate(calls) if call["status"] == failure)
+    cursor = calls[failed]["cursor"]
+    assert cursor
+    start, = [page for page in calls[:failed] if page["nextCursor"] == cursor]
+    assert start["status"] == 200 and start["cursor"] is None and start["snapshotId"]
+    scans = {}
+    for page in calls[failed + 1:]:
+        snapshot = page["snapshotId"]
+        if page["status"] != 200 or not snapshot:
+            continue
+        assert snapshot != start["snapshotId"]
+        scans.setdefault(snapshot, []).append(page)
+    for pages in scans.values():
+        if len(pages) != 3 or pages[0]["cursor"] is not None:
+            continue
+        if not all(
+            left["nextCursor"] and left["nextCursor"] == right["cursor"]
+            for left, right in zip(pages, pages[1:])
+        ):
+            continue
+        if pages[-1]["nextCursor"] is None and [p["grantIds"] for p in pages] == [
+            ["g-first"], ["g-old"], ["z-active"]
+        ]:
+            return
+    pytest.fail(f"회수 전 완전한 새 권한 목록이 없음. 스냅샷별 페이지 수 {list(map(len, scans.values()))}")
