@@ -289,6 +289,20 @@ Docker와 E2E Python 의존성을 준비하고 루트에서 `python -B -m pytest
 
 JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.IoBoundaryTests --tests stayready.CheckExecutorTests.rechecksUsingLiveSourcesAndCommitsOnlyLatestResults`를 실행한다. SC-01·AC-01 정상 A에 대해 [overlapAndCancelIndependentReads](kotlin/IoBoundaryTests.kt)는 각 180ms 지연을 준 세 조회가 동시에 실행되고 순차 지연 합계 540ms보다 빨리 끝나는지 확인한다. PMS에 600ms 지연을 먼저 주고 출입 조회를 3초 보류해 기존 1초 제한이 PMS부터 적용되는지 검사한다. DB 저장과 실행 오차를 450ms 허용하며 출입 취소와 활성 작업 반환도 확인한다. 정비 누락은 미준비, 과거 예약 버전은 후속 조회 없이 미준비여야 한다. SC-42·46의 검사 세대 경합·취소 회귀는 두 번째 테스트에서 확인한다.
 
+### 운영 화면 성능 및 요청 수 (#301)
+
+SC-01·AC-01과 SC-11·AC-11의 조회 경로에 대한 추가 성능 검사다. Node.js 24와 Google Chrome을 준비한 뒤 `cd frontend && npm ci && npm run build && node ../tests/dashboard-performance.mjs`를 실행한다. 127.0.0.1의 3391 포트에서 Next.js를 실행하고 임의 포트에 연결한 가상 API로 두 지점과 예약 201건을 제공한다. `--requests`를 추가하면 Lighthouse를 생략한다.
+
+가 지점에서 첫 100건과 더 보기 100건을 표시하고 지점 선택을 거쳐 나 지점 1건으로 전환한다. 각 단계에서 Playwright 조작과 표시 대기를 합친 경과 시간(ms)과 서버 프록시를 통과한 API 경로를 기록한다. 각 지점 전환에서 지점 확인·요약·첫 페이지를 한 번씩, 더 보기에서 추가 페이지를 한 번 요청해야 한다. 표시 후 11초간 5초 폴링 두 회를 관찰한다. 로컬 부하로 한 주기가 5.5초 이상 걸리면 요청 수가 적을 수 있으므로 로그와 함께 확인한다.
+
+수정 전 e837326 기준 macOS arm64, Chrome 159, 각 1회 측정했다. 홈 543ms, 가 100건 409ms, 200건까지 추가 123ms, 복귀 328ms, 나 1건 119ms였다. 가와 나 진입 모두 5건으로 요약과 첫 페이지가 두 번 요청됐다. 11초간 가 6건과 나 4건의 폴링은 예상과 일치했다.
+
+Lighthouse 모바일 기본 설정으로 성능·접근성을 측정한다. 순서대로 80점·90점 미만이면 경고하는 기존 기준을 적용한다. 출력은 0~1의 점수와 LCP(ms)다. 수정 전 홈은 98점·100점과 1,241ms, 가의 첫 100건은 83점·100점과 3,502ms로 두 화면 모두 기준 이상이었다. Lighthouse의 별도 탐색은 전환 요청 수 단언에 포함하지 않는다. 실제 백엔드 지연과 운영 환경 분포는 측정하지 않았다.
+
+
+
+수정 후 같은 환경에서 홈 293ms, 가 100건 123ms, 추가 100건 73ms, 복귀 232ms, 나 85ms였다. 진입마다 5건에서 3건으로 줄었고 추가 조회 1건과 11초 폴링 6건·4건은 유지됐다. 재측정한 홈 성능·접근성은 97·100점(LCP 1,218ms), 목록은 87·100점(3,026ms)이었다. 동시 빌드 중 첫 측정은 홈 60·100점, 목록 88·100점이었고 별도 npm run lighthouse 홈도 74·100점으로 경고 기준에 걸렸다. 부하와 측정 시점에 따라 달라지는 점수로 지속적인 성능 개선을 단정할 수 없다. npm run typecheck와 npm test 88건, 프로덕션 빌드가 통과했다.
+
 ### 로컬 시크릿 기동 (#345)
 
 - SC-11·36·41 / AC-11·36·41의 공통 기동 설정은 `python -B -m pytest tests/secret_startup.py -q`로 확인한다. 기본 실행은 Compose 설정만 검사하고 실제 기동 1건을 건너뛴다.
