@@ -99,6 +99,7 @@ fun main(args: Array<String>) {
 
     ArchConfiguration.get().setResolveMissingDependenciesFromClassPath(false)
     val classes = ClassFileImporter().importPaths(args.drop(1).map { File(it).toPath() })
+    verifyReadAdapters(classes.toList(), errors)
     commands.verify(classes.toList(), errors)
     handlers.verify(classes.toList(), errors)
     val locations = classes.mapNotNull { it.location() }
@@ -170,4 +171,25 @@ fun main(args: Array<String>) {
     println("Harness ${sourceRules.size}개 규칙, ArchUnit ${classes.size}개 클래스, 계층 분류 ${locations.size}개")
     errors.forEach(System.err::println)
     if (errors.isNotEmpty()) exitProcess(1)
+}
+
+private fun verifyReadAdapters(classes: Collection<JavaClass>, errors: MutableSet<String>) {
+    val adapters = classes.filter { type ->
+        !type.isInterface && type.allRawInterfaces.any {
+            ".application.query." in it.name && it.simpleName.endsWith("ReadPort")
+        }
+    }.mapTo(mutableSetOf()) { it.name }
+    for (type in classes) {
+        if (generateSequence(type.name) { name ->
+                name.substringBeforeLast('$', "").takeIf { it.isNotEmpty() }
+            }.none { it in adapters }
+        ) continue
+        val calls = type.methodCallsFromSelf.map { it.target } + type.methodReferencesFromSelf.map { it.target }
+        for (target in calls) {
+            if (target.owner.location()?.layer == "domain") {
+                errors.add("read-port-domain-call: ${type.name} -> ${target.fullName}")
+            }
+        }
+    }
+    println("조회 포트 구현체 ${adapters.size}개 도메인 메서드 호출 검사")
 }

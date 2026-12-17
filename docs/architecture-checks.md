@@ -131,3 +131,9 @@ sr_reviewer는 변경된 시나리오를 기준으로 다음 질문을 검토하
 검사기는 비공개 주 생성자와 공개 도메인 동작이 있는 Aggregate에 같은 패키지의 `<Aggregate>Repository`를 요구한다. 저장소는 `save`로 시작하는 메서드를 하나 이상 제공하고 상속받은 저장 메서드도 해당 루트 하나만 인자로 받는다. 내부 객체나 부분 상태만 따로 저장하면 `repository-root`가 발생한다. 저장소 누락은 `repository-missing`, 저장 메서드 누락은 `repository-save-missing`으로 구분한다.
 
 운영 바이트코드에서 최상위 도메인 타입을 참조하는 다른 타입이 없으면 `domain-unused`, 인프라에서만 참조하면 `domain-infrastructure-only` 경고를 표시한다. 중첩 클래스와 동반 객체의 참조는 바깥 타입에 합산한다. 같은 파일의 다른 최상위 타입도 사용자로 인정한다. 테스트, 리플렉션, 직렬화 또는 컴파일 시 제거된 참조는 집계되지 않을 수 있다. 경고만으로 빌드를 중단하지 않는다. 리뷰에서는 Aggregate 내부에서 사용하는 값인지, 조회 모델이나 기술 구현에만 필요한 값인지 확인한다.
+
+### 조회 어댑터의 판정 책임
+
+`application.query`의 `*ReadPort`를 구현한 클래스는 저장된 값을 읽어 조회 모델로 매핑한다. `JdbcDailyArrivals`는 확정된 준비 상태와 관측을 `StoredDailyArrival`에 담는다. 목록과 요약 처리기는 같은 조회 시각을 사용해 각 행의 상태를 계산한다. 상세 처리기는 스냅샷에서 읽은 시각을 사용한다. `CurrentAssessment`와 `StoredObservation`은 조회 모델에 속한다. 응답 우선순위와 권장 조치는 도메인 타입을 받지 않는 `application.support.ResponsePolicy`를 공유한다. 만료 기준은 `ReadinessExpiryTests`에서 119초, 120초, 121초의 검사 결과와 조회 결과를 대조한다.
+
+`read-port-domain-call`은 포트 구현체와 그 중첩 클래스에서 도메인 메서드를 직접 호출하거나 메서드 참조로 연결하면 실패한다. 상속한 포트와 동반 객체에 대한 호출도 검사한다. 조회 DTO 생성과 필드 매핑은 허용한다. 도메인의 프로퍼티 접근이 JVM의 getter 호출로 컴파일될 때도 검사 대상이다. 별도 협력 객체 내부의 간접 호출과 리플렉션은 리뷰에서 확인한다.
