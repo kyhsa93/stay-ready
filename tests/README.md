@@ -30,10 +30,10 @@ Python 가상 환경에서 저장소 루트 기준으로 실행한다. 각각 10
 ```sh
 python -m pip install -r tests/operator_ui/requirements.txt
 python -m playwright install chromium
-python -m pytest tests/operator_ui -q
-SR_SAMPLE=invalid python -m pytest tests/operator_ui -q --tb=short
-SR_SAMPLE=duplicate python -m pytest tests/operator_ui -q --tb=short
-SR_CAPTURE_DIR="$(mktemp -d)" python -m pytest tests/operator_ui -q
+python -m pytest tests/operator_ui/test_operator.py -q
+SR_SAMPLE=invalid python -m pytest tests/operator_ui/test_operator.py -q --tb=short
+SR_SAMPLE=duplicate python -m pytest tests/operator_ui/test_operator.py -q --tb=short
+SR_CAPTURE_DIR="$(mktemp -d)" python -m pytest tests/operator_ui/test_operator.py -q
 ```
 
 [브라우저 테스트](operator_ui/test_operator.py)의 `test_operator`는 가상 동작 버튼에서 Enter를 눌러 미리 정한 요청과 결과 문구를 재생한다. 정상 예시는 10건 통과하고 화면 문구를 바꾼 invalid와 마지막 요청을 추가한 duplicate는 각각 10건 실패해야 한다. 브라우저 시작 오류와 수집 실패는 제외한다. 캡처 실행은 여섯 크기에서 60건을 수집하고 PNG와 ARIA를 지정한 디렉터리에 저장한다.
@@ -49,6 +49,12 @@ SR_CAPTURE_DIR="$(mktemp -d)" python -m pytest tests/operator_ui -q
 | SC-30 · AC-30 | expired, excluded | 같은 키와 Location으로 재생 후 미확인, 검사 도중 취소 시 제외 |
 
 제품 화면이 없어 이 단계는 단언이 위반을 검출하는지만 확인한다. 실제 API 응답 해석, 화면 전환, 승인 대화상자와 중복 클릭 방지, 서버 부작용 및 접근성은 구현 후 별도 검증한다. 캡처는 제품의 기준 이미지로 사용하지 않는다.
+
+## 공통 화면 요소 사전 검증 (#282)
+
+SC-02 · AC-02의 test_keyboard_roundtrip은 열기 전, Enter, Tab 두 번, Escape 직후의 초점 순서를 검사한다. SC-01·02·07 · AC-01·02·07의 test_distinct_badges는 준비와 우선순위 텍스트를 각각 확인한다. test_long_reason은 폭 360·390px의 120자 사유가 잘리거나 버튼을 가리지 않는지 확인한다.
+
+`python -B -m pytest tests/operator_ui/test_components.py -q`는 정상 6건 통과, 같은 명령 앞에 `SR_SAMPLE=invalid`를 붙이면 위반 6건 실패를 기대한다. 정적 관측 예시로 단언만 검증하며 실제 브라우저·Storybook 검사는 구현 후 별도로 실행한다.
 
 ## 시나리오별 명령 대상
 

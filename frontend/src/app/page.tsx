@@ -1,4 +1,5 @@
 "use client";
+import { Badge } from "../shared/ui";
 import { useState } from "react";
 
 function Landscape({ coast }: { coast: boolean }) {
@@ -94,7 +95,7 @@ export default function Home() {
             <span className="info">
               <strong>{name}</strong>
               <span>입실 예정 {rooms.length}건</span>
-              <b>긴급 1건</b>
+              <Badge tone="urgent">긴급 1건</Badge>
               <span aria-hidden="true">→</span>
             </span>
           </button>
@@ -114,7 +115,7 @@ export default function Home() {
                   ) : (
                     <>
                       <span>미준비</span>
-                      <b>긴급</b>
+                      <Badge tone="urgent">긴급</Badge>
                     </>
                   )}
                 </li>
