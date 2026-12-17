@@ -2,6 +2,12 @@
 
 [시나리오](../docs/scenarios.md)의 지점 가, 2026-12-16 16시 입실, 객실 1203·1205호를 사용한다. 사건 시각과 변형 순서는 해당 행을 따른다. 준비 정책은 [요구사항](../docs/requirements.md), 관측 지점은 [설계](../docs/design.md)를 참조한다.
 
+## 외부 호출과 데이터베이스 경계 (#272)
+
+JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.IoBoundaryTests`로 [releaseBeforeQuerySubmitAndRecovery](kotlin/IoBoundaryTests.kt)를 실행한다. SC-42·AC-42 입실 검사와 SC-04·05·44의 인계 및 조회 복구에서 모의 HTTP 응답을 보류한 동안 Hikari 활성 연결이 0인지 검사한다. 별도 연결로 예약·검사·변경 행을 잠그고 인계 및 복구 때는 작업·시도 행도 FOR UPDATE NOWAIT로 잠근 뒤 롤백한다. 부모와 출입 조회 자식의 트랜잭션 부재, 회수 PUT 1건과 성공 확인 GET 1건을 확인한다.
+
+같은 디렉터리에서 `./gradlew test --tests stayready.ApprovalTests --tests stayready.ReservationCancellationTests --tests stayready.EventStoreTests --tests stayready.OperationExecutorTests --tests stayready.CheckExecutorTests`로 SC-03 선점, SC-06 취소와 인계 순서, 원자적 발행과 중복 방지, 시도 및 세대 재검증을 회귀 검사한다.
+
 ## 연결 풀 포화 복구 (#267)
 
 SC-55 → AC-55 → [PoolRecoveryTests](kotlin/PoolRecoveryTests.kt)를 Docker와 JDK 21에서 `cd backend && ./gradlew test --tests stayready.PoolRecoveryTests`로 실행한다. defaultBudget과 invalidSettings는 기본값과 잘못된 입력 거부를 검사한다. concurrentReadAndWorkerRecover는 MySQL 연결 두 개를 모두 점유한 상태에서 당일 예약 조회와 정비 검사 명령을 동시에 실행한다. 두 요청의 획득 실패 후 점유를 해제하고 같은 서버에서 준비 완료 조회, 주의 단계 처리와 재검사 후 알림 이벤트 한 건을 확인한다. 모의 원본과 서울 시각 14시 00분 01초를 사용한다.

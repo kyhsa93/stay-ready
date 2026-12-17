@@ -112,6 +112,20 @@ shared.persistence의 MySqlConfiguration이 MYSQL_HOST가 있는 환경에서 �
 6. 발송 성공은 rechecking으로 이어진다. 최종 판정 구독자는 최신 세대와 last_applied_generation, 배정 버전, 발송 기록 ID를 대조한다. 최신 유효 검사만 다섯 조건 충족 시 completed로 닫는다. 검수 철회는 blocked, 이를 대체한 최신 검사 실행 실패는 재검사 대기다. 같은 발송 근거로 다시 검사한다. PMS 성공 복원 중 더 새 배정을 발견하면 blocked와 assignment-superseded를 유지한다.
 7. 취소 커밋은 변경 건을 cancelled로 바꾸고 미인계 작업과 예약된 재시도를 중단한다. 인계 직전 같은 잠금 아래 취소·세대·배정·작업의 유효성을 재검사하고 인계를 커밋한다. 인계가 먼저라면 외부 실제 결과는 이력에 남기되 취소 뒤 후속 명령은 만들지 않는다.
 
+## 외부 I/O와 데이터베이스 경계 (#272)
+
+backend/src/main/kotlin/stayready 기준으로 외부 호출은 DB 연결과 행 잠금을 반환한 뒤 수행한다. shared/persistence/infrastructure/JdbcTransactions.kt의 write와 snapshot은 기존 트랜잭션에 참여할 수 있으므로 호출자까지 확인한다. shared/arrival/infrastructure/JdbcArrivalLock.kt는 쓰기 트랜잭션에서 지점·예약별 arrival 행을 FOR UPDATE로 잠근다.
+
+| 경로 | 외부 호출과 최종 쓰기 |
+|---|---|
+| 입실 검사 · SC-42 | ExecuteCheckCommandHandler.collect가 PMS·정비·출입·메시지를 조회한 뒤 tx.write에서 지점 시간대와 예약을 잠근다. FinishCheckCommandHandler와 ReadinessCase.finish가 pending 여부, 검사 세대, 예약·배정 버전을 재검증한다. 취소는 excluded, 뒤늦은 판정은 superseded로 처리한다. |
+| 승인 · SC-03 | ApproveRoomCommandHandler가 기존 승인 여부를 읽고 collect에서 예약·후보 원본을 확인한다. 예약 잠금 후 대상을 재조회하고 승인 이력·객실·버전·취소 상태를 대조한다. 선점과 버전 불일치 시 배정·안내는 0건이다. |
+| 최초 인계 · SC-04·06 | ClaimOperationCommandHandler가 상위 트랜잭션 부재를 검사한다. 첫 쓰기에서 상태를 읽고 트랜잭션 종료 후 prepare로 외부 근거를 수집한다. 두 번째 쓰기에서 OperationRepositoryImpl.findOperationByKey가 예약, 해당 변경 건, 작업, 시도 순으로 잠근다. Operation.claim이 원래 상태와 기한을 비교하고 send가 허용 여부와 로컬 eligible을 재확인한다. 인계 커밋 후 ExecuteOperationCommandHandler.submit이 PUT을 보낸다. |
+| 응답 유실 복구 · SC-04·05·44 | ExecuteOperationCommandHandler.recover는 잠금 밖에서 작업 GET과 안내 원본을 조회한다. 회수 미확인 중 신규 권한·안내를 보류한다. 기존 성공은 재사용한다. 최초 미접수 또는 직전 시도의 재시도 가능 실패에만 재인계를 검토한다. ResubmitOperationCommandHandler와 Operation.resubmit이 조회 상태·선점 시각·시도 번호·현재 유효성을 잠금 아래 재검사한다. RecordOperationCommandHandler는 활성 시도 번호가 같을 때만 결과를 반영한다. |
+| 취소·발행 · SC-06·44 | CancelReservationCommandHandler가 예약 잠금 아래 취소 버전을 확인하고 변경 건과 예약 작업의 취소를 이벤트로 전달한다. 취소 선행 시 신규 인계는 0건이다. 인계 선행 시 실제 결과를 기록하고 후속 명령을 차단한다. JdbcEventStore.publish는 원본 변경과 Outbox 삽입을 한 트랜잭션으로 확정한다. 롤백 시 둘 다 남지 않는다. 재평가 키 재생은 동일 Location을 유지하고 취소 뒤 새 키는 404다. |
+
+모의 HTTP 응답을 지연시킨 시점에 전용 테스트 환경의 Hikari 활성 연결 수를 기준값과 비교한다. 별도 연결에서 해당 예약·변경·작업·시도 행을 FOR UPDATE NOWAIT로 잠근 뒤 롤백한다. 입실 검사 부모와 출입 조회 자식 스레드에서 각각 TransactionSynchronizationManager.isActualTransactionActive()를 기록한다. 부모 트랜잭션의 자식 스레드 전파를 전제로 삼지 않는다. 자식에서 DB 작업이 필요하면 해당 작업의 경계를 별도로 정한다. 정적 코드 검토만으로 연결·잠금 점유 여부를 확정하지 않는다.
+
 ## 전달과 복구
 
 원본 변경과 event_outbox를 같이 커밋한다. 롤백은 발행 0건이다. 웹훅은 자격·발신 경로·종류·필수 필드를 검증한 뒤 발신자와 eventId로 event_inbox에 영속화하고 커밋 후 응답한다. 같은 내용은 재접수로 처리하고 다른 내용은 충돌로 거부한다. 구독자별 subscriber_receipt와 업무 효과 및 다음 발행을 한 트랜잭션으로 묶는다. ACK 유실은 같은 사건으로 재전달하며 미처리 구독자만 재개한다. 원본별 구버전은 상태에 반영하지 않고 버전 없는 사실은 원본을 다시 읽는다.
