@@ -8,15 +8,16 @@ import stayready.shared.http.application.ServiceResponse
 import stayready.shared.http.application.fieldText
 import stayready.shared.security.application.RuntimeSettings
 import tools.jackson.databind.json.JsonMapper
-import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 @Component
 class HttpServiceClient(
@@ -66,7 +67,7 @@ class HttpServiceClient(
             if (body != null) request.header("Content-Type", "application/json")
             request.method(method, body?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody())
             send(limits[service] ?: return null, request)
-        } catch (_: IOException) {
+        } catch (_: ExecutionException) {
             null
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
@@ -91,7 +92,16 @@ class HttpServiceClient(
         try {
             val nanos = CallDeadline.limit(timeout.toNanos())
             if (nanos == 0L) return null
-            val response = http.send(request.timeout(Duration.ofNanos(nanos)).build(), HttpResponse.BodyHandlers.ofString())
+            val deadline = System.nanoTime() + nanos
+            val pending = http.sendAsync(request.timeout(Duration.ofNanos(nanos)).build(), HttpResponse.BodyHandlers.ofString())
+            val response =
+                try {
+                    pending.get((deadline - System.nanoTime()).coerceAtLeast(0), TimeUnit.NANOSECONDS)
+                } catch (_: TimeoutException) {
+                    return null
+                } finally {
+                    if (!pending.isDone) pending.cancel(true)
+                }
             return ServiceResponse(response.statusCode(), response.body())
         } finally {
             limit.permits.release()

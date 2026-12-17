@@ -17,7 +17,12 @@ import kotlin.test.assertTrue
 
 class CallDeadlineTests {
     @Test
-    fun slowPmsReturnsPermitAndRestoresCallerBudget() {
+    fun slowPmsReturnsPermitAndRestoresCallerBudget() = verifyTimeout(false)
+
+    @Test
+    fun stalledBodyReturnsPermit() = verifyTimeout(true)
+
+    private fun verifyTimeout(partial: Boolean) {
         val release = CountDownLatch(1)
         val entered = CountDownLatch(1)
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -26,6 +31,11 @@ class CallDeadlineTests {
             server.createContext("/") { exchange ->
                 exchange.use {
                     if (it.requestURI.path.endsWith("/hold")) {
+                        if (partial) {
+                            it.sendResponseHeaders(200, 10)
+                            it.responseBody.write(65)
+                            it.responseBody.flush()
+                        }
                         entered.countDown()
                         release.await(4, TimeUnit.SECONDS)
                     } else {
