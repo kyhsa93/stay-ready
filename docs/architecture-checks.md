@@ -91,7 +91,7 @@ CommandBus에 전달하는 명령의 구체 타입을 바이트코드에서 추�
 - `command-load`는 기존 객체의 동작에 앞서 해당 타입 또는 그 컬렉션을 반환하는 저장소 호출이 없는 경우다. 생성 팩토리는 사전 조회가 필수가 아니다.
 - `command-save`와 `command-write-order`는 동작 뒤에 해당 타입을 인자로 받는 저장 호출이 없거나 동작보다 먼저 저장하는 경우다.
 - `repository-write`는 같은 컨텍스트의 명령 처리기 밖에서 저장소의 save 메서드를 호출하는 경우다.
-- `direct-write`와 `direct-sql`은 도메인 저장소 구현체 밖의 JDBC·JPA 쓰기 호출과 인프라의 변경 SQL 상수를 검사한다. 기술적 전달 기록은 JdbcEventStore의 event_outbox·subscriber_receipt, 조회 모델은 JdbcReservationHistory의 reservation_history로 한정한다.
+- `direct-write`와 `direct-sql`은 도메인 저장소 구현체 밖의 JDBC·JPA 쓰기 호출과 인프라의 변경 SQL 상수를 검사한다. 기술적 전달 기록은 JdbcEventStore의 event_outbox·subscriber_receipt·subscriber_retry, 조회 모델은 JdbcReservationHistory의 reservation_history로 한정한다.
 
 정적 검사는 바이트코드에 나타난 타입과 호출 순서를 비교한다. 모든 조건 분기에서 조회한 인스턴스가 그대로 저장되는지, 동적 SQL과 리플렉션이 규칙을 지키는지, 업무 판단이 도메인에 있는지는 리뷰로 확인한다. 잠금, 중복 처리, 롤백은 MySQL 회귀 검사와 HTTP 인수 테스트로 검증한다.
 

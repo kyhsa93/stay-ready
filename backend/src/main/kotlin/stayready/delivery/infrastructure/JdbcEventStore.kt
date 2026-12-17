@@ -89,22 +89,98 @@ class JdbcEventStore(
         eventType: String?,
         apply: (Envelope) -> Unit,
     ): Boolean =
-        tx.write {
-            val event =
-                next(
-                    "SELECT i.* FROM event_inbox i WHERE i.producer<>? AND (? IS NULL OR (i.producer='readiness' AND i.event_type=?)) " +
-                        "AND NOT EXISTS (SELECT 1 FROM subscriber_receipt r WHERE r.subscriber=? " +
-                        "AND r.producer=i.producer AND r.event_id=i.event_id) " +
-                        "ORDER BY received_at,producer,event_id LIMIT 1 FOR UPDATE SKIP LOCKED",
-                    subscriber.id,
-                    eventType,
-                    eventType,
-                    subscriber.id,
-                ) ?: return@write false
-            record(subscriber, event, now)
-            apply(event)
-            true
+        consumeLocked(subscriber, now, {
+            next(
+                "SELECT i.* FROM event_inbox i WHERE i.producer<>? AND (? IS NULL OR (i.producer='readiness' AND i.event_type=?)) " +
+                    eligible +
+                    "ORDER BY received_at,producer,event_id LIMIT 1 FOR UPDATE SKIP LOCKED",
+                subscriber.id,
+                eventType,
+                eventType,
+                subscriber.id,
+                subscriber.id,
+                Timestamp.from(now),
+            )
+        }, apply)
+
+    private val eligible =
+        "AND NOT EXISTS (SELECT 1 FROM subscriber_receipt r WHERE r.subscriber=? " +
+            "AND r.producer=i.producer AND r.event_id=i.event_id) " +
+            "AND NOT EXISTS (SELECT 1 FROM subscriber_retry t WHERE t.subscriber=? " +
+            "AND t.producer=i.producer COLLATE utf8mb4_0900_bin AND t.event_id=i.event_id COLLATE utf8mb4_0900_bin " +
+            "AND (t.quarantined_at IS NOT NULL OR t.next_attempt_at>?)) "
+
+    private data class Retry(
+        val attempts: Int,
+        val due: Instant?,
+    )
+
+    private fun retryState(
+        subscriber: Subscriber,
+        event: Envelope,
+        now: Instant,
+    ): Retry? {
+        val key = arrayOf(subscriber.id, event.producer, event.eventId)
+        val where = "WHERE subscriber=? AND producer=? AND event_id=? FOR UPDATE"
+        if (jdbc.queryForList("SELECT 1 FROM subscriber_receipt $where", *key).isNotEmpty()) return null
+        val retry =
+            jdbc
+                .query(
+                    "SELECT attempts,next_attempt_at FROM subscriber_retry $where",
+                    { rs, _ -> Retry(rs.getInt(1), rs.getTimestamp(2)?.toInstant()) },
+                    *key,
+                ).singleOrNull() ?: return Retry(0, null)
+        return retry.takeIf { it.due != null && it.due <= now }
+    }
+
+    private fun locked(event: Envelope) =
+        next("SELECT * FROM event_inbox WHERE producer=? AND event_id=? FOR UPDATE", event.producer, event.eventId)
+
+    private fun consumeLocked(
+        subscriber: Subscriber,
+        now: Instant,
+        select: () -> Envelope?,
+        apply: (Envelope) -> Unit,
+    ): Boolean {
+        var selected: Pair<Envelope, Retry>? = null
+        try {
+            return tx.write {
+                val event = select() ?: return@write false
+                val retry = retryState(subscriber, event, now) ?: return@write false
+                selected = event to retry
+                record(subscriber, event, now)
+                apply(event)
+                if (retry.attempts > 0) {
+                    jdbc.update(
+                        "DELETE FROM subscriber_retry WHERE subscriber=? AND producer=? AND event_id=?",
+                        subscriber.id,
+                        event.producer,
+                        event.eventId,
+                    )
+                }
+                true
+            }
+        } catch (failure: Exception) {
+            val (event, retry) = selected ?: throw failure
+            tx.write {
+                if (locked(event) == event && retryState(subscriber, event, now) == retry) {
+                    val attempts = retry.attempts + 1
+                    jdbc.update(
+                        "REPLACE INTO subscriber_retry (subscriber,producer,event_id,attempts,next_attempt_at,quarantined_at) " +
+                            "VALUES (?,?,?,?,?,?)",
+                        subscriber.id,
+                        event.producer,
+                        event.eventId,
+                        attempts,
+                        if (attempts < 3) Timestamp.from(now.plusSeconds(attempts.toLong())) else null,
+                        if (attempts == 3) Timestamp.from(now) else null,
+                    )
+                }
+                Unit
+            }
+            throw failure
         }
+    }
 
     private fun record(
         subscriber: Subscriber,
@@ -120,23 +196,26 @@ class JdbcEventStore(
         )
     }
 
-    override fun pending(subscriber: Subscriber) =
-        events(
-            "SELECT i.* FROM event_inbox i WHERE i.producer IN ('pms','housekeeping','access','messaging') " +
-                "AND NOT EXISTS (SELECT 1 FROM subscriber_receipt r WHERE r.subscriber=? " +
-                "AND r.producer=i.producer AND r.event_id=i.event_id) " +
-                "ORDER BY i.received_at,i.producer,i.event_id",
-            subscriber.id,
-        )
+    override fun pending(
+        subscriber: Subscriber,
+        now: Instant,
+    ) = events(
+        "SELECT i.* FROM event_inbox i WHERE i.producer IN ('pms','housekeeping','access','messaging') " +
+            eligible + "ORDER BY i.received_at,i.producer,i.event_id",
+        subscriber.id,
+        subscriber.id,
+        Timestamp.from(now),
+    )
 
     override fun consume(
         subscriber: Subscriber,
         event: Envelope,
         now: Instant,
         apply: (LocalDate) -> Unit,
-    ): Boolean =
-        tx.write {
-            val zone =
+    ): Boolean {
+        lateinit var zone: String
+        return consumeLocked(subscriber, now, {
+            zone =
                 requireNotNull(
                     jdbc.queryForObject(
                         "SELECT time_zone FROM property WHERE property_id=? FOR UPDATE",
@@ -144,25 +223,15 @@ class JdbcEventStore(
                         event.propertyId,
                     ),
                 )
-            val stored = next("SELECT * FROM event_inbox WHERE producer=? AND event_id=? FOR UPDATE", event.producer, event.eventId)
-            if (stored != event) return@write false
-            val processed =
-                jdbc.queryForList(
-                    "SELECT 1 FROM subscriber_receipt WHERE subscriber=? AND producer=? AND event_id=? FOR UPDATE",
-                    Int::class.java,
-                    subscriber.id,
-                    event.producer,
-                    event.eventId,
-                )
-            if (processed.isNotEmpty()) return@write false
-            record(subscriber, event, now)
+            locked(event)?.takeIf { it == event }
+        }) {
             if (!obsolete(subscriber, event)) {
                 apply(BusinessDay.at(now, zone).date)
             } else if (subscriber == Subscriber.ROOM_CHANGE) {
                 eventBus.publish(HistoricalWebhookEvent(event))
             }
-            true
         }
+    }
 
     private fun obsolete(
         subscriber: Subscriber,

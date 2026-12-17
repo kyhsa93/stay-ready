@@ -43,6 +43,7 @@ class WebhookDispatchTests {
     private val now = Instant.parse("2026-12-15T16:00:00Z")
 
     private fun tables(jdbc: JdbcTemplate) {
+        jdbc.execute(java.io.File("../contracts/events/inbox-retry.sql").readText())
         jdbc.execute("CREATE TABLE property(property_id VARCHAR(10) PRIMARY KEY,time_zone VARCHAR(64))")
         jdbc.update("INSERT INTO property VALUES ('p','Asia/Seoul'),('other','Asia/Seoul')")
         jdbc.execute(
@@ -137,31 +138,33 @@ class WebhookDispatchTests {
 
         val cancellations = mutableListOf<CancellationDetectedEvent>()
 
-        fun worker(observe: (ExternalFactEvent) -> Unit = {}) =
-            WebhookDeliveryWorker(
-                JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf()),
-                queryBusOf(ListPendingWebhooksQueryHandler(inbox)),
-                eventBusOf(
-                    object : EventHandler<ExternalFactEvent> {
-                        override fun handle(event: ExternalFactEvent) = observe(event)
-                    },
-                    object : EventHandler<CancellationDetectedEvent> {
-                        override fun handle(event: CancellationDetectedEvent) {
-                            cancellations.add(event)
-                        }
-                    },
-                    ArrivalSourceEventHandler(
-                        ReadinessFixture(jdbc, tx, eventBusOf()).starter(Clock.fixed(now, ZoneOffset.UTC)),
-                        JdbcImpactedArrivals(jdbc),
-                    ),
+        fun worker(
+            time: Instant = now,
+            observe: (ExternalFactEvent) -> Unit = {},
+        ) = WebhookDeliveryWorker(
+            JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf()),
+            queryBusOf(ListPendingWebhooksQueryHandler(inbox)),
+            eventBusOf(
+                object : EventHandler<ExternalFactEvent> {
+                    override fun handle(event: ExternalFactEvent) = observe(event)
+                },
+                object : EventHandler<CancellationDetectedEvent> {
+                    override fun handle(event: CancellationDetectedEvent) {
+                        cancellations.add(event)
+                    }
+                },
+                ArrivalSourceEventHandler(
+                    ReadinessFixture(jdbc, tx, eventBusOf()).starter(Clock.fixed(now, ZoneOffset.UTC)),
+                    JdbcImpactedArrivals(jdbc),
                 ),
-                Clock.fixed(now, ZoneOffset.UTC),
-                mapper,
-                PmsAdapterImpl(client, mapper),
-                housekeeping,
-                HttpGrantSource(client, mapper, GrantPageSize()),
-                HttpNoticeSource(client, mapper),
-            )
+            ),
+            Clock.fixed(time, ZoneOffset.UTC),
+            mapper,
+            PmsAdapterImpl(client, mapper),
+            housekeeping,
+            HttpGrantSource(client, mapper, GrantPageSize()),
+            HttpNoticeSource(client, mapper),
+        )
 
         fun targets() =
             jdbc
@@ -172,7 +175,7 @@ class WebhookDispatchTests {
         val first = event("same", 10)
         assertEquals(Receipt.ACCEPTED, receiver(jdbc, tx).receive(first, now))
         val dispatch = worker()
-        val pending = inbox.pending(Subscriber.READINESS).single()
+        val pending = inbox.pending(Subscriber.READINESS, now).single()
         Executors.newFixedThreadPool(2).use { pool ->
             val gate = CyclicBarrier(2)
             val runs =
@@ -194,7 +197,8 @@ class WebhookDispatchTests {
                 error("interrupted")
             }.changeNext()
         }
-        assertTrue(worker { assertEquals("same", it.event.eventId) }.changeNext())
+        assertFalse(worker { error("early") }.changeNext())
+        assertTrue(worker(now.plusSeconds(1)) { assertEquals("same", it.event.eventId) }.changeNext())
         assertFalse(worker { error("duplicate") }.changeNext())
         receiver(jdbc, tx).receive(event("old", 9), now)
         assertTrue(dispatch.readinessNext())

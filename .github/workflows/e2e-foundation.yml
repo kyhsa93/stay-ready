@@ -5,6 +5,7 @@ on:
       - 'tests/e2e/**'
       - '!tests/e2e/**/*.md'
       - '.github/workflows/e2e-foundation.yml'
+      - 'contracts/events/inbox-retry.sql'
   push:
     branches: [main]
     paths: *inputs

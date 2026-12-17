@@ -221,6 +221,7 @@ printf 'package sample.rooms.application.query\ninterface BadReadPort { fun bus(
 cat > bad/sample/rooms/infrastructure/DirectWriter.kt <<'KT'
 package sample.rooms.infrastructure
 class DirectWriter {
+    fun retry(statement: java.sql.Statement) = statement.executeUpdate("DELETE FROM subscriber_retry")
     fun write(statement: java.sql.Statement) = statement.executeUpdate("UPDATE booking SET state = 1")
 }
 KT
@@ -260,6 +261,7 @@ grep -Fq 'repository-missing: sample.rooms.domain.Orphan' result || { cat result
 grep -Fq 'repository-root: sample.rooms.domain.RoomRepository -> sample.rooms.domain.RoomRepository.savePart' result || { cat result; exit 1; }
 grep -Fq 'shared-package: stayready.shared.arrival.domain.HiddenAggregate' result || { cat result; exit 1; }
 grep -Fq 'shared-package: stayready.shared.unknown.application.Misc' result || { cat result; exit 1; }
+grep -Fq 'direct-sql: sample.rooms.infrastructure.DirectWriter -> subscriber_retry' result || { cat result; exit 1; }
 for expected in arrival-lock-owner shared-technical-dependency shared-internal shared-to-business legacy-platform repository-save-missing message-location message-contract handler-contract handler-result duplicate-handler command-cycle handler-reference handler-call handler-injection domain-bus command-query-bus query-command-bus direct-write direct-sql command-write-order repository-write command-load command-save command-domain openapi-operation-documented read-port-bypass event-listener handler-entry handler-input unhandled-message mutable-message aggregate-missing command-bypass aggregate-command shared-command command-to-query-qualified domain-to-query-import query-to-domain-import domain-to-query query-to-domain command-to-query-import query-to-command-import command-to-query query-to-command adapter-name service-name command-name query-name handler-name event-name result-name role-file domain-purity domain-layer application-layer interfaces-layer cross-context context-cycle repository-adapter persistence-boundary no-cross-aggregate-reference aggregate-no-public-setters domain-public-setter unclassified no-cross-bc-domain-import no-orm-autosync-in-prod-config package-structure notification-e2e-test; do
   grep -q "^$expected:" result || { cat result; echo "누락된 규칙 $expected"; exit 1; }
 done

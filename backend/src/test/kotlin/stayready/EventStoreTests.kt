@@ -31,6 +31,7 @@ internal fun CommandBus.receive(
 ) = execute(ReceiveWebhookCommand(event, now))
 
 internal fun eventTables(jdbc: JdbcTemplate) {
+    jdbc.execute(java.io.File("../contracts/events/inbox-retry.sql").readText())
     val columns =
         "producer VARCHAR(128),event_id VARCHAR(128),property_id " +
             "VARCHAR(128),event_type VARCHAR(128),envelope_json JSON,"
@@ -117,7 +118,8 @@ class EventStoreTests {
                 assertEquals(3, count())
                 val resumed = JdbcEventStore(jdbc, tx, receiver(jdbc, tx), eventBusOf())
                 assertEquals(false, resumed.consumeNext(Subscriber.READINESS, now, ::effect))
-                assertEquals(true, resumed.consumeNext(Subscriber.ROOM_CHANGE, now, ::effect))
+                assertEquals(false, resumed.consumeNext(Subscriber.ROOM_CHANGE, now, ::effect))
+                assertEquals(true, resumed.consumeNext(Subscriber.ROOM_CHANGE, now.plusSeconds(1), ::effect))
                 assertEquals(false, resumed.consumeNext(Subscriber.ROOM_CHANGE, now, ::effect))
                 assertEquals(4, count())
             }

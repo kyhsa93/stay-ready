@@ -2,7 +2,9 @@ name: Backend build and test
 on:
   pull_request:
     paths: &inputs
+      - 'tests/kotlin/InboxRecoveryTests.kt'
       - 'backend/src/main/**'
+      - 'contracts/events/inbox-retry.sql'
       - 'backend/*.gradle*'
       - 'backend/gradle/**'
       - 'backend/gradlew'
