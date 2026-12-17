@@ -407,6 +407,10 @@ HTTP 호출자 최대 8개, 앱 힙 384MiB, Hikari 풀 2개를 사용한다. 1,0
 
 후보 적용 후 워커·풀·수신 복구 8건도 통과했다. 릴레이 1,000건은 초당 41.96건, 대기 p95 22,576ms, 풀 및 릴레이 동시 최대 2였다.
 
+### 서버 유휴 쿼리 (#441)
+
+SC/AC-01·11·36·41은 `RUN_IDLE_DB=1 python -B -m pytest -qs tests/idle_backend.py`로 확인한다. 별도 프로젝트에서 단계마다 6초 안정화 후 10초간 MySQL 전역 카운터를 측정한다. 구간 양끝에서 미전달 이벤트가 0건인지 확인한다. 모의 서비스만 기동한 구간 대비 서버 추가 후 초당 SELECT 증가량이 80회 미만이어야 한다. 측정값은 전체 DB의 구간 차이이며 개별 처리기 호출 수는 별도 검사한다.
+
 ### 웹훅 적체와 재시작 (#264)
 
 REQ-08 · SC-40·41 · TC-40·41의 추가 회귀 검사다. Java 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.WebhookBatchTests --rerun-tasks`로 실행한다. 별도 Testcontainers MySQL에 동일 시각 가상 이벤트 1,000건을 넣고 앞 200건의 원본을 조회 불가로 설정한다. 첫 정상 건 0201까지 대기 목록 SELECT 횟수와 JDBC 반환 행 합계·최댓값을 `build/test-results/test/TEST-stayready.WebhookBatchTests.xml`의 pending queries에서 확인한다. 물리 스캔 행은 측정하지 않는다. 이 표본에서는 배치당 최대 200행과 전체 1,000행 미만 반환을 검사한다. 이후 0205 이후 건의 수신 확인을 미리 채우고 두 소비자와 새로 구성한 작업자가 0201~0204를 각각 한 번만 반영하는지 확인한다.
