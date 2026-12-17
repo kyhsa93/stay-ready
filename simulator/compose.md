@@ -47,7 +47,7 @@ docker compose -f compose.yaml -f tests/compose.simulation.yaml -p "$project" lo
 docker compose -f compose.yaml -f tests/compose.simulation.yaml -p "$project" kill -s SIGUSR2 event-generator
 ```
 
-같은 프로세스의 다음 순번부터 진행하며 이미 한도를 다 썼다면 추가 발송하지 않는다. 정지 중에도 가상 시계와 다른 사용자의 작업은 진행한다. 재기동하면 메모리에 보관한 진행 위치가 사라진다.
+같은 프로세스의 다음 순번부터 진행하며 이미 한도를 다 썼다면 추가 발송하지 않는다. 정지 중에도 가상 시계와 다른 사용자의 작업은 진행한다. random·chaos 생성기를 재시작하면 기존 DB를 유지한 채 새 실행 ID로 순번 1부터 시작한다. 생성 한도와 분당 제한도 새로 적용되므로 한도를 소진한 뒤 재시작해도 사건이 더 생길 수 있다. 진행 위치를 유지하려면 위의 일시정지와 재개 신호를 사용한다. [실행별 한도 검증](../docs/design.md#생성기-재시작과-일시정지-433)을 참고한다.
 
 ### 선택한 가상 데이터 삭제
 
