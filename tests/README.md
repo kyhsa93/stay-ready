@@ -381,3 +381,29 @@ bash tools/e2e/run.sh -k 'competing_candidates or confirmation_order_gates or re
 검토용 화면 자료가 필요하면 브라우저 명령에 `OPERATOR_CAPTURE=/tmp/stayready-browser`를 추가해 PNG와 ARIA를 저장한다.
 
 이번 검증에서 사전 화면 10건, 실제 브라우저 2건, HTTP 회귀 16건을 수집해 모두 통과했다. 첫 실브라우저 재검사 400 오류는 빈 스트림 판정을 수정한 후 201을 확인했다.
+
+### 모드별 모의 원본과 화면 대조 (#339)
+
+Docker Compose, Python 3.12와 Chromium이 필요하다. 새 체크아웃 루트에서 격리된 Python 환경을 사용한다. 기본·demo·random·chaos 순서로 각 실행에 전용 프로젝트의 새 볼륨과 임의의 루프백 포트를 쓰고 종료 후 해당 프로젝트의 볼륨만 제거한다.
+
+```sh
+python -m pip install -r tests/operator_ui/requirements.txt -r tests/e2e/requirements.txt
+python -m playwright install chromium --only-shell
+python -B -m pytest -q tests/sim_network.py simulator/test_planning.py tests/compose_simulation.py -k 'not replay'
+RUN_PROFILE_CHECK=1 python -B -m pytest -qs tests/profile_check.py
+```
+
+- SC-02·11 / AC-02·11에서 기본 화면과 빈 원장, demo의 정비 고장, 생성기 재시작 후 추가 사건 없음, 승인 전후 안내와 회수, 준비 완료 화면을 비교한다.
+- SC-06·39·40 / AC-06·39·40에서 tc332 시드와 2초 간격으로 취소 2건만 만든다. random과 chaos의 순번·대상·계획 시각을 비교하고 chaos에서 중복 확률을 1로 지정해 수신과 발송 효과를 대조한다. 지연 확률은 0이다. SC-05 / AC-05의 응답 유실 검사는 #300의 HTTP 회귀 명령으로 분리한다.
+- 통신 경계는 서비스 주소 허용 목록, 잘못된 주소 거부와 Compose 공개 포트로 확인한다. 런타임 패킷 추적과 호스트 전체의 네트워크 차단은 측정하지 않는다.
+
+통합 명령에 `PROFILE_CAPTURE=/tmp/sr339-review`를 지정하면 모드별 PNG·ARIA를 남긴다. macOS의 Docker Compose, Chromium에서 실행한 결과는 다음과 같다. 주소·포트·계획 검사는 21건을 통과했다. 별도 무작위 재생 1건은 선택하지 않고 아래 두 모드의 같은 시드로 대조했다.
+
+| 모드 | 원본과 전달 | 운영 화면과 효과 |
+| --- | --- | --- |
+| 기본 | 모의 서비스와 생성기 없음 | 메인 표시, 예약 0건 |
+| demo | 생성기 재시작 후에도 정비 고장 1건, 수신 1건 | 승인 전 신규 안내 0건, 승인 후 1203호 권한 회수와 1205호 안내 성공 1건, 준비 완료 |
+| random | A·R001 취소 2건, 전달 시도 2건, 수신 2건 | 입실 대상 0건, 신규 안내 0건 |
+| chaos | 같은 순번·대상 및 15시 30분 02초·04초 계획, 전달 시도 4건, 수신 2건 | 입실 대상 0건, 신규 안내 0건 |
+
+demo의 실제 고장 1건은 탐지 후 승인으로 해결했으므로 미탐률과 자동 해결률은 각각 0/1이다. 이 표본과 두 취소 실행에서 초기 안내를 제외한 신규 안내 1건 중 오안내·중복은 각각 0건이다. 취소 모드별 신규 안내 오류율은 분모가 0이므로 산출할 수 없다. 정상 예약 전수 판정, 입실 시각까지의 추적과 수동 확인 대조군이 없어 오탐률·정시 준비 완료율·수동 확인 시간 감소율은 추정하지 않았다.
