@@ -9,7 +9,7 @@ def initialize():
     env = os.environ
     client = boto3.client(
         "secretsmanager",
-        endpoint_url="http://localstack:4566",
+        endpoint_url="http://127.0.0.1:4566",
         region_name=env["AWS_REGION"],
         aws_access_key_id="test",
         aws_secret_access_key="test",
@@ -31,8 +31,7 @@ def initialize():
             client.put_secret_value(SecretId=name, SecretString=secret)
 
 
-if __name__ == "__main__":
-    try:
-        initialize()
-    except Exception:
-        raise SystemExit("로컬 시크릿 초기화 실패") from None
+try:
+    initialize()
+except Exception:
+    raise RuntimeError("로컬 시크릿 초기화 실패") from None

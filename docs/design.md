@@ -109,10 +109,10 @@ Java 21 내장 서버에서 application.properties의 spring.threads.virtual.ena
 
 [기본 Compose](../compose.yaml)의 database·backend·frontend와 #332 시뮬레이션에 같은 로더를 적용한다. #347은 조회 전 일반 설정과 조회 후 모드별 필수 값을 검사한다. 업무 기동에는 STAYREADY_SECRET_SOURCE(localstack 또는 aws), AWS_REGION, STAYREADY_SECRET_ID가 필요하다. 누락으로 테스트 모드를 선택하지 않는다. DB 주소·포트·이름·사용자는 일반 설정에 둔다.
 
-- localstack은 내부 `http://localstack:4566`과 모의 고정 자격만 사용한다. 호스트 AWS 설정, 외부 주소 재지정, 장애 시 AWS 전환과 포트 공개를 허용하지 않는다. LocalStack 준비 후 초기화 작업이 가상 시크릿을 멱등 등록한다. DB 비밀번호는 기존 MySQL 볼륨과, both 토큰은 Next.js 서버와 일치시킨다. 초기화 성공과 MySQL 준비 뒤 backend를 시작한다. backend에 MYSQL_PWD·E2E_TOKENS를 주입하지 않는다.
-- #384에서 LocalStack 상태 검사는 컨테이너 내부의 `GET /_localstack/health`로 서비스 준비를 확인한다. 상태 검사에서 Secrets Manager API를 호출하지 않는다.
+- backend는 localstack 연동 시 내부 `http://localstack:4566`과 모의 고정 자격만 사용한다. 호스트 AWS 설정, 외부 주소 재지정, 장애 시 AWS 전환과 포트 공개를 허용하지 않는다. LocalStack 컨테이너 한 개에서 [초기화 훅](../tools/local_secret.py)을 `/etc/localstack/init/ready.d/local_secret.py`로 읽기 전용 마운트한다. 훅은 `http://127.0.0.1:4566`으로 가상 시크릿을 멱등 등록한다. DB 비밀번호는 기존 MySQL 볼륨과, both 토큰은 Next.js 서버와 일치시킨다. 초기화 성공과 MySQL 준비 뒤 backend를 시작한다. backend에 MYSQL_PWD·E2E_TOKENS를 주입하지 않는다.
+- #384·428에서 LocalStack 상태 검사는 내부 `GET /_localstack/health`에서 Secrets Manager 준비를 확인하고 `GET /_localstack/init/ready`에서 초기화 완료와 `local_secret.py`의 `SUCCESSFUL` 상태를 확인한다. 훅이 누락되거나 실패하면 정상으로 판정하지 않는다. simulator와 backend 모두 localstack의 `service_healthy`를 기다린다. 상태 검사에서 Secrets Manager API를 호출하지 않는다.
 - SC-11·36·41에서 초기화 작업의 기존 값 조회와 생성·갱신은 서버 조회와 구분한다. 정상 기동마다 SecretInitializer가 GetSecretValue를 한 번 호출하고 검증한 설정을 프로세스 종료까지 사용한다. 조회나 검증이 최종 실패하면 기동을 차단한다.
-- 격리 환경에서 초기화와 서버 기동을 단계별로 실행해 작업명·시각·건수만 기록한다. 기동 후 유휴와 지점 조회 중 각각 60초 이상 상태 검사를 유지해 추가 호출 0건을 확인한다. backend만 재시작해 같은 조건을 다시 확인한다.
+- 격리 환경에서 초기화와 서버 기동을 단계별로 실행해 작업명·시각·건수만 기록한다. 기동 후 유휴와 지점 조회 중 각각 60초 이상 상태 검사를 유지해 추가 호출 0건을 확인한다. backend만 재시작해 같은 조건을 다시 확인한다. LocalStack만 재시작하면 훅이 Compose 입력값을 다시 등록한다. 실행 중인 서버의 추가 조회가 없고 정상 상태 복귀 후 서버를 재시작하면 지점 목록과 기존 DB 데이터가 유지되는지 확인한다.
 - aws는 SDK 기본 자격 증명 체인과 실행 역할로 지정한 시크릿의 secretsmanager:GetSecretValue 권한만 사용한다. 이번 검증은 실제 AWS 호출 없이 LocalStack과 모의 로더로 한정한다.
 - test는 전용 테스트 구성에서 명시적으로만 선택한다. 독립 테스트의 모의 로더와 [E2E 실행기](../tests/e2e/conftest.py)의 MYSQL_PWD·E2E_TOKENS 주입은 이 경계에 한정한다. 업무 서버는 환경 변수만으로 test로 전환할 수 없다. DB 없는 기동은 명시적 독립 테스트만 허용한다.
 
@@ -254,7 +254,7 @@ delivery의 JDBC 저장소는 Wiki DDL에 [격리 사유 컬럼 추가 SQL](../c
 SC-01·11은 같은 프로젝트에서 예약 변경 후 `docker compose down`과 `docker compose up`을 두 차례 이상 반복한다. 종료 후 컨테이너와 기본 네트워크가 남지 않고 재기동 후 모든 상시 서비스가 새 네트워크 ID로 연결되는지 확인한다. SC-13·14·39 검사는 별도 프로젝트명으로 실행하고 종료할 때도 같은 프로젝트명과 구성 파일 두 개를 지정한다. 전후 일반 예제의 예약과 처리 이력을 대조한다.
 
 1. 모드·시각·규모·생성 한도를 검증한 뒤 DB 초기화를 허용한다. 기본 실행의 mysql-data는 그대로 유지한다. 시뮬레이션은 프로젝트에 귀속된 별도 저장 공간을 사용하고 다른 모드의 기존 데이터를 덮어쓰지 않는다. 외부 볼륨·쓰기 가능한 호스트 바인드·호스트 네트워크를 사용하지 않는다.
-2. 시뮬레이션 모드에서는 MySQL 준비 후 [가상 데이터 초기화](../simulator/seed.md)를 한 번 적용한다. 별도로 LocalStack 준비 후 #345의 초기화 작업이 DB와 일치하는 비밀번호, Next.js용 both와 모의 연동용 worker 및 각 발신자 토큰을 등록한다. backend에는 평문 자격을 전달하지 않는다. 초기화 실패 시 의존 서비스의 기동을 중지한다.
+2. 시뮬레이션 모드에서는 MySQL 준비 후 [가상 데이터 초기화](../simulator/seed.md)를 한 번 적용한다. LocalStack 내부의 #428 초기화 훅이 DB와 일치하는 비밀번호, Next.js용 both와 모의 연동용 worker 및 각 발신자 토큰을 등록한다. backend에는 평문 자격을 전달하지 않는다. 초기화 실패 시 의존 서비스의 기동을 중지한다.
 3. #347의 SIM_NETWORK=compose와 [고정 내부 주소](../simulator/compose.md)를 사용한다. 시드와 자격 준비 후 simulator의 네 API와 backend를 준비하고 frontend는 backend 준비 후 시작한다. 시뮬레이션 전용 서비스와 DB는 호스트에 포트를 공개하지 않는다. 기본 simulator는 실제 경과 시간을 사용하고 제어 API를 비활성화한다.
 4. 시뮬레이션에서만 event-generator를 포함한다. #332는 준비 조건과 실행 모드·시드·시각·한도의 전달까지 검증한다. 준비 전에는 사건을 보내지 않으며 준비 후에도 미구현 계획을 성공 로그로 대신하지 않는다. #334가 무작위 계획과 생성, #336이 고정 데모, #337이 장애 주입을 구현한다.
 

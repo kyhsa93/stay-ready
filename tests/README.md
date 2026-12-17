@@ -313,10 +313,11 @@ Lighthouse 모바일 기본 설정으로 성능·접근성을 측정한다. 순�
 
 SC-11·36·41 / AC-11·36·41에서 `python -B -m pytest tests/secret_startup.py -k health_probe -q`로 LocalStack 준비 확인 경로를 검증한다. Docker에서 `RUN_LOCAL_SECRETS=1 python -B -m pytest tests/secret_startup.py -k once_per_process -q`로 격리 프로젝트를 기동한다. 초기화의 기존 값 조회와 생성은 별도로 집계하며 서버 최초 기동과 재시작마다 조회가 각각 1회여야 한다. 각 기동 후 유휴 60초와 인증된 지점 조회 60초 동안 추가 호출이 없어야 한다. 실행에는 최소 4분이 걸린다.
 
-### 로컬 시크릿 기동 (#345)
+### 로컬 시크릿 기동 (#345·#428)
 
-- SC-11·36·41 / AC-11·36·41의 공통 기동 설정은 `python -B -m pytest tests/secret_startup.py -q`로 확인한다. 기본 실행은 Compose 설정만 검사하고 실제 기동 2건을 건너뛴다.
-- #394 SC-11 / AC-11은 `RUN_LOCAL_SECRETS=1 python -B -m pytest tests/secret_startup.py -k boot_rotation_and_fail_closed -q`로 확인한다. LocalStack만 재시작하면 기존 서버는 추가 조회 없이 지점을 반환하지만 서버를 재시작하면 시크릿 누락으로 종료된다. 볼륨을 지우지 않고 `docker compose up --wait`로 초기화 작업을 다시 실행해 지점 조회와 기존 DB 표본 보존을 검증한다.
+- SC-11·36·41 / AC-11·36·41의 공통 기동 설정은 `python -B -m pytest tests/secret_startup.py -q`로 확인한다. 기본 실행은 단일 LocalStack 구성과 읽기 전용 훅, 서버와 모의 서비스의 의존 조건 및 상태 검사를 확인하고 실제 기동 3건을 건너뛴다.
+- #394 SC-11 / AC-11은 `RUN_LOCAL_SECRETS=1 python -B -m pytest tests/secret_startup.py -k boot_rotation_and_fail_closed -q`로 확인한다. #428부터 LocalStack만 재시작하면 내부 훅이 가상 시크릿을 복원한다. 기존 서버는 추가 조회 없이 지점을 반환한다. 서버를 다시 시작한 뒤 조회 1회와 지점 응답, 기존 DB 표본 보존을 검증한다.
+- #428 SC-11·36·41 / AC-11·36·41은 `RUN_LOCAL_SECRETS=1 python -B -m pytest tests/secret_startup.py -k failed_hook -q`로 검사한다. 잘못된 모의 토큰 JSON으로 훅이 실패하면 준비 단계가 완료돼도 LocalStack은 unhealthy이고 서버와 모의 서비스는 시작되지 않아야 한다.
 - Docker 빌드가 가능한 환경에서는 `RUN_LOCAL_SECRETS=1 python -B -m pytest tests/secret_startup.py -q`로 격리 프로젝트를 실행한다. 임시 볼륨에 넣은 표본 유지, Next.js 지점 조회, 무인증 거부, LocalStack 조회 횟수, 재시작 후 토큰 교체와 기동 오류를 확인한다. 접근 거부는 같은 내부 주소에서 가짜 403 서버로 재현한다. 종료 시 해당 프로젝트와 볼륨을 제거한다. 실제 AWS 자격은 사용하지 않는다.
 - 지점 제한 계정과 웹훅 발신자 회귀는 `bash tools/e2e/run.sh -k 'test_u01_properties or test_webhook_validation'`로 별도 확인한다.
 
