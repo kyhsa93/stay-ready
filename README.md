@@ -19,8 +19,10 @@ MySQL이 준비되고 LocalStack 내부에서 가상 시크릿 등록이 성공�
 
 ```sh
 curl -fsS http://127.0.0.1:8080/actuator/health
-curl -fsS http://127.0.0.1:3000/api/v1/properties
+docker compose exec -T frontend node /check-api.mjs
 ```
+
+화면의 `healthy`는 페이지 응답 상태입니다. 위의 단발성 지점 조회는 Next.js에서 백엔드까지 연결해 응답 형식을 검사합니다. 401은 운영자 토큰, 403은 지점 권한, 502는 백엔드 연결 상태를 확인하세요. 실패하면 명령이 0이 아닌 코드로 종료합니다. 외부 포트를 변경해도 같은 명령을 사용합니다.
 
 기본 구성은 내부 가상 PMS·정비·출입·안내 서비스와 연동합니다. 무작위 사건은 생성하지 않습니다. 예제 구성 하나만 사용하며 별도 프로필 선택은 필요하지 않습니다.
 
