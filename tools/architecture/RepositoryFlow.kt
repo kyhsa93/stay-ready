@@ -106,7 +106,7 @@ fun verifyRepositoryFlow(classes: Collection<JavaClass>, actions: Set<String>, e
 }
 
 private val journalTables = mapOf(
-    "stayready.delivery.infrastructure.JdbcEventStore" to setOf("event_outbox", "subscriber_receipt"),
+    "stayready.delivery.infrastructure.JdbcEventStore" to setOf("event_outbox", "subscriber_receipt", "subscriber_retry"),
     "stayready.reporting.infrastructure.JdbcReservationHistory" to setOf("reservation_history"),
 )
 

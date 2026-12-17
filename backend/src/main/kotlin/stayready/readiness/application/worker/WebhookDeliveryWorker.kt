@@ -48,7 +48,7 @@ class WebhookDeliveryWorker(
         subscriber: Subscriber,
         apply: (ExternalFactEvent, LocalDate) -> Unit,
     ): Boolean {
-        for (event in queryBus.execute(ListPendingWebhooksQuery(subscriber))) {
+        for (event in queryBus.execute(ListPendingWebhooksQuery(subscriber, clock.instant()))) {
             val fact = prepare(event) ?: continue
             val consumed =
                 inbox.consume(subscriber, event, clock.instant()) { day ->

@@ -9,7 +9,7 @@ def test_mysql_schema_and_fk(env):
         env.sql(
             "SELECT COUNT(*) n FROM information_schema.tables WHERE table_schema=DATABASE()"
         )[0]["n"]
-        == 30
+        == 31
     )
     assert (
         env.sql(
