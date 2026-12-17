@@ -41,6 +41,16 @@ for (const scenario of scenarios) {
             json: { code: "failure", message: "retry" },
           }),
         );
+      if (scenario.name === "detail-error")
+        await page.route(
+          "**/api/v1/properties/ga/arrivals/A",
+          (route) =>
+            route.fulfill({
+              status: 503,
+              json: { code: "failed", message: "retry" },
+            }),
+          { times: 1 },
+        );
       const response = await page.goto(scenario.path);
       if (scenario.name === "arrival-detail")
         await expect(

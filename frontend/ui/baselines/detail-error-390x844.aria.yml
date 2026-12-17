@@ -1,0 +1,11 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - link "← 입실 목록":
+    - /url: /properties/ga/arrivals
+  - text: 지점 가 · Asia/Seoul
+  - heading "예약 상세" [level=1]
+  - alert: 조회 실패 · 입실 정보를 불러오지 못했습니다
+  - button "다시 조회"
+- alert

@@ -17,3 +17,16 @@ test("지점 선택 전후 접근성", async ({ page }) => {
     await page.getByRole("link", { name: /지점 선택/ }).click();
   }
 });
+test("예약 상세 판정과 미확인·대상 없음 접근성", async ({ page }) => {
+  await mockProperties(page);
+  for (const [id, text] of [
+    ["A", "준비 완료"],
+    ["C", "1207호 검수 미완료"],
+    ["unknown", "원본 시스템 응답 없음"],
+    ["missing", "대상 없음"],
+  ]) {
+    await page.goto("/properties/ga/arrivals/" + id);
+    await expect(page.getByText(text, { exact: true })).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  }
+});

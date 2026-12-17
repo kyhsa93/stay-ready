@@ -4,7 +4,27 @@ export const scenarios = [
   {
     name: "arrival-detail",
     path: "/properties/ga/arrivals/C?priority=urgent&readiness=not-ready",
-    ready: "예약 상세",
+    ready: "1207호 검수 미완료",
+  },
+  {
+    name: "detail-ready",
+    path: "/properties/ga/arrivals/A",
+    ready: "준비 완료",
+  },
+  {
+    name: "detail-unknown",
+    path: "/properties/ga/arrivals/unknown",
+    ready: "원본 시스템 응답 없음",
+  },
+  {
+    name: "detail-missing",
+    path: "/properties/ga/arrivals/missing",
+    ready: "대상 없음",
+  },
+  {
+    name: "detail-error",
+    path: "/properties/ga/arrivals/A",
+    ready: "다시 조회",
   },
   {
     name: "arrivals-filtered",
