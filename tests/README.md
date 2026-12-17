@@ -293,7 +293,7 @@ JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.IoBoundar
 
 SC-01·AC-01과 SC-11·AC-11의 조회 경로에 대한 추가 성능 검사다. Node.js 24와 Google Chrome을 준비한 뒤 `cd frontend && npm ci && npm run build && node ../tests/dashboard-performance.mjs`를 실행한다. 127.0.0.1의 3391 포트에서 Next.js를 실행하고 임의 포트에 연결한 가상 API로 두 지점과 예약 201건을 제공한다. `--requests`를 추가하면 Lighthouse를 생략한다.
 
-가 지점에서 첫 100건과 더 보기 100건을 표시하고 지점 선택을 거쳐 나 지점 1건으로 전환한다. 각 단계에서 Playwright 조작과 표시 대기를 합친 경과 시간(ms)과 서버 프록시를 통과한 API 경로를 기록한다. 각 지점 전환에서 지점 확인·요약·첫 페이지를 한 번씩, 더 보기에서 추가 페이지를 한 번 요청해야 한다. 표시 후 11초간 5초 폴링 두 회를 관찰한다. 로컬 부하로 한 주기가 5.5초 이상 걸리면 요청 수가 적을 수 있으므로 로그와 함께 확인한다.
+가 지점에서 첫 100건과 더 보기 100건을 표시하고 지점 선택을 거쳐 나 지점 1건으로 전환한다. 각 단계에서 Playwright 조작과 표시 대기를 합친 경과 시간(ms)과 서버 프록시를 통과한 API 요청 수를 기록하고 경로는 단언으로 검증한다. 각 지점 전환에서 지점 확인·요약·첫 페이지를 한 번씩, 더 보기에서 추가 페이지를 한 번 요청해야 한다. 표시 후 11초간 5초 폴링 두 회를 관찰한다. 로컬 부하로 한 주기가 5.5초 이상 걸리면 요청 수가 적을 수 있으므로 로그와 함께 확인한다.
 
 수정 전 e837326 기준 macOS arm64, Chrome 159, 각 1회 측정했다. 홈 543ms, 가 100건 409ms, 200건까지 추가 123ms, 복귀 328ms, 나 1건 119ms였다. 가와 나 진입 모두 5건으로 요약과 첫 페이지가 두 번 요청됐다. 11초간 가 6건과 나 4건의 폴링은 예상과 일치했다.
 
@@ -371,3 +371,5 @@ SC-06·AC-06 및 SC-39·AC-39의 추가 검사로 `python -B -m pytest tests/sim
 루트에서 `python -B -m pytest tests/chaos_injection.py -q`로 [장애 주입 검사](chaos_injection.py)를 실행한다. SC-40·AC-40은 동일 본문·ID의 중복 1회, 지연 30초, 같은 지점·원본의 역순과 후속 버전 부재 시 해제를 가상 시계로 확인한다. SC-03·21·AC-03·21 후보 선점, SC-05·AC-05 응답 유실, SC-38·AC-38 일시·영구 실패는 첫 대상 1회 적용, 동시 요청 경합, 순서와 미주입 기록을 검사한다. 기본·demo·random에서는 장애가 없어야 한다.
 
 업무 효과는 별도로 `bash tools/e2e/run.sh -k 'test_u09_x01_competing_candidates or test_response_lost_after_acceptance or test_notice_rows or test_u06_tc38_operation_status or test_webhook_durable_receipt_replay_and_conflict or test_cancellation_and_late_reservation_update'`로 검증한다. 실제 chaos 프로필의 제어 연결과 주입 결과는 해당 로그와 가상 DB를 대조한다.
+
+검사 로그를 요청 건수만 출력하도록 바꾼 후 같은 단언이 통과했다. 홈과 목록 성능은 각각 99점과 94점, 접근성은 모두 100점이었다.

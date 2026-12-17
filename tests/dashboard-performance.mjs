@@ -80,7 +80,11 @@ try {
   const observed = {};
   function measure(stage) {
     observed[stage] = calls.slice().sort();
-    console.log(stage, Math.round(performance.now() - start), calls.splice(0));
+    console.log(
+      stage,
+      Math.round(performance.now() - start),
+      calls.splice(0).length,
+    );
     start = performance.now();
   }
   await page.goto(base);
@@ -126,7 +130,7 @@ try {
         categories.performance.score,
         categories.accessibility.score,
         audits["largest-contentful-paint"].numericValue,
-        calls.splice(0),
+        calls.splice(0).length,
       );
     }
   const root = "/api/v1/properties";
