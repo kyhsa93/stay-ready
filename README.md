@@ -162,6 +162,19 @@ docker compose -p stayready-random --profile random logs -f event-generator
 
 계획 3건을 확인한 뒤 Ctrl+C로 로그 보기를 종료하고 `docker compose -p stayready-random --profile random down`을 실행합니다. 계획은 요청 전 기록이며 실제 원본 반영은 committed로 확인합니다. 전송 실패나 미전달 100건 이상이면 새 변경을 보류합니다. [가중치와 속도 제한](docs/design.md#설정과-상한)을 참고하세요.
 
+### 모의 서비스 네 개와 운영 화면 연결
+
+새 로컬 프로젝트에서 다음 명령을 실행합니다. 예시의 포트 두 개가 비어 있어야 합니다. demo 프로필의 simulator 컨테이너 하나가 PMS·정비·출입·안내 API를 제공합니다. 화면은 Next.js를 거쳐 실제 로컬 서버를 호출합니다.
+
+```sh
+export COMPOSE_PROFILES=demo SIM_PROPERTY_COUNT=1 SIM_ROOM_COUNT=3 SIM_RESERVATION_COUNT=2
+export FRONTEND_PORT=13001 BACKEND_PORT=18001
+docker compose -p stayready-operator up --build --wait frontend simulator
+curl -fsS http://127.0.0.1:13001/api/v1/properties/p1/arrivals/A
+```
+
+브라우저에서 [서울의 예약 A](http://127.0.0.1:13001/properties/p1/arrivals/A)를 엽니다. 1203호의 준비 상태와 마지막 검사 시각을 확인합니다. 브라우저의 변경 요청은 로컬 주소와 공개 포트가 일치할 때만 전달됩니다. 확인 후 같은 셸에서 `docker compose -p stayready-operator down`을 실행합니다. 다른 테스트를 시작하기 전에 위 환경 변수를 해제하거나 새 셸을 엽니다.
+
 ### 로컬에서 개발
 
 JDK 21을 준비하고 저장소 루트에서 다음 명령을 실행합니다. Gradle은 Wrapper가 내려받습니다.
