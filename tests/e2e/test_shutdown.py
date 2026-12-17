@@ -24,14 +24,29 @@ def test_sigterm_after_notice_acceptance(env):
     class Proxy(BaseHTTPRequestHandler):
         def relay(self):
             after_exit = release.is_set()
-            history = self.command == "GET" and self.path in {
-                "/api/v1/properties/p1/notices?reservationId=A&assignmentVersion=7",
-                "/api/v1/properties/p1/notices?reservationId=A&assignmentVersion=8",
-            }
-            if not history and not re.fullmatch(
-                r"/api/v1/properties/p1/guest-notices/[a-zA-Z0-9_-]+(?:/retry-attempts/[0-9]+)?",
-                self.path,
-            ):
+            paths = (
+                {
+                    "/api/v1/properties/p1/notices?reservationId=A&assignmentVersion=7",
+                    "/api/v1/properties/p1/notices?reservationId=A&assignmentVersion=8",
+                }
+                if self.command == "GET"
+                else set()
+            )
+            if self.path not in paths:
+                for row in env.sql(
+                    "SELECT operation_key FROM operation WHERE property_id='p1' "
+                    "AND reservation_id='A' AND kind='guest-notice'"
+                ):
+                    key = row["operation_key"]
+                    if re.fullmatch(r"[a-zA-Z0-9_-]+", key):
+                        base = f"/api/v1/properties/p1/guest-notices/{key}"
+                        paths.add(base)
+                        if self.command == "PUT":
+                            paths.update(
+                                f"{base}/retry-attempts/{n}" for n in range(1, 4)
+                            )
+            target = next((path for path in paths if path == self.path), None)
+            if target is None:
                 self.send_error(404)
                 return
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
@@ -39,7 +54,7 @@ def test_sigterm_after_notice_acceptance(env):
             try:
                 upstream.request(
                     self.command,
-                    self.path,
+                    target,
                     body=body,
                     headers={
                         name: self.headers[name]
