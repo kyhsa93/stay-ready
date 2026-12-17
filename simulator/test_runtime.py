@@ -40,3 +40,20 @@ def test_runtime(env):
 def test_duplicate_credentials(env):
     with pytest.raises(ValueError):
         Runtime(dict(env.variables, E2E_TOKENS='{"worker":"x","operator":"x"}'))
+
+
+def test_readiness_credentials_and_shutdown(env):
+    runtime = Runtime(env.variables)
+    with running(runtime):
+        for service in SERVICES:
+            url = env.urls[service] + "/__ready"
+            assert requests.get(url, timeout=2).status_code == 401
+            sender = {"Authorization": "Bearer " + env.tokens[service]}
+            assert requests.get(url, headers=sender, timeout=2).status_code == 403
+            worker = {"Authorization": "Bearer " + env.tokens["worker"]}
+            response = requests.get(url, headers=worker, timeout=2)
+            assert response.status_code == 200
+            assert response.json() == {"service": service}
+    for service in SERVICES:
+        with pytest.raises(requests.ConnectionError):
+            requests.get(env.urls[service] + "/__ready", timeout=2)

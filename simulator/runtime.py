@@ -21,13 +21,33 @@ from .pms import arrivals, assign, available_rooms, reservation
 SERVICES = ("pms", "housekeeping", "access", "messaging")
 
 
+PORTS = dict(zip(SERVICES, range(8101, 8105), strict=True))
+
+
+def endpoints(env):
+    urls = json.loads(env["E2E_URLS"])
+    mode = env.get("SIM_NETWORK", "local")
+    if mode == "compose":
+        expected = {name: f"http://simulator:{port}" for name, port in PORTS.items()}
+        expected["app"] = "http://backend:8080"
+        if urls != expected or (env["MYSQL_HOST"], env["MYSQL_PORT"]) != ("database", "3306"):
+            raise ValueError("Compose 내부 서비스 주소와 포트를 확인하세요")
+        return urls, "0.0.0.0"
+    if mode != "local" or not isinstance(urls, dict) or set(urls) != {"app", *SERVICES}:
+        raise ValueError("모의 서비스 구성 오류")
+    for value in urls.values():
+        if not re.fullmatch(r"http://127[.]0[.]0[.]1:[0-9]{1,5}", value) or not urlsplit(value).port:
+            raise ValueError("모의 주소는 로컬 HTTP 주소여야 합니다")
+    return urls, "127.0.0.1"
+
+
 class Runtime:
     def __init__(self, env):
-        self.urls = json.loads(env["E2E_URLS"])
+        self.urls, self.bind_host = endpoints(env)
         self.tokens = json.loads(env["E2E_TOKENS"])
         values = list(self.tokens.values())
         if (
-            not self.tokens.get("worker")
+            not {"worker", *SERVICES}.issubset(self.tokens)
             or any(not isinstance(t, str) or not t.strip() for t in values)
             or len(set(values)) != len(values)
         ):
@@ -129,6 +149,12 @@ class Handler(BaseHTTPRequestHandler):
             return error(401, "authentication-required", "인증이 필요합니다")
         if token != runtime.tokens["worker"]:
             return error(403, "access-denied", "서비스 접근을 거부했습니다")
+        if self.command == "GET" and self.path == "/__ready":
+            with runtime.transaction() as cursor:
+                cursor.execute("SELECT 1 FROM property LIMIT 1")
+                if not cursor.fetchone():
+                    return error(503, "not-ready", "지점이 없습니다")
+            return 200, {"service": self.server.service}, {}
         control = runtime.controls.get(self.server.service)
         if self.command == "POST":
             if self.path == "/__control" and control:
@@ -177,10 +203,8 @@ def running(runtime, route=dispatch):
         servers = {}
         for name in SERVICES:
             url = urlsplit(runtime.urls[name])
-            if url.scheme != "http" or url.hostname != "127.0.0.1" or url.port is None:
-                raise ValueError("모의 주소는 로컬 HTTP 주소여야 합니다")
             server = stack.enter_context(
-                ThreadingHTTPServer((url.hostname, url.port), Handler)
+                ThreadingHTTPServer((runtime.bind_host, url.port), Handler)
             )
             server.runtime = runtime
             server.service = name
