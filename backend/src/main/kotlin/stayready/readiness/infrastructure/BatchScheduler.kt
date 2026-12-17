@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component
 import stayready.readiness.application.worker.BatchWorker
 import stayready.shared.clock.application.VirtualClock
 import java.time.Clock
+import java.util.concurrent.atomic.AtomicInteger
 
 @Component
 @EnableScheduling
@@ -20,9 +21,11 @@ class BatchScheduler(
     @Bean
     fun batchTimer() =
         ThreadPoolTaskScheduler().apply {
+            setPoolSize(2)
             setThreadNamePrefix("stayready-batch-timer-")
         }
 
+    private val idleTicks = AtomicInteger()
     private var lastMinute = clock.instant().epochSecond / 60
 
     @Scheduled(scheduler = "batchTimer", fixedDelay = 1000)
@@ -32,8 +35,17 @@ class BatchScheduler(
         if (minute <= lastMinute) return
         worker.scheduleCurrentMinute()
         lastMinute = minute
+        idleTicks.set(0)
     }
 
     @Scheduled(scheduler = "batchTimer", fixedDelay = 500)
-    fun poll() = worker.runPending()
+    fun poll() {
+        if (idleTicks.getAndUpdate { ticks -> if (ticks > 0) ticks - 1 else POLLING } > 0) return
+        val busy = worker.runPending()
+        idleTicks.compareAndSet(POLLING, if (busy) 0 else 3)
+    }
+
+    private companion object {
+        const val POLLING = -1
+    }
 }

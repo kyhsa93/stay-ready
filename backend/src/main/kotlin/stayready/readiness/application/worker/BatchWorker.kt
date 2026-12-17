@@ -23,7 +23,9 @@ class BatchWorker(
         }
     }
 
-    fun runPending() {
-        for (batch in queue.pending()) commandBus.execute(batch)
+    fun runPending(): Boolean {
+        val batches = queue.pending()
+        for (batch in batches) commandBus.execute(batch)
+        return batches.isNotEmpty()
     }
 }
