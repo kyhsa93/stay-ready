@@ -11,7 +11,7 @@ export const recoveryCases = {
   recorded: "1205호 승인 기록",
   mismatch: "승인 결과 미확인",
 };
-export async function recover(page: Page, mode: string) {
+export async function mockRecovery(page: Page, mode: string) {
   const methods: string[] = [];
   let sent = false;
   await page.route("**/room-changes/fault", (route) => {
@@ -67,6 +67,10 @@ export async function recover(page: Page, mode: string) {
       },
     });
   });
+  return methods;
+}
+export async function recover(page: Page, mode: string) {
+  const methods = await mockRecovery(page, mode);
   await page.getByRole("radio").check();
   await page.getByRole("button", { name: "승인 검토" }).click();
   await page.getByRole("button", { name: "승인", exact: true }).click();
