@@ -101,6 +101,11 @@ class Runtime:
             return self.start
         return self.start + (datetime.now(timezone.utc) - self.origin)
 
+    def observation_time(self, stored):
+        if self.origin is None:
+            return stored.replace(tzinfo=timezone.utc)
+        return self.clock
+
     @contextmanager
     def transaction(self):
         with pymysql.connect(**self.db) as conn:

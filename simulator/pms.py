@@ -102,7 +102,7 @@ def reservation(runtime, property_id, reservation_id):
         dict(
             summary(first),
             sourceVersion=first["reservation_version"],
-            observedAt=first["observed_at"].replace(tzinfo=timezone.utc).isoformat(),
+            observedAt=runtime.observation_time(first["observed_at"]).isoformat(),
             assignmentVersion=first["assignment_version"],
             assignments=list(segments.values()),
             overlaps=overlaps,

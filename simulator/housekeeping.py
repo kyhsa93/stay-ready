@@ -25,7 +25,7 @@ def condition(runtime, property_id, room_id):
             outOfService=bool(row["out_of_service"]),
             assigneeId=row["assignee_id"],
             sourceVersion=row["source_version"],
-            observedAt=row["observed_at"].replace(tzinfo=timezone.utc).isoformat(),
+            observedAt=runtime.observation_time(row["observed_at"]).isoformat(),
         ),
         {},
     )
