@@ -10,6 +10,8 @@ on:
       - 'backend/buildSrc/**'
       - 'backend/gradle.lockfile'
       - 'backend/src/test/**'
+      - 'tests/kotlin/**'
+      - 'contracts/events/outbox-quarantine.sql'
       - '.github/workflows/build-test.yml'
   push:
     branches: [main]

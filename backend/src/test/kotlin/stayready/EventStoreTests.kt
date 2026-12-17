@@ -15,6 +15,7 @@ import stayready.delivery.infrastructure.persistence.WebhookReceiptRepositoryImp
 import stayready.shared.cqrs.application.CommandBus
 import stayready.shared.persistence.infrastructure.MySqlConfiguration
 import stayready.shared.transaction.application.Transactions
+import java.io.File
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import kotlin.test.assertEquals
@@ -41,6 +42,7 @@ internal fun eventTables(jdbc: JdbcTemplate) {
                 "created_at DATETIME(6),next_attempt_at DATETIME(6),delivered_at " +
                 "DATETIME(6),delivery_attempts INT DEFAULT 0,PRIMARY KEY(producer,event_id))",
         )
+    jdbc.execute(File("../contracts/events/outbox-quarantine.sql").readText())
     jdbc
         .execute(
             "CREATE TABLE subscriber_receipt (subscriber VARCHAR(128), " +
@@ -92,8 +94,8 @@ class EventStoreTests {
                 assertEquals(Receipt.CONFLICT, handler.receive(racing.copy(propertyId = "other"), now))
                 assertEquals(Receipt.CONFLICT, handler.receive(racing.copy(eventType = "other"), now))
                 store.publish(racing.copy(json = "{}"), now) {}
-                assertFailsWith<IllegalStateException> { store.relayNext(now) }
-                assertEquals(0, jdbc.queryForObject("SELECT delivery_attempts FROM event_outbox WHERE event_id='race'", Int::class.java))
+                assertEquals(false, store.relayNext(now))
+                assertEquals(1, jdbc.queryForObject("SELECT delivery_attempts FROM event_outbox WHERE event_id='race'", Int::class.java))
                 jdbc.update("DELETE FROM event_outbox WHERE event_id='race'")
                 jdbc.update("DELETE FROM event_inbox WHERE event_id='race'")
                 assertEquals(false, store.relayNext(now))
