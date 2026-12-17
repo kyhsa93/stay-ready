@@ -1,5 +1,6 @@
 import json
 import os
+from pathlib import Path
 
 import boto3
 from botocore.config import Config
@@ -16,9 +17,12 @@ def initialize():
         config=Config(connect_timeout=2, read_timeout=2, retries={"total_max_attempts": 3}),
     )
     name = env["STAYREADY_SECRET_ID"]
+    tokens = {"both": env["STAYREADY_OPERATOR_TOKEN"]}
+    if Path("/run/stayready/mode").read_text():
+        tokens.update(json.loads(env["SIM_TOKENS"]))
     secret = json.dumps({
         "dbPassword": env["STAYREADY_DB_PASSWORD"],
-        "tokens": {"both": env["STAYREADY_OPERATOR_TOKEN"]},
+        "tokens": tokens,
     })
     try:
         current = client.get_secret_value(SecretId=name)

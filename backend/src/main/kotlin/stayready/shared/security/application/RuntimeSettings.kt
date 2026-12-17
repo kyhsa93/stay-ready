@@ -69,6 +69,11 @@ class RuntimeSettings(
     private val workflow = value("stayready.workflow.enabled")
     val enabled = workflow?.toBooleanStrictOrNull() ?: simulation
     private val clockRaw = value("E2E_CLOCK")
+    private val originRaw = value("SIM_CLOCK_ORIGIN")
+    val origin =
+        runCatching {
+            originRaw?.let { OffsetDateTime.parse(it).also { parsed -> require(parsed.offset.totalSeconds == 0) }.toInstant() }
+        }.getOrNull()
     val clock = runCatching { clockRaw?.let { OffsetDateTime.parse(it).toInstant() } }.getOrNull()
     private val urlsRaw = value("E2E_URLS")
     val urls =
@@ -101,6 +106,7 @@ class RuntimeSettings(
     }
 
     fun validate(commandTest: Boolean = false): RuntimeSettings {
+        checkKey("SIM_CLOCK_ORIGIN", originRaw == null || (compose && origin != null), "Compose 전용 UTC 기준 시각 필요")
         if (!standalone || host.isNotEmpty()) {
             checkKey("MYSQL_HOST", host.matches(Regex("[A-Za-z0-9._-]+")), "공백 없는 호스트 필요")
             checkKey("MYSQL_HOST", !host.equals("false", ignoreCase = true), "DB 빈을 비활성화하는 false 금지")
