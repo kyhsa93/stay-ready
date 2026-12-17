@@ -1,0 +1,167 @@
+"""SC-11·36·41 로컬 시크릿 기동 경계. 전용 Compose 프로젝트만 사용한다."""
+
+import json
+import os
+import subprocess
+import time
+import uuid
+from pathlib import Path
+
+import pytest
+import requests
+
+
+@pytest.fixture
+def compose():
+    project = "sr345-" + uuid.uuid4().hex[:12]
+    settings = {k: os.environ[k] for k in ("HOME", "PATH", "DOCKER_HOST") if k in os.environ}
+    settings.update(
+        BACKEND_PORT="0", FRONTEND_PORT="0", STAYREADY_DB_PASSWORD="mock-db-" + project,
+        STAYREADY_OPERATOR_TOKEN="mock-api-" + project,
+    )
+
+    def run(*args, timeout=60):
+        result = subprocess.run(
+            ["docker", "compose", "--env-file", "/dev/null", "-f", "compose.yaml", "-p", project, *args],
+            cwd=Path(__file__).resolve().parents[1], env=settings,
+            stdout=subprocess.PIPE, text=True, timeout=timeout, check=True,
+        )
+        return result.stdout.strip()
+
+    return run, settings
+
+
+def configuration(run):
+    services = json.loads(run("config", "--format", "json"))["services"]
+    backend = services["backend"]
+    config = backend["environment"]
+    assert "localstack" in services
+    assert not services["localstack"].get("ports")
+    assert config["STAYREADY_SECRET_SOURCE"] == "localstack"
+    assert config["AWS_REGION"] and config["STAYREADY_SECRET_ID"]
+    assert not {"MYSQL_PWD", "E2E_TOKENS"}.intersection(config)
+    assert backend["depends_on"]["database"]["condition"] == "service_healthy"
+    jobs = [name for name, dep in backend["depends_on"].items()
+            if dep["condition"] == "service_completed_successfully"]
+    assert any(services[job]["depends_on"]["localstack"]["condition"] == "service_healthy"
+               for job in jobs if "localstack" in services[job].get("depends_on", {}))
+    return config
+
+
+def test_local_only(compose):
+    run, settings = compose
+    config = configuration(run)
+    settings.update(AWS_ACCESS_KEY_ID="fake-host-key", AWS_SECRET_ACCESS_KEY="fake-host-secret",
+                    AWS_ENDPOINT_URL="http://invalid.invalid", AWS_PROFILE="fake-host-profile")
+    assert configuration(run) == config
+    assert not any(value in run("config", "--format", "json") for key, value in settings.items()
+                   if key.startswith("AWS_"))
+
+
+DENIED = """
+from http.server import HTTPServer, BaseHTTPRequestHandler
+class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        print("fake-403-sent", flush=True)
+        self.send_response(403)
+        self.send_header('Content-Type', 'application/x-amz-json-1.1')
+        self.send_header('x-amzn-ErrorType', 'AccessDeniedException')
+        self.end_headers()
+        self.wfile.write(b'{"__type":"AccessDeniedException","message":"mock-denied-private"}')
+HTTPServer(('0.0.0.0',4566),Handler).serve_forever()
+"""
+
+
+@pytest.mark.skipif(os.getenv("RUN_LOCAL_SECRETS") != "1", reason="격리 Compose 실행 선택 필요")
+def test_boot_rotation_and_fail_closed(compose):
+    run, settings = compose
+    config = configuration(run)
+    password = settings["STAYREADY_DB_PASSWORD"]
+    old = settings["STAYREADY_OPERATOR_TOKEN"]
+    new = old + "-rotated"
+    private = (password, old, new, "mock-denied-private")
+
+    def clean(text):
+        if any(value in text for value in private):
+            pytest.fail("로그 또는 응답에 모의 민감값 노출")
+
+    def properties(service, token=None):
+        port = 8080 if service == "backend" else 3000
+        address = run("port", service, str(port))
+        assert address.startswith("127.0.0.1:")
+        with requests.Session() as session:
+            session.trust_env = False
+            response = session.get(
+                f"http://{address}/api/v1/properties", timeout=5, allow_redirects=False,
+                headers={"Authorization": f"Bearer {token}"} if token else {},
+            )
+        clean(response.text)
+        return response
+
+    def sql(statement):
+        return run("exec", "-T", "database", "sh", "-c",
+                   'MYSQL_PWD="$MYSQL_PASSWORD" mysql -N -u stayready stayready -e "$1"',
+                   "test", statement)
+
+    def secret(*args):
+        run("exec", "-T", "localstack", "awslocal", "secretsmanager", *args,
+            "--region", config["AWS_REGION"], "--secret-id", config["STAYREADY_SECRET_ID"])
+
+    def rejected():
+        run("restart", "--no-deps", "backend")
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            state = json.loads(run("ps", "-a", "--format", "json", "backend"))
+            assert state.get("Health") != "healthy"
+            if state["State"] == "exited":
+                assert int(state["ExitCode"]) != 0
+                clean(run("logs", "backend"))
+                return
+            time.sleep(0.5)
+        pytest.fail("시크릿 조회 실패 후 서버가 종료되지 않음")
+
+    def lookups():
+        return run("logs", "localstack").lower().count("secretsmanager.getsecretvalue")
+
+    denied = None
+    try:
+        run("up", "--build", "--wait", "--wait-timeout", "180", timeout=1200)
+        count = lookups()
+        assert count >= 1
+        assert {item["name"] for item in properties("frontend").json()["items"]} == {"서울", "부산"}
+        assert properties("backend").status_code == 401
+        assert properties("backend", old).status_code == 200
+        assert lookups() == count
+        sql("CREATE TABLE tc345 (n INT); INSERT INTO tc345 VALUES (345)")
+        run("down")
+        run("up", "--wait", "--wait-timeout", "180", timeout=240)
+        assert sql("SELECT n FROM tc345") == "345"
+        assert properties("frontend").status_code == 200
+        secret("put-secret-value", "--secret-string",
+               json.dumps({"dbPassword": password, "tokens": {"both": new}}))
+        assert properties("backend", new).status_code == 401
+        assert properties("backend", old).status_code == 200
+        count = lookups()
+        run("restart", "--no-deps", "backend")
+        run("up", "--no-deps", "--no-recreate", "--wait", "backend")
+        assert properties("backend", new).status_code == 200
+        assert properties("backend", old).status_code == 401
+        assert lookups() == count + 1
+        clean(run("logs", "backend", "frontend"))
+        for bad in (json.dumps({"dbPassword": password}), '{"dbPassword":"' + password):
+            secret("put-secret-value", "--secret-string", bad)
+            rejected()
+        secret("delete-secret", "--force-delete-without-recovery")
+        rejected()
+        run("stop", "localstack")
+        rejected()
+        denied = run("run", "--detach", "--use-aliases", "--no-deps", "--entrypoint", "python3",
+                     "localstack", "-c", DENIED)
+        time.sleep(2)
+        rejected()
+        output = subprocess.check_output(["docker", "logs", denied], env=settings, text=True)
+        assert output.count("fake-403-sent") == 1
+    finally:
+        if denied:
+            subprocess.run(["docker", "rm", "-f", denied], env=settings, check=False)
+        run("down", "--volumes", "--remove-orphans", timeout=120)

@@ -23,8 +23,37 @@ services:
       timeout: 3s
       retries: 12
       start_period: 30s
+  localstack:
+    image: localstack/localstack:4.12.0
+    environment:
+      SERVICES: secretsmanager
+      AWS_DEFAULT_REGION: ap-northeast-2
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_EC2_METADATA_DISABLED: "true"
+    healthcheck:
+      test: ["CMD", "awslocal", "secretsmanager", "list-secrets", "--query", "length(SecretList)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  secret-init:
+    image: localstack/localstack:4.12.0
+    depends_on:
+      localstack:
+        condition: service_healthy
+    environment:
+      STAYREADY_DB_PASSWORD: ${STAYREADY_DB_PASSWORD:-local-stayready}
+      STAYREADY_OPERATOR_TOKEN: ${STAYREADY_OPERATOR_TOKEN:-local-operator}
+      STAYREADY_SECRET_ID: stayready/local
+      AWS_REGION: ap-northeast-2
+      AWS_EC2_METADATA_DISABLED: "true"
+    entrypoint: ["python3", "/init.py"]
+    volumes:
+      - ./tools/local_secret.py:/init.py:ro
   backend:
     depends_on:
+      secret-init:
+        condition: service_completed_successfully
       database:
         condition: service_healthy
     environment:
@@ -32,8 +61,9 @@ services:
       MYSQL_PORT: "3306"
       MYSQL_DATABASE: stayready
       MYSQL_USER: stayready
-      MYSQL_PWD: ${STAYREADY_DB_PASSWORD:-local-stayready}
-      E2E_TOKENS: '{"both":"${STAYREADY_OPERATOR_TOKEN:-local-operator}"}'
+      STAYREADY_SECRET_SOURCE: localstack
+      STAYREADY_SECRET_ID: stayready/local
+      AWS_REGION: ap-northeast-2
     build: ./backend
     cap_drop: [ALL]
     security_opt:
