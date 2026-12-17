@@ -19,7 +19,7 @@ LANGUAGES = {
         "bash": "sh bash",
         "yaml": "yaml yml",
         "toml": "toml",
-        "properties": "properties",
+        "properties": "properties factories marker",
         "css": "css",
         "html": "html htm",
         "sql": "sql",

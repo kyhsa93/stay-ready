@@ -19,6 +19,12 @@ repositories {
 }
 
 dependencies {
+    implementation("software.amazon.awssdk:secretsmanager:2.61.2") {
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+        exclude(group = "software.amazon.awssdk", module = "apache-client")
+    }
+    implementation("software.amazon.awssdk:url-connection-client:2.61.2")
+    implementation("software.amazon.awssdk:sts:2.61.2")
     implementation("org.springframework:spring-jdbc")
     implementation("org.springframework:spring-orm")
     implementation("org.hibernate.orm:hibernate-core")

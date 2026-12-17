@@ -43,7 +43,7 @@ docker compose up --build --wait
 docker compose ps
 ```
 
-MySQL이 초기화를 마치면 서버와 운영 화면이 차례로 시작합니다. 세 서비스가 healthy가 되면 [운영 화면](http://127.0.0.1:3000/)에서 서울과 부산을 확인합니다. 아래 명령으로 서버 상태와 Next.js를 거친 지점 조회를 검증합니다.
+MySQL과 LocalStack이 준비되고 secret-init이 성공하면 서버와 운영 화면이 차례로 시작합니다. 상시 서비스 네 개가 healthy가 되면 [운영 화면](http://127.0.0.1:3000/)에서 서울과 부산을 확인합니다. 아래 명령으로 서버 상태와 Next.js를 거친 지점 조회를 검증합니다.
 
 ```sh
 curl -fsS http://127.0.0.1:8080/actuator/health
@@ -74,6 +74,30 @@ curl -fsS http://127.0.0.1:8080/actuator/health
 docker compose down
 ```
 
+### 서버 시작과 시크릿
+
+Compose는 호스트 AWS 설정을 사용하지 않습니다. 포트를 공개하지 않는 LocalStack에 [초기화 작업](tools/local_secret.py)이 같은 값이면 새 버전을 만들지 않고 가상 시크릿을 등록합니다. 기존 MySQL 볼륨은 처음 설정한 비밀번호를 계속 사용해야 합니다. 로컬 기본값은 아래와 같습니다.
+
+```json
+{"dbPassword":"local-stayready","tokens":{"both":"local-operator"}}
+```
+
+| 환경 | 필수 설정과 조회 경로 |
+|---|---|
+| Compose | STAYREADY_SECRET_SOURCE=localstack, AWS_REGION=ap-northeast-2, STAYREADY_SECRET_ID=stayready/local. 컨테이너 내부 http://localstack:4566 주소와 모의 자격만 사용합니다. |
+| AWS 설정 계약 | STAYREADY_SECRET_SOURCE=aws, AWS_REGION과 STAYREADY_SECRET_ID를 지정합니다. SDK 기본 자격 증명 체인의 실행 역할에 대상 시크릿 ARN의 secretsmanager:GetSecretValue 권한만 부여합니다. 실제 AWS 검증은 범위에서 제외합니다. |
+| 독립 검사 | Gradle 테스트 전용 클래스패스와 루프백 E2E 실행기에서만 테스트 자격을 주입합니다. 일반 서버 기동에는 MYSQL_PWD·E2E_TOKENS를 직접 전달하지 않습니다. |
+
+DB 주소·포트·이름·사용자는 MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER로 별도 설정합니다. 모의 서비스 연동에는 tokens 안에 worker, pms, housekeeping, access, messaging을 추가합니다. 토큰은 역할마다 서로 다른 값이 필요합니다. Spring 설정 치환을 막기 위해 비밀번호와 토큰에 `${...}` 형식을 사용하지 마세요. [시크릿 계약](docs/design.md#서버-기동-시-시크릿-조회-345)을 참고하세요.
+
+서버는 시작할 때 한 번 조회합니다. LocalStack에서 가상 값을 바꿨다면 `docker compose restart backend`로 다시 읽습니다. 운영자 토큰 변경 시 Next.js도 같은 값으로 설정해야 합니다. 전체 환경을 내렸다가 올리면 초기화 작업이 Compose 입력값으로 다시 등록합니다. 조회 실패 시 서버는 기동을 중단합니다. `docker compose ps -a`와 `docker compose logs backend secret-init`으로 준비 상태와 오류 분류를 확인합니다. 로그나 시크릿 원문은 공유하지 마세요.
+
+격리된 새 프로젝트에서 서버 재시작, 토큰 교체, DB 보존, 잘못된 시크릿과 접근 거부를 확인하려면 [검사 환경](tests/README.md)을 준비하고 루트에서 다음 명령을 실행합니다.
+
+```sh
+RUN_LOCAL_SECRETS=1 python -B -m pytest tests/secret_startup.py -q
+```
+
 ### 로컬에서 개발
 
 JDK 21을 준비하고 저장소 루트에서 다음 명령을 실행합니다. Gradle은 Wrapper가 내려받습니다.
@@ -81,7 +105,8 @@ JDK 21을 준비하고 저장소 루트에서 다음 명령을 실행합니다. 
 ```sh
 cd backend
 ./gradlew clean build
-./gradlew bootRun
+cd ..
+docker compose up --build --wait backend
 ```
 
-빌드에는 임의 포트에서 실제 HTTP 응답을 확인하는 테스트가 포함됩니다. 실행 중에는 다른 터미널에서 위의 curl 명령으로 확인하고 Ctrl+C로 종료합니다.
+빌드에는 임의 포트에서 실제 HTTP 응답을 확인하는 테스트가 포함됩니다. 위의 curl 명령으로 확인하고 docker compose down으로 종료합니다.

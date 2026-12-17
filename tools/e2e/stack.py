@@ -23,6 +23,7 @@ def main():
                 "-Xmx384m",
                 "-jar",
                 str(jars[0]),
+                "--STAYREADY_SECRET_SOURCE=test",
                 "--server.address=127.0.0.1",
                 f"--server.port={port}",
             ],

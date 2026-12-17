@@ -83,6 +83,20 @@ Java 21 내장 서버에서 application.properties의 spring.threads.virtual.ena
 
 숙박은 지점 현지 입실일부터 퇴실일 직전까지다. 유효한 당일 예약, 매일 단독 사용 가능한 동일 객실, 청소와 검수 완료, 현 배정 권한 준비와 이전 권한 정리, 현 배정 안내 성공이 모두 met일 때만 준비 완료다. 확인된 위반은 unmet이다. 정비 지연은 입실까지 2시간 이상이면 일반 대기, 30분 초과 2시간 미만이면 주의, 30분 이하면 긴급이다. 이미 안내한 객실 고장은 즉시 긴급이다. 주의·긴급 알림은 문제와 단계별 한 번이며 해결 뒤 재발에 새 문제 ID를 발급한다.
 
+## 서버 기동 시 시크릿 조회 (#345)
+
+[기본 Compose](../compose.yaml)의 database·backend·frontend와 #332 시뮬레이션에 같은 로더를 적용한다. #347은 조회 전 일반 설정과 조회 후 모드별 필수 값을 검사한다. 업무 기동에는 STAYREADY_SECRET_SOURCE(localstack 또는 aws), AWS_REGION, STAYREADY_SECRET_ID가 필요하다. 누락으로 테스트 모드를 선택하지 않는다. DB 주소·포트·이름·사용자는 일반 설정에 둔다.
+
+- localstack은 내부 `http://localstack:4566`과 모의 고정 자격만 사용한다. 호스트 AWS 설정, 외부 주소 재지정, 장애 시 AWS 전환과 포트 공개를 허용하지 않는다. LocalStack 준비 후 초기화 작업이 가상 시크릿을 멱등 등록한다. DB 비밀번호는 기존 MySQL 볼륨과, both 토큰은 Next.js 서버와 일치시킨다. 초기화 성공과 MySQL 준비 뒤 backend를 시작한다. backend에 MYSQL_PWD·E2E_TOKENS를 주입하지 않는다.
+- aws는 SDK 기본 자격 증명 체인과 실행 역할로 지정한 시크릿의 secretsmanager:GetSecretValue 권한만 사용한다. 이번 검증은 실제 AWS 호출 없이 LocalStack과 모의 로더로 한정한다.
+- test는 전용 테스트 구성에서 명시적으로만 선택한다. 독립 테스트의 모의 로더와 [E2E 실행기](../tests/e2e/conftest.py)의 MYSQL_PWD·E2E_TOKENS 주입은 이 경계에 한정한다. 업무 서버는 환경 변수만으로 test로 전환할 수 없다. DB 없는 기동은 명시적 독립 테스트만 허용한다.
+
+SecretString은 `{"dbPassword":"mock-password","tokens":{"both":"mock-operator"}}` 형태의 JSON 객체다. dbPassword와 각 토큰은 공백뿐인 값을 허용하지 않는 문자열이다. 중복 키, 미등록 역할, 역할 간 같은 토큰을 거부한다. 기본 구성은 both, 모의 서비스 연동 시 추가로 worker·pms·housekeeping·access·messaging이 필수다. 제어 기능에도 worker가 필요하다. operator·empty·evaluator·limited-evaluator는 기존 ApiAccess의 접근 범위를 유지한다.
+
+데이터소스와 인증·HTTP 빈 생성 전에 현재 버전을 한 번 읽어 검증한다. MySqlConfiguration은 dbPassword, ApiAccess는 tokens, HttpServiceClient와 LocalControlController는 같은 worker를 사용한다. 요청마다 다시 읽지 않는다. 없는 ID, 접근 거부, 잘못된 JSON·필드는 즉시 중단한다. 연결 장애 등 일시 오류만 최초 포함 최대 3회, 전체 10초 이내에 제한한다. 실패 시 준비 상태로 전환하지 않고 단계·키 이름·사유 분류만 출력한다. 원문·민감한 예외·토큰을 로그나 응답에 넣지 않으며 평문이나 기본값으로 대체하지 않는다.
+
+2T에서 조회 횟수와 실패별 준비 상태를 확인한다. 모의 토큰 교체 후 backend만 재시작하면 새 값만 유효하고 전체 재기동 시 기존 DB가 유지되어야 한다. SC-11·36은 Next.js 경유 U01 서울·부산, 무인증 401과 제한 계정의 지점 거부 403을 [지점 검사](../tests/e2e/test_operator.py)와 대조한다. SC-41은 [웹훅 검사](../tests/e2e/test_webhooks.py)로 무자격 401과 타 발신 경로 403을 확인한다.
+
 ## MySQL 연결 예산과 포화 복구 (SC-55·AC-55)
 
 shared.persistence의 MySqlConfiguration이 MYSQL_HOST가 있는 환경에서 조회와 워커가 공유할 HikariCP를 만든다. 환경 변수가 없을 때만 기본값을 사용한다. 빈 값, 정수가 아닌 값, 범위 위반은 풀을 열기 전에 설정 오류로 거부한다.
