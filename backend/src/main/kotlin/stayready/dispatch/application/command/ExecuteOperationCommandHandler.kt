@@ -12,10 +12,10 @@ import stayready.dispatch.application.DispatchGuard
 import stayready.dispatch.application.DispatchWork
 import stayready.dispatch.application.OperationRecovery
 import stayready.dispatch.application.Outcome
-import stayready.platform.application.NoticeSource
-import stayready.platform.application.Snapshot
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.CommandHandler
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.CommandHandler
+import stayready.shared.http.application.Snapshot
+import stayready.shared.integration.application.NoticeSource
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.util.concurrent.ConcurrentHashMap

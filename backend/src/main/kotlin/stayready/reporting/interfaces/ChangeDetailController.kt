@@ -7,8 +7,8 @@ import org.springframework.web.bind.annotation.RequestAttribute
 import org.springframework.web.bind.annotation.RestController
 import stayready.change.application.query.GetRoomChangeQuery
 import stayready.change.application.query.GetRoomChangeResult
-import stayready.platform.application.AccessScope
-import stayready.platform.application.bus.QueryBus
+import stayready.shared.cqrs.application.QueryBus
+import stayready.shared.security.application.AccessScope
 
 @RestController
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

@@ -9,9 +9,9 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 import stayready.delivery.application.command.ReceiveWebhookCommand
 import stayready.delivery.domain.Receipt
-import stayready.platform.application.AccessScope
-import stayready.platform.application.ApiFailure
-import stayready.platform.application.bus.CommandBus
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.security.application.AccessScope
+import stayready.shared.security.application.ApiFailure
 import java.time.Clock
 
 @RestController

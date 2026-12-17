@@ -1,18 +1,18 @@
 package stayready.readiness.infrastructure
 
 import org.springframework.stereotype.Component
-import stayready.platform.application.ServiceClient
-import stayready.platform.application.decode
-import stayready.platform.application.fieldText
-import stayready.platform.application.rows
-import stayready.platform.application.snapshot
-import stayready.platform.application.version
 import stayready.readiness.application.adapter.Arrival
 import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.adapter.PmsAdapter
 import stayready.readiness.domain.Observation
 import stayready.readiness.domain.Reservation
 import stayready.readiness.domain.RoomPeriod
+import stayready.shared.http.application.ServiceClient
+import stayready.shared.http.application.decode
+import stayready.shared.http.application.fieldText
+import stayready.shared.http.application.rows
+import stayready.shared.http.application.snapshot
+import stayready.shared.http.application.version
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.time.Instant

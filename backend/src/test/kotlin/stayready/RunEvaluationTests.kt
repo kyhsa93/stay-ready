@@ -5,10 +5,6 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.testcontainers.mysql.MySQLContainer
-import stayready.platform.application.Transactions
-import stayready.platform.application.VirtualClock
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.infrastructure.MySqlConfiguration
 import stayready.reporting.application.command.RunEvaluationCommand
 import stayready.reporting.application.command.RunEvaluationCommandHandler
 import stayready.reporting.domain.EvaluationPolicy
@@ -19,6 +15,10 @@ import stayready.reporting.domain.ReferenceProblem
 import stayready.reporting.domain.ReviewObservation
 import stayready.reporting.domain.ReviewSample
 import stayready.reporting.infrastructure.persistence.EvaluationRunRepositoryImpl
+import stayready.shared.clock.application.VirtualClock
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.persistence.infrastructure.MySqlConfiguration
+import stayready.shared.transaction.application.Transactions
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

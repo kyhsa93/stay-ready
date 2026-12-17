@@ -10,8 +10,8 @@ import stayready.dispatch.application.command.ResubmitOperationCommand
 import stayready.dispatch.application.command.RetryOperationCommand
 import stayready.dispatch.application.command.ScheduleOperationCommand
 import stayready.dispatch.domain.OperationRepository
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandBus
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.transaction.application.Transactions
 import java.time.Instant
 
 @Component

@@ -3,10 +3,10 @@ package stayready.readiness.application.event
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.dispatch.application.event.OperationRecordedEvent
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.EventHandler
-import stayready.platform.application.fieldText
 import stayready.readiness.application.command.StartCheckCommand
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.EventHandler
+import stayready.shared.http.application.fieldText
 import tools.jackson.databind.json.JsonMapper
 
 @Component

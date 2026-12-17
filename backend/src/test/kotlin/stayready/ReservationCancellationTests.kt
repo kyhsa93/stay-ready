@@ -10,8 +10,6 @@ import stayready.delivery.application.command.ReceiveWebhookCommand
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.Outcome
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandBus
 import stayready.readiness.application.command.CancelReservationCommand
 import stayready.readiness.application.command.ExecuteCheckResult
 import stayready.readiness.application.command.StartCheckCommand
@@ -20,6 +18,8 @@ import stayready.readiness.application.worker.WebhookDeliveryWorker
 import stayready.readiness.domain.ReadinessCaseRepository
 import stayready.reporting.application.HistoryProjection
 import stayready.reporting.application.HistoryRow
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.transaction.application.Transactions
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -151,7 +151,7 @@ class ReservationCancellationTests {
         val store =
             ReadinessFixture(
                 app.getBean(ReadinessCaseRepository::class.java),
-                app.getBean(stayready.platform.application.Transactions::class.java),
+                app.getBean(stayready.shared.transaction.application.Transactions::class.java),
             )
         val ticket = (store.start(StartCheckCommand("p", "A", "event"), now) as StartCheckResult.Started).ticket
         val verdict = ExecuteCheckResult.Verdict("not-ready", "urgent", "inspection-incomplete")

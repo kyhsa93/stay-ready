@@ -7,8 +7,8 @@ import stayready.dispatch.application.Command
 import stayready.dispatch.application.Outcome
 import stayready.dispatch.application.command.ActiveOperationLock
 import stayready.dispatch.application.command.MatchConfirmationResult
-import stayready.platform.application.fieldText
-import stayready.platform.application.version
+import stayready.shared.http.application.fieldText
+import stayready.shared.http.application.version
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 

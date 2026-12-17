@@ -7,11 +7,11 @@ import org.springframework.mock.env.MockEnvironment
 import stayready.change.domain.AvailableRoom
 import stayready.change.domain.StayRequest
 import stayready.change.infrastructure.AvailabilityAdapterImpl
-import stayready.platform.application.Snapshot
-import stayready.platform.infrastructure.HttpServiceClient
 import stayready.readiness.application.adapter.Arrival
 import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.domain.RoomPeriod
+import stayready.shared.http.application.Snapshot
+import stayready.shared.http.infrastructure.HttpServiceClient
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
 import java.time.Instant

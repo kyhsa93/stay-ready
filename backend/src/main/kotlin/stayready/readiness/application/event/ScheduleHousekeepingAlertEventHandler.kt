@@ -6,10 +6,10 @@ import stayready.delivery.application.Envelope
 import stayready.delivery.application.EventStore
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.OperationLedger
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.EventHandler
 import stayready.readiness.application.command.HousekeepingDelays
 import stayready.readiness.application.command.ReviseHousekeepingProblemsCommand
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.EventHandler
 import tools.jackson.databind.json.JsonMapper
 
 @Component

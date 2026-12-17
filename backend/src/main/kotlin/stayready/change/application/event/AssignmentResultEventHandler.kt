@@ -6,10 +6,10 @@ import stayready.change.application.command.ResolveAssignmentCommand
 import stayready.change.application.guard.AssignmentGuard
 import stayready.change.domain.AssignmentResult
 import stayready.dispatch.application.event.OperationRecordedEvent
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.EventHandler
-import stayready.platform.application.fieldText
-import stayready.platform.application.version
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.EventHandler
+import stayready.shared.http.application.fieldText
+import stayready.shared.http.application.version
 import tools.jackson.databind.json.JsonMapper
 
 @Component

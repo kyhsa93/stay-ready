@@ -1,8 +1,6 @@
 package stayready
 
 import org.springframework.jdbc.core.JdbcTemplate
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.EventBus
 import stayready.readiness.application.command.CheckTicket
 import stayready.readiness.application.command.ExecuteCheckResult
 import stayready.readiness.application.command.FinishCheckCommand
@@ -13,6 +11,8 @@ import stayready.readiness.application.command.StartCheckCommand
 import stayready.readiness.application.command.StartCheckCommandHandler
 import stayready.readiness.domain.ReadinessCaseRepository
 import stayready.readiness.infrastructure.persistence.ReadinessCaseRepositoryImpl
+import stayready.shared.cqrs.application.EventBus
+import stayready.shared.transaction.application.Transactions
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.Instant

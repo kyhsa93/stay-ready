@@ -1,6 +1,6 @@
 package stayready.readiness.application.command
 
-import stayready.platform.application.bus.Command
+import stayready.shared.cqrs.application.Command
 
 data class CancelReservationCommand(
     val property: String,

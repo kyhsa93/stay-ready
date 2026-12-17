@@ -57,13 +57,29 @@ private val forbidden = mapOf(
     "infrastructure" to setOf("interfaces"),
 )
 
-private data class Location(val context: String, val layer: String)
+internal data class Location(val context: String, val layer: String)
 
-private fun JavaClass.location(): Location? {
+internal fun JavaClass.location(): Location? {
     val parts = packageName.split('.')
     val index = parts.indexOfFirst { it in forbidden }
     if (index < 1) return null
     return Location(parts.take(index).joinToString("."), parts[index])
+}
+
+private val sharedModules = setOf("cqrs", "arrival", "transaction", "persistence", "clock", "security", "http", "integration")
+
+private fun checkModule(type: JavaClass, errors: MutableSet<String>) {
+    val parts = type.packageName.split('.')
+    when (parts.getOrNull(1)) {
+        "platform" -> errors.add("legacy-platform: ${type.name}")
+        "shared" -> if (parts.getOrNull(2) !in sharedModules ||
+            parts.getOrNull(3) !in setOf("application", "interfaces", "infrastructure") ||
+            parts.size != 4
+        ) errors.add("shared-package: ${type.name}")
+        else -> if (type.location() == null || parts.getOrNull(2) !in forbidden) {
+            errors.add("unclassified: ${type.name}")
+        }
+    }
 }
 
 private object Contexts : SliceAssignment {
@@ -105,9 +121,7 @@ fun main(args: Array<String>) {
     val locations = classes.mapNotNull { it.location() }
     val entrypoints = setOf("stayready.StayReadyApplication", "stayready.StayReadyApplicationKt")
     for (origin in classes) {
-        if (origin.name !in entrypoints && (origin.location() == null || origin.packageName.split('.').getOrNull(2) !in forbidden)) {
-            errors.add("unclassified: ${origin.name}")
-        }
+        if (origin.name !in entrypoints) checkModule(origin, errors)
     }
     if (locations.none { it.layer == "domain" }) {
         errors.add("package-structure: <context>.domain 패키지의 컴파일된 클래스가 없습니다.")
@@ -154,7 +168,14 @@ fun main(args: Array<String>) {
                     "jakarta.persistence.", "org.hibernate.", "org.springframework.orm.").any { target.name.startsWith(it) }) {
                 errors.add("persistence-boundary: $edge")
             }
-            if (to == null || target !in classes) continue
+            if (target !in classes) continue
+            if (from.context.startsWith("stayready.shared.") && !target.name.startsWith("stayready.shared.")) {
+                errors.add("shared-to-business: $edge")
+            }
+            if (to == null) continue
+            if (from.context != to.context && to.context.startsWith("stayready.shared.") && to.layer != "application") {
+                errors.add("shared-internal: $edge")
+            }
             cqrsViolation(origin.packageName, target.packageName)?.let { errors.add("$it: $edge") }
             if (to.layer in forbidden.getValue(from.layer)) errors.add("${from.layer}-layer: $edge")
             if (from.context != to.context && to.layer in setOf("domain", "infrastructure")) {

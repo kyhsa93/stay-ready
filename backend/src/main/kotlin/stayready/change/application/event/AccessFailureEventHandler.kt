@@ -5,8 +5,8 @@ import org.springframework.stereotype.Component
 import stayready.change.application.command.AccessPreparationState
 import stayready.change.application.command.FailRoomAccessCommand
 import stayready.dispatch.application.event.OperationRecordedEvent
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.EventHandler
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.EventHandler
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

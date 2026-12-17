@@ -1,9 +1,9 @@
 package stayready.readiness.application.command
 
-import stayready.platform.application.NoticeRecord
-import stayready.platform.application.Snapshot
 import stayready.readiness.domain.GuestNotice
 import stayready.readiness.domain.Observation
+import stayready.shared.http.application.Snapshot
+import stayready.shared.integration.application.NoticeRecord
 
 fun Snapshot<NoticeRecord>.toNoticeObservation(): Observation<List<GuestNotice>>? =
     when (this) {

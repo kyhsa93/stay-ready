@@ -5,9 +5,9 @@ import stayready.dispatch.application.Attempt
 import stayready.dispatch.application.CommandGateway
 import stayready.dispatch.application.CommandReply
 import stayready.dispatch.application.CommandResult
-import stayready.platform.application.ServiceClient
-import stayready.platform.application.fieldText
-import stayready.platform.application.version
+import stayready.shared.http.application.ServiceClient
+import stayready.shared.http.application.fieldText
+import stayready.shared.http.application.version
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper

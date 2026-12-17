@@ -5,8 +5,8 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.env.MockEnvironment
 import org.testcontainers.mysql.MySQLContainer
-import stayready.platform.application.Transactions
-import stayready.platform.infrastructure.MySqlConfiguration
+import stayready.shared.persistence.infrastructure.MySqlConfiguration
+import stayready.shared.transaction.application.Transactions
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals

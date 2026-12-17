@@ -8,9 +8,9 @@ import stayready.delivery.domain.Receipt
 import stayready.delivery.domain.StoredWebhook
 import stayready.delivery.domain.WebhookReceipt
 import stayready.delivery.domain.WebhookReceiptRepository
-import stayready.platform.application.ApiFailure
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandHandler
+import stayready.shared.cqrs.application.CommandHandler
+import stayready.shared.security.application.ApiFailure
+import stayready.shared.transaction.application.Transactions
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

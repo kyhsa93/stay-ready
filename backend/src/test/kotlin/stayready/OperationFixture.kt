@@ -11,9 +11,9 @@ import stayready.dispatch.application.command.ResubmitOperationCommandHandler
 import stayready.dispatch.application.command.RetryOperationCommandHandler
 import stayready.dispatch.application.command.ScheduleOperationCommandHandler
 import stayready.dispatch.infrastructure.persistence.OperationRepositoryImpl
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.EventBus
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.EventBus
+import stayready.shared.transaction.application.Transactions
 
 internal fun operationLedger(
     jdbc: JdbcTemplate,

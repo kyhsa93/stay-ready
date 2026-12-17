@@ -1,8 +1,8 @@
 package stayready.delivery.interfaces
 
 import stayready.delivery.application.Envelope
-import stayready.platform.application.AccessScope
-import stayready.platform.application.ApiFailure
+import stayready.shared.security.application.AccessScope
+import stayready.shared.security.application.ApiFailure
 import tools.jackson.core.JacksonException
 import tools.jackson.core.StreamReadFeature
 import tools.jackson.databind.DeserializationFeature

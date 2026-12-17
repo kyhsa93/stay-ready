@@ -35,16 +35,6 @@ import stayready.dispatch.application.command.ExecuteOperationCommandHandler
 import stayready.dispatch.application.command.RecordOperationCommandHandler
 import stayready.dispatch.application.support.GuestNoticeFactory
 import stayready.dispatch.infrastructure.HttpCommandGateway
-import stayready.platform.application.GrantPageSize
-import stayready.platform.application.HousekeepingSource
-import stayready.platform.application.Transactions
-import stayready.platform.application.VirtualClock
-import stayready.platform.application.bus.EventHandler
-import stayready.platform.infrastructure.HttpGrantSource
-import stayready.platform.infrastructure.HttpHousekeepingSource
-import stayready.platform.infrastructure.HttpNoticeSource
-import stayready.platform.infrastructure.HttpServiceClient
-import stayready.platform.infrastructure.MySqlConfiguration
 import stayready.readiness.application.command.CheckControl
 import stayready.readiness.application.command.ExecuteBatchCommandHandler
 import stayready.readiness.application.command.ExecuteCheckCommand
@@ -76,6 +66,16 @@ import stayready.reporting.application.event.CheckConcludedEventHandler
 import stayready.reporting.application.event.OperationTransitionedEventHandler
 import stayready.reporting.application.event.RoomChangeSavedEventHandler
 import stayready.reporting.infrastructure.JdbcReservationHistory
+import stayready.shared.clock.application.VirtualClock
+import stayready.shared.cqrs.application.EventHandler
+import stayready.shared.http.infrastructure.HttpServiceClient
+import stayready.shared.integration.application.GrantPageSize
+import stayready.shared.integration.application.HousekeepingSource
+import stayready.shared.integration.infrastructure.HttpGrantSource
+import stayready.shared.integration.infrastructure.HttpHousekeepingSource
+import stayready.shared.integration.infrastructure.HttpNoticeSource
+import stayready.shared.persistence.infrastructure.MySqlConfiguration
+import stayready.shared.transaction.application.Transactions
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
 import java.sql.Timestamp
@@ -183,7 +183,7 @@ class CheckExecutorTests {
                         RoomChangeRepositoryImpl::class.java,
                         JdbcReservationHistory::class.java,
                         RoomChangeSavedEventHandler::class.java,
-                        stayready.platform.infrastructure.bus.BusConfiguration::class.java,
+                        stayready.shared.cqrs.infrastructure.BusConfiguration::class.java,
                     )
                 context.refresh()
                 changes = context.getBean(RoomChangeRepository::class.java)

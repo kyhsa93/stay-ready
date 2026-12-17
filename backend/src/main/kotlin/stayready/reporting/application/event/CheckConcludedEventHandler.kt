@@ -2,10 +2,10 @@ package stayready.reporting.application.event
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import stayready.platform.application.bus.EventHandler
 import stayready.readiness.application.event.CheckConcludedEvent
 import stayready.reporting.application.HistoryProjection
 import stayready.reporting.application.HistoryRow
+import stayready.shared.cqrs.application.EventHandler
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

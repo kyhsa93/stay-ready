@@ -13,7 +13,7 @@ fun checkEventPlacement(rootPath: String): RuleResult {
         val name = f.nameWithoutExtension
         val rel = f.relTo(root)
         when {
-            name == "EventHandler" && f.pathContains("/stayready/platform/application/bus/") &&
+            name == "EventHandler" && f.pathContains("/stayready/shared/cqrs/application/") &&
                 f.readText().lineSequence().any { it.startsWith("interface EventHandler<") } -> continue
             name.endsWith("EventHandler") -> {
                 found = true

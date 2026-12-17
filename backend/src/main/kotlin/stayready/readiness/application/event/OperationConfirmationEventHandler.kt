@@ -4,12 +4,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.dispatch.application.command.RecordOperationCommand
 import stayready.dispatch.application.support.ConfirmationMatcher
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.EventHandler
-import stayready.platform.application.fieldText
-import stayready.platform.application.version
 import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.command.RefreshSourceResult
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.EventHandler
+import stayready.shared.http.application.fieldText
+import stayready.shared.http.application.version
 import tools.jackson.databind.json.JsonMapper
 
 @Component

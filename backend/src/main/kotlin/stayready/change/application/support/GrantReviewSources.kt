@@ -7,8 +7,8 @@ import stayready.change.application.command.RevocationState
 import stayready.change.domain.GrantEvidence
 import stayready.change.domain.GrantReview
 import stayready.change.domain.PriorGrant
-import stayready.platform.application.GrantSource
-import stayready.platform.application.Snapshot
+import stayready.shared.http.application.Snapshot
+import stayready.shared.integration.application.GrantSource
 import java.time.Clock
 
 @Component

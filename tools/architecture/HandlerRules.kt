@@ -7,7 +7,7 @@ import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtNamedFunction
 import org.jetbrains.kotlin.psi.KtProperty
 
-const val BUS_PACKAGE = "stayready.platform.application.bus"
+const val BUS_PACKAGE = "stayready.shared.cqrs.application"
 
 private enum class Role(val suffix: String, val method: String) {
     COMMAND("Command", "execute"),
@@ -68,7 +68,7 @@ class HandlerRules {
             }
         }
         for (type in classes) {
-            if (type.packageName.split('.').getOrNull(2) == "interfaces" &&
+            if (type.location()?.layer == "interfaces" &&
                 type.directDependenciesFromSelf.any { it.targetClass.name.endsWith("ReadPort") }
             ) errors.add("read-port-bypass: ${type.name}")
             checkBusBoundary(type, errors)

@@ -6,7 +6,7 @@ import org.springframework.stereotype.Repository
 import stayready.change.application.command.ProposalBasis
 import stayready.change.application.command.ProposalState
 import stayready.change.domain.StayRequest
-import stayready.platform.application.BusinessDay
+import stayready.shared.arrival.application.BusinessDay
 import java.sql.Timestamp
 import java.time.Instant
 

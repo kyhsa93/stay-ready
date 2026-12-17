@@ -3,9 +3,6 @@ package stayready.readiness.application.support
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.dispatch.application.Command
-import stayready.platform.application.GrantSource
-import stayready.platform.application.HousekeepingSource
-import stayready.platform.application.NoticeSource
 import stayready.readiness.application.adapter.GetReservationResult
 import stayready.readiness.application.adapter.PmsAdapter
 import stayready.readiness.application.command.NoticeState
@@ -14,6 +11,9 @@ import stayready.readiness.application.command.toNoticeObservation
 import stayready.readiness.application.command.toObservation
 import stayready.readiness.domain.ReadinessEvidence
 import stayready.readiness.domain.ReadinessPolicy
+import stayready.shared.integration.application.GrantSource
+import stayready.shared.integration.application.HousekeepingSource
+import stayready.shared.integration.application.NoticeSource
 import java.time.Clock
 
 @Component

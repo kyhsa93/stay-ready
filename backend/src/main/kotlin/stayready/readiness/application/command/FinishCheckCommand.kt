@@ -1,7 +1,7 @@
 package stayready.readiness.application.command
 
-import stayready.platform.application.bus.Command
 import stayready.readiness.domain.CheckFindings
+import stayready.shared.cqrs.application.Command
 import java.time.Instant
 
 data class FinishCheckCommand(

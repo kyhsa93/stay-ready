@@ -4,9 +4,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
-import stayready.platform.application.AccessScope
 import stayready.reporting.application.query.PropertyReadPort
 import stayready.reporting.application.query.PropertySummary
+import stayready.shared.security.application.AccessScope
 
 @Repository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

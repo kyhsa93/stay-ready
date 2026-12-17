@@ -6,8 +6,8 @@ import stayready.change.application.command.RevokeGrantsCommand
 import stayready.change.application.command.RevokeGrantsResult
 import stayready.change.application.support.GrantReviewSources
 import stayready.change.domain.GrantReview
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandBus
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.transaction.application.Transactions
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

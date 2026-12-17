@@ -1,6 +1,6 @@
 package stayready.change.application.command
 
-import stayready.platform.application.bus.Command
+import stayready.shared.cqrs.application.Command
 import java.time.Instant
 
 data class VerifyAssignmentCommand(

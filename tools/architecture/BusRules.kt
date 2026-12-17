@@ -9,7 +9,7 @@ import org.jetbrains.org.objectweb.asm.tree.analysis.Analyzer
 import org.jetbrains.org.objectweb.asm.tree.analysis.BasicInterpreter
 import org.jetbrains.org.objectweb.asm.tree.analysis.BasicValue
 
-private const val adapter = "stayready.platform.infrastructure.bus"
+private const val adapter = "stayready.shared.cqrs.infrastructure"
 private val contracts = setOf("CommandHandler", "QueryHandler", "EventHandler").map { "$BUS_PACKAGE.$it" }.toSet()
 private val buses = setOf("CommandBus", "QueryBus", "EventBus").map { "$BUS_PACKAGE.$it" }.toSet()
 

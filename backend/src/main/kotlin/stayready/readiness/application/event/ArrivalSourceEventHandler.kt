@@ -2,10 +2,10 @@ package stayready.readiness.application.event
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.EventHandler
 import stayready.readiness.application.command.ImpactedArrivalLock
 import stayready.readiness.application.command.StartCheckCommand
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.EventHandler
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

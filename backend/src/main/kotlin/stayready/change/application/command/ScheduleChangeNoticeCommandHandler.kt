@@ -6,10 +6,10 @@ import stayready.change.domain.GrantReview
 import stayready.change.domain.RoomChangeRepository
 import stayready.dispatch.application.OperationLedger
 import stayready.dispatch.application.support.GuestNoticeFactory
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.CommandHandler
 import stayready.readiness.application.support.GuestNoticeVerifier
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.CommandHandler
+import stayready.shared.transaction.application.Transactions
 import java.time.Clock
 
 @Component

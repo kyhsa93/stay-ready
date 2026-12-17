@@ -1,11 +1,11 @@
 package stayready
 
-import stayready.platform.application.bus.CommandHandler
-import stayready.platform.application.bus.EventHandler
-import stayready.platform.application.bus.QueryHandler
-import stayready.platform.infrastructure.bus.SynchronousCommandBus
-import stayready.platform.infrastructure.bus.SynchronousEventBus
-import stayready.platform.infrastructure.bus.SynchronousQueryBus
+import stayready.shared.cqrs.application.CommandHandler
+import stayready.shared.cqrs.application.EventHandler
+import stayready.shared.cqrs.application.QueryHandler
+import stayready.shared.cqrs.infrastructure.SynchronousCommandBus
+import stayready.shared.cqrs.infrastructure.SynchronousEventBus
+import stayready.shared.cqrs.infrastructure.SynchronousQueryBus
 
 internal fun commandBusOf(vararg handlers: CommandHandler<*, *>) = SynchronousCommandBus(handlers.toList())
 

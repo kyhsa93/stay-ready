@@ -2,8 +2,8 @@ package stayready.readiness.application.query
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import stayready.platform.application.ApiFailure
-import stayready.platform.application.bus.QueryHandler
+import stayready.shared.cqrs.application.QueryHandler
+import stayready.shared.security.application.ApiFailure
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

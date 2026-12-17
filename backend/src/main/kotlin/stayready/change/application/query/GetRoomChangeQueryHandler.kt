@@ -3,10 +3,10 @@ package stayready.change.application.query
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.dispatch.application.query.ListChangeOperationsQuery
-import stayready.platform.application.ApiFailure
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.QueryBus
-import stayready.platform.application.bus.QueryHandler
+import stayready.shared.cqrs.application.QueryBus
+import stayready.shared.cqrs.application.QueryHandler
+import stayready.shared.security.application.ApiFailure
+import stayready.shared.transaction.application.Transactions
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

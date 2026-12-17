@@ -8,9 +8,9 @@ import org.testcontainers.mysql.MySQLContainer
 import stayready.dispatch.application.Command
 import stayready.dispatch.application.Outcome
 import stayready.dispatch.application.event.OperationTransitionedEvent
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.EventHandler
-import stayready.platform.infrastructure.MySqlConfiguration
+import stayready.shared.cqrs.application.EventHandler
+import stayready.shared.persistence.infrastructure.MySqlConfiguration
+import stayready.shared.transaction.application.Transactions
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit

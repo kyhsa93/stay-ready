@@ -3,7 +3,6 @@ package stayready.readiness.infrastructure.persistence
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
-import stayready.platform.application.bus.EventBus
 import stayready.readiness.application.event.CheckConcludedEvent
 import stayready.readiness.domain.CheckBasis
 import stayready.readiness.domain.CheckFindings
@@ -13,6 +12,7 @@ import stayready.readiness.domain.OpenProblem
 import stayready.readiness.domain.PendingCheck
 import stayready.readiness.domain.ReadinessCase
 import stayready.readiness.domain.ReadinessCaseRepository
+import stayready.shared.cqrs.application.EventBus
 import tools.jackson.databind.json.JsonMapper
 import java.sql.Timestamp
 import java.time.ZoneId

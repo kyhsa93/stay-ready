@@ -3,12 +3,12 @@ package stayready.readiness.infrastructure
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
-import stayready.platform.application.ApiFailure
-import stayready.platform.application.BusinessDay
-import stayready.platform.application.Transactions
 import stayready.readiness.application.query.ArrivalReadPort
 import stayready.readiness.application.query.StoredArrivalDetails
 import stayready.readiness.application.query.StoredObservation
+import stayready.shared.arrival.application.BusinessDay
+import stayready.shared.security.application.ApiFailure
+import stayready.shared.transaction.application.Transactions
 import java.time.Clock
 
 @Repository

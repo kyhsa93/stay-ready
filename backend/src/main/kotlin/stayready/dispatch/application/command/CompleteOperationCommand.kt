@@ -1,7 +1,7 @@
 package stayready.dispatch.application.command
 
 import stayready.dispatch.application.Outcome
-import stayready.platform.application.bus.Command
+import stayready.shared.cqrs.application.Command
 import java.time.Instant
 
 data class CompleteOperationCommand(

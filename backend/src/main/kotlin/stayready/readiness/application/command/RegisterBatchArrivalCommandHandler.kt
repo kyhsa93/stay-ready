@@ -2,12 +2,12 @@ package stayready.readiness.application.command
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.CommandHandler
 import stayready.readiness.domain.BatchArrival
 import stayready.readiness.domain.BatchArrivalRepository
 import stayready.readiness.domain.BatchRepository
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.CommandHandler
+import stayready.shared.transaction.application.Transactions
 import java.time.Clock
 
 @Component

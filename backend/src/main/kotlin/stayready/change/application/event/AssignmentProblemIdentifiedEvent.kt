@@ -1,6 +1,6 @@
 package stayready.change.application.event
 
-import stayready.platform.application.bus.Event
+import stayready.shared.cqrs.application.Event
 
 data class AssignmentProblemIdentifiedEvent(
     val propertyId: String,

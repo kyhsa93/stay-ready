@@ -8,8 +8,8 @@ import stayready.dispatch.application.attempt
 import stayready.dispatch.application.request
 import stayready.dispatch.application.toCommand
 import stayready.dispatch.domain.OperationRepository
-import stayready.platform.application.Transactions
-import stayready.platform.application.bus.CommandHandler
+import stayready.shared.cqrs.application.CommandHandler
+import stayready.shared.transaction.application.Transactions
 
 @Component
 @ConditionalOnProperty(name = ["MYSQL_HOST"])

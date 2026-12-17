@@ -1,10 +1,10 @@
 package stayready.readiness.application.command
 
-import stayready.platform.application.GrantRecord
-import stayready.platform.application.HousekeepingRecord
-import stayready.platform.application.NoticeRecord
-import stayready.platform.application.Snapshot
 import stayready.readiness.application.adapter.GetReservationResult
+import stayready.shared.http.application.Snapshot
+import stayready.shared.integration.application.GrantRecord
+import stayready.shared.integration.application.HousekeepingRecord
+import stayready.shared.integration.application.NoticeRecord
 
 sealed interface RefreshSourceResult {
     data object Versioned : RefreshSourceResult

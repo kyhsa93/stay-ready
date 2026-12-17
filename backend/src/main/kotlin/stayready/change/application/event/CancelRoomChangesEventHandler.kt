@@ -5,8 +5,8 @@ import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component
 import stayready.change.application.command.CancelRoomChangesCommand
 import stayready.delivery.application.event.ReservationCancelledEvent
-import stayready.platform.application.bus.CommandBus
-import stayready.platform.application.bus.EventHandler
+import stayready.shared.cqrs.application.CommandBus
+import stayready.shared.cqrs.application.EventHandler
 
 @Order(1)
 @Component

@@ -2,10 +2,10 @@ package stayready.readiness.application.worker
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
-import stayready.platform.application.BusinessDay
-import stayready.platform.application.bus.CommandBus
 import stayready.readiness.application.command.BatchQueue
 import stayready.readiness.application.command.ScheduleBatchCommand
+import stayready.shared.arrival.application.BusinessDay
+import stayready.shared.cqrs.application.CommandBus
 import java.time.Clock
 
 @Component

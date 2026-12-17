@@ -11,7 +11,7 @@ import stayready.dispatch.domain.OperationBasis
 import stayready.dispatch.domain.OperationRepository
 import stayready.dispatch.domain.OperationRequest
 import stayready.dispatch.domain.OperationState
-import stayready.platform.application.bus.EventBus
+import stayready.shared.cqrs.application.EventBus
 import java.sql.Timestamp
 
 @Repository

@@ -3,11 +3,11 @@ package stayready.readiness.infrastructure
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
-import stayready.platform.application.ApiFailure
-import stayready.platform.application.Transactions
 import stayready.readiness.application.query.CheckReadPort
 import stayready.readiness.application.query.GetCheckResult
 import stayready.readiness.application.support.ConditionView
+import stayready.shared.security.application.ApiFailure
+import stayready.shared.transaction.application.Transactions
 
 @Repository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
