@@ -44,3 +44,23 @@ it.each([
     expect(response.status).toBe(allowed ? 502 : 403);
   },
 );
+
+it.each([
+  ["", true],
+  [" ", false],
+  ["{}", false],
+] as const)("재검사 본문 %j", async (body, allowed) => {
+  const send = vi.fn().mockRejectedValue(new Error("모의 연결 중단"));
+  vi.stubGlobal("fetch", send);
+  const request = new Request(
+    source + "/api/v1/properties/p1/arrivals/A/readiness-checks",
+    {
+      method: "POST",
+      headers: { Host: host, Origin: source, "Idempotency-Key": "test" },
+      body,
+    },
+  );
+  const response = await forwardOperator(request, compose, "mock");
+  expect(send).toHaveBeenCalledTimes(allowed ? 1 : 0);
+  expect(response.status).toBe(allowed ? 502 : 400);
+});

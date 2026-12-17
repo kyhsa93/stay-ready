@@ -204,6 +204,27 @@ function sameOperatorOrigin(request: Request, backend: string) {
   );
 }
 
+async function emptyBody(request: Request) {
+  if (!request.body) return true;
+  try {
+    const reader = request.body.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) return true;
+        if (value.byteLength) {
+          void reader.cancel().catch(() => {});
+          return false;
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  } catch {
+    return false;
+  }
+}
+
 export async function forwardOperator(
   request: Request,
   origin: string,
@@ -266,7 +287,8 @@ export async function forwardOperator(
     outgoing.set("Content-Type", "application/json");
   } else if (method === "POST") {
     const key = request.headers.get("Idempotency-Key");
-    if (!key || request.body) return failure(400, "invalid-check");
+    if (!key || !(await emptyBody(request)))
+      return failure(400, "invalid-check");
     outgoing.set("Idempotency-Key", key);
   }
   let response: Response;
