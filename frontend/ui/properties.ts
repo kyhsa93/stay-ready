@@ -42,8 +42,17 @@ export async function mockProperties(page: Page) {
       return route.fulfill({
         json: {
           reservationId: id === "mismatch" ? "A" : id,
-          stage: "review",
-          blockedReason: null,
+          stage: ["empty", "unverified", "blocked"].includes(id ?? "")
+            ? "blocked"
+            : "review",
+          blockedReason:
+            id === "empty"
+              ? "no-eligible-room"
+              : id === "unverified"
+                ? "candidate-source-unknown"
+                : id === "blocked"
+                  ? "assignment-superseded"
+                  : null,
           operations: [
             {
               kind: "access-revocation",
@@ -52,7 +61,7 @@ export async function mockProperties(page: Page) {
             },
           ],
           proposals:
-            id === "empty"
+            id === "empty" || id === "unverified"
               ? []
               : [
                   {
@@ -96,6 +105,8 @@ export async function mockProperties(page: Page) {
           activeRoomChangeId: [
             "fault",
             "empty",
+            "unverified",
+            "blocked",
             "error",
             "mismatch",
             "gone",

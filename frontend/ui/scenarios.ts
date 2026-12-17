@@ -1,6 +1,8 @@
 export const scenarios = [
   ...Object.entries({
     fault: "추천 객실 1205호",
+    unverified: "대체 객실 정보 미확인",
+    blocked: "객실 변경 처리 차단",
     empty: "대체 가능 객실 없음",
     mismatch: "예약 정보가 일치하지 않습니다.",
     error: "다시 조회",

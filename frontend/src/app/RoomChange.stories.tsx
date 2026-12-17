@@ -29,6 +29,18 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Review: Story = {};
-export const Empty: Story = {
-  args: { change: { ...meta.args.change, proposals: [] } },
-};
+function blocked(blockedReason: string): Story {
+  return {
+    args: {
+      change: {
+        ...meta.args.change,
+        stage: "blocked",
+        blockedReason,
+        proposals: [],
+      },
+    },
+  };
+}
+export const Empty = blocked("no-eligible-room");
+export const Unverified = blocked("candidate-source-unknown");
+export const Blocked = blocked("assignment-superseded");

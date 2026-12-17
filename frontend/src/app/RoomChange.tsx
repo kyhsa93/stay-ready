@@ -30,6 +30,14 @@ export function ChangeView({
   version,
   onRefresh,
 }: ViewProps) {
+  const blockedMessage =
+    change.blockedReason === "no-eligible-room"
+      ? "대체 가능 객실 없음"
+      : change.blockedReason === "candidate-source-unknown"
+        ? "대체 객실 정보 미확인"
+        : change.stage === "blocked"
+          ? "객실 변경 처리 차단"
+          : "선택 가능한 제안 없음";
   const [selected, setSelected] = useState<Schema["Proposal"]>();
   const proposals =
     change.stage === "review"
@@ -70,8 +78,16 @@ export function ChangeView({
         ) : change.stage === "review" || change.stage === "blocked" ? (
           <>
             <Badge tone="urgent">긴급</Badge>
-            <h2>대체 가능 객실 없음</h2>
-            <p>{change.blockedReason || reason}</p>
+            <h2>{blockedMessage}</h2>
+            <p>
+              {change.blockedReason === "candidate-source-unknown"
+                ? "객실 가용 여부를 확인하지 못했습니다."
+                : change.blockedReason === "assignment-superseded"
+                  ? "기존 배정이 변경되었습니다."
+                  : change.blockedReason === "no-eligible-room"
+                    ? reason
+                    : change.blockedReason || "최신 제안을 다시 조회하세요."}
+            </p>
           </>
         ) : (
           <h2>변경 상태 · {change.stage}</h2>

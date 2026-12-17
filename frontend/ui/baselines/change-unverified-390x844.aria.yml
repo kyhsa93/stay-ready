@@ -1,0 +1,15 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - link "← 예약 상세":
+    - /url: /properties/ga/arrivals/unverified
+  - text: 지점 가 · Asia/Seoul
+  - heading "객실 변경" [level=1]
+  - heading /현재 객실 \d+호/ [level=2]
+  - paragraph: 예약 unverified · 검수 미완료
+  - text: 이전 권한 회수 · 진행 중 긴급
+  - heading "대체 객실 정보 미확인" [level=2]
+  - paragraph: 객실 가용 여부를 확인하지 못했습니다.
+  - button "다시 조회"
+- alert
