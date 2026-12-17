@@ -1,0 +1,10 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - alert:
+    - heading "인증 복구 필요" [level=1]
+    - paragraph: 다시 인증한 뒤 지점을 선택하세요.
+    - link "지점 다시 선택":
+      - /url: /
+- alert

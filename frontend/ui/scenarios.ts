@@ -1,4 +1,10 @@
+import { recoveryCases } from "./recovery";
 export const scenarios = [
+  ...Object.entries(recoveryCases).map(([key, ready]) => ({
+    name: "recovery-" + key,
+    path: "/properties/ga/arrivals/fault/room-changes/fault",
+    ready,
+  })),
   ...Object.entries({
     dialog: "1205호로 변경할까요?",
     success: "1205호 승인 기록",

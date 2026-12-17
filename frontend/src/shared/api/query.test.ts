@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { invalidateProperty, useOperatorQuery } from "./query";
+import { clearSession, invalidateProperty, useOperatorQuery } from "./query";
 
 const get = vi.hoisted(() => vi.fn());
 vi.mock("./operator", () => ({ operatorClient: { GET: get } }));
@@ -118,4 +118,24 @@ it("변경 진행 중에만 다음 조회를 예약한다", async () => {
   );
   await tick(65000);
   expect(get).toHaveBeenCalledTimes(2);
+});
+
+it("인증 만료 세션만 제거하고 이전 응답과 재접속을 무시한다", async () => {
+  const old = Promise.withResolvers<unknown>();
+  get
+    .mockReturnValueOnce(old.promise)
+    .mockResolvedValue({ data: { items: ["새 세션"] } });
+  const first = renderHook(() => useList());
+  const second = renderHook(() => useList("p1", "two"));
+  await act(async () => clearSession("one"));
+  expect(get.mock.calls[0][1].signal.aborted).toBe(true);
+  await act(async () => old.resolve({ data: { items: ["만료"] } }));
+  await act(async () => {
+    window.dispatchEvent(new Event("online"));
+  });
+  expect(first.result.current.state.status).toBe("loading");
+  expect(second.result.current.state).toMatchObject({
+    data: { items: ["새 세션"] },
+  });
+  expect(get).toHaveBeenCalledTimes(3);
 });

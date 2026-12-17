@@ -1,3 +1,4 @@
+import { ApprovalRecovery } from "@/app/ApprovalRecovery";
 import { PropertyAccess } from "@/app/PropertyAccess";
 export const metadata = { title: "객실 변경 | StayReady" };
 export default async function Detail({
@@ -11,11 +12,14 @@ export default async function Detail({
 }) {
   const { propertyId, reservationId, changeId } = await params;
   return (
-    <PropertyAccess
+    <ApprovalRecovery
       key={JSON.stringify([propertyId, reservationId, changeId])}
-      changeId={changeId}
-      propertyId={propertyId}
-      reservationId={reservationId}
-    />
+    >
+      <PropertyAccess
+        changeId={changeId}
+        propertyId={propertyId}
+        reservationId={reservationId}
+      />
+    </ApprovalRecovery>
   );
 }
