@@ -1,6 +1,6 @@
 "use client";
 import { Progress } from "./Progress";
-import { useState } from "react";
+import { useState, useLayoutEffect } from "react";
 import { useOperatorQuery, type StayReady } from "@/shared/api";
 import { ConfirmDialog, Button, QueryState, Badge } from "@/shared/ui";
 import { useApproval, AccessDenied } from "./ApprovalRecovery";
@@ -166,6 +166,7 @@ export function ChangeView({
   );
 }
 export function RoomChange({
+  onCompleted,
   timeZone,
   detail,
   propertyId,
@@ -173,6 +174,7 @@ export function RoomChange({
   reason,
   refreshDetail,
 }: {
+  onCompleted: (change: Schema["Change"]) => void;
   timeZone: string;
   detail: Schema["Detail"];
   propertyId: string;
@@ -185,6 +187,14 @@ export function RoomChange({
     operation: "U06",
     params: { path: { propertyId, changeId } },
   });
+  useLayoutEffect(() => {
+    if (
+      state.status === "success" &&
+      state.data.stage === "completed" &&
+      state.data.reservationId === detail.reservationId
+    )
+      onCompleted(state.data);
+  }, [state, detail.reservationId, onCompleted]);
   if (state.status === "timeout")
     return (
       <section role="alert">
@@ -202,6 +212,12 @@ export function RoomChange({
   if (state.data.reservationId !== detail.reservationId)
     return <section role="alert">예약 정보가 일치하지 않습니다.</section>;
   const change = state.data;
+  if (change.stage === "completed") return null;
+  if (
+    detail.activeRoomChangeId !== changeId &&
+    (change.stage === "review" || change.stage === "blocked")
+  )
+    return <section role="alert">현재 활성 변경이 아닙니다.</section>;
   if (
     change.stage !== "review" &&
     (change.stage !== "blocked" ||
@@ -222,6 +238,7 @@ export function RoomChange({
     );
   return (
     <ChangeView
+      key={JSON.stringify([changeId, detail.reservationVersion, detail.roomId])}
       propertyId={propertyId}
       changeId={changeId}
       change={state.data}

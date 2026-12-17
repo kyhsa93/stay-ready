@@ -61,6 +61,8 @@ function Verdict({
     (state.httpStatus === 401 || state.httpStatus === 403)
   )
     return <AccessDenied status={state.httpStatus} />;
+  if (state.status === "error" && state.code === "reservation-cancelled")
+    return <p role="status">예약 취소</p>;
   if (state.status === "loading") return <p role="status">재검증 중</p>;
   if (state.status !== "success" || state.data.reservationId !== reservationId)
     return <QueryState state="failed" onRetry={refresh} />;
