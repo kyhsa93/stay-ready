@@ -54,6 +54,7 @@ class HttpCommandGateway(
                         .exchange(service, command.property, path + listOf("retry-attempts", attempt.number.toString()), method = "PUT")
                 }
             } ?: return CommandReply.Unknown
+        if (submit && response.notSentReason != null) return CommandReply.NotSent(response.notSentReason)
         return when (response.status) {
             200 -> receipt(attempt, response.body)
             201 -> if (submit) receipt(attempt, response.body) else CommandReply.Unknown

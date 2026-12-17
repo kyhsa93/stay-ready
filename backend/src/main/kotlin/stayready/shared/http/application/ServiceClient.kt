@@ -9,6 +9,7 @@ import java.time.format.DateTimeParseException
 data class ServiceResponse(
     val status: Int,
     val body: String,
+    val notSentReason: String? = null,
 )
 
 interface ServiceClient {

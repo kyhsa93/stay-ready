@@ -13,6 +13,8 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 
 @Component
 class HttpServiceClient(
@@ -22,6 +24,17 @@ class HttpServiceClient(
     AutoCloseable {
     private val urls = mapper.readTree(env.getProperty("E2E_URLS", "{}"))
     private val worker = mapper.readTree(env.getProperty("E2E_TOKENS", "{}")).takeIf { it.has("worker") }?.fieldText("worker")
+
+    private class Limit(
+        env: Environment,
+        service: String,
+    ) {
+        private val prefix = "HTTP_${service.uppercase()}_"
+        val permits = Semaphore((env.getProperty(prefix + "MAX_CONCURRENT")?.toInt() ?: 8).also { require(it > 0) }, true)
+        val waitMillis = (env.getProperty(prefix + "PERMIT_TIMEOUT_MS")?.toInt() ?: 500).also { require(it >= 0) }.toLong()
+    }
+
+    private val limits = listOf("pms", "housekeeping", "access", "messaging").associateWith { Limit(env, it) }
     private val timeout = Duration.ofSeconds(5)
     private val http =
         HttpClient
@@ -52,8 +65,7 @@ class HttpServiceClient(
             val request = HttpRequest.newBuilder(uri).timeout(timeout).header("Authorization", "Bearer $token")
             if (body != null) request.header("Content-Type", "application/json")
             request.method(method, body?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody())
-            val response = http.send(request.build(), HttpResponse.BodyHandlers.ofString())
-            ServiceResponse(response.statusCode(), response.body())
+            send(limits[service] ?: return null, request.build())
         } catch (_: IOException) {
             null
         } catch (_: InterruptedException) {
@@ -61,6 +73,26 @@ class HttpServiceClient(
             null
         } catch (_: IllegalArgumentException) {
             null
+        }
+    }
+
+    private fun send(
+        limit: Limit,
+        request: HttpRequest,
+    ): ServiceResponse {
+        try {
+            if (!limit.permits.tryAcquire(limit.waitMillis, TimeUnit.MILLISECONDS)) {
+                return ServiceResponse(0, "", "permit-timeout")
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return ServiceResponse(0, "", "permit-interrupted")
+        }
+        try {
+            val response = http.send(request, HttpResponse.BodyHandlers.ofString())
+            return ServiceResponse(response.statusCode(), response.body())
+        } finally {
+            limit.permits.release()
         }
     }
 
