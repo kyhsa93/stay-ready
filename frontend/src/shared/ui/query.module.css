@@ -1,0 +1,30 @@
+.panel {
+  display: flex;
+  gap: var(--sr-space-lg);
+  align-items: center;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--sr-border);
+  border-radius: var(--sr-radius);
+  padding: var(--sr-space-xl);
+  background: var(--sr-surface);
+  color: var(--sr-ink);
+}
+.panel button {
+  flex: none;
+}
+.panel[data-state="failed"] [role="alert"],
+.urgent {
+  color: var(--sr-urgent);
+}
+.urgent {
+  display: block;
+  margin-bottom: var(--sr-space-sm);
+}
+@media (max-width: 740px) {
+  .panel {
+    flex-direction: column;
+    align-items: stretch;
+    padding: var(--sr-space-lg);
+  }
+}
