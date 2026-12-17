@@ -37,12 +37,6 @@ class Delivery:
     def __init__(self, runtime):
         self.runtime = runtime
         self.url = urlsplit(runtime.urls["app"])
-        if (
-            self.url.scheme != "http"
-            or self.url.hostname != "127.0.0.1"
-            or not self.url.port
-        ):
-            raise ValueError("웹훅은 로컬 모의 서버만 허용합니다")
         self.lock = Lock()
         self.offset = {service: timedelta() for service in EVENTS}
 

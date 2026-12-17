@@ -1,0 +1,4 @@
+*
+!*.py
+test_*.py
+conftest.py
