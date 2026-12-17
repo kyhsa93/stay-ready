@@ -180,3 +180,24 @@ em {
     margin-bottom: 20px;
   }
 }
+a {
+  color: var(--sr-action);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+a:focus-visible {
+  outline: 3px solid var(--sr-action);
+  outline-offset: 2px;
+}
+.branch {
+  display: block;
+  text-decoration: none;
+  min-width: 0;
+}
+.info strong,
+.info span,
+li,
+h1 {
+  overflow-wrap: anywhere;
+}
