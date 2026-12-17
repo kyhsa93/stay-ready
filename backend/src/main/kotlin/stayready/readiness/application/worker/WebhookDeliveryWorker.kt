@@ -48,16 +48,21 @@ class WebhookDeliveryWorker(
         subscriber: Subscriber,
         apply: (ExternalFactEvent, LocalDate) -> Unit,
     ): Boolean {
-        for (event in queryBus.execute(ListPendingWebhooksQuery(subscriber, clock.instant()))) {
-            val fact = prepare(event) ?: continue
-            val consumed =
-                inbox.consume(subscriber, event, clock.instant()) { day ->
-                    val detected = cancellation(fact)
-                    if (detected != null) eventBus.publish(detected) else apply(fact, day)
-                }
-            if (consumed) return true
+        val now = clock.instant()
+        var after: Envelope? = null
+        while (true) {
+            val page = queryBus.execute(ListPendingWebhooksQuery(subscriber, now, after))
+            after = page.lastOrNull() ?: return false
+            for (event in page) {
+                val fact = prepare(event) ?: continue
+                val consumed =
+                    inbox.consume(subscriber, event, clock.instant()) { day ->
+                        val detected = cancellation(fact)
+                        if (detected != null) eventBus.publish(detected) else apply(fact, day)
+                    }
+                if (consumed) return true
+            }
         }
-        return false
     }
 
     private fun cancellation(event: ExternalFactEvent): CancellationDetectedEvent? {

@@ -8,4 +8,5 @@ import java.time.Instant
 data class ListPendingWebhooksQuery(
     val subscriber: Subscriber,
     val now: Instant,
+    val after: Envelope? = null,
 ) : Query<List<Envelope>>

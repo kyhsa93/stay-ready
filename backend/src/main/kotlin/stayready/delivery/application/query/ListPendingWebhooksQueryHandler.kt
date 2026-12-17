@@ -10,5 +10,5 @@ import stayready.shared.cqrs.application.QueryHandler
 class ListPendingWebhooksQueryHandler(
     private val port: PendingWebhookReadPort,
 ) : QueryHandler<ListPendingWebhooksQuery, List<Envelope>> {
-    override fun execute(query: ListPendingWebhooksQuery): List<Envelope> = port.pending(query.subscriber, query.now)
+    override fun execute(query: ListPendingWebhooksQuery): List<Envelope> = port.pending(query.subscriber, query.now, query.after)
 }
