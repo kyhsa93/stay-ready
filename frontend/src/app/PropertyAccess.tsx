@@ -37,6 +37,7 @@ export function PropertyAccess({
   const { state, refresh } = useOperatorQuery({
     session,
     operation: "U01",
+    accessScope: propertyId === undefined ? "home" : "property",
     params: cursor ? { query: { cursor } } : {},
   });
   if (state.status === "loading") return <QueryState state="loading" />;

@@ -96,3 +96,17 @@ it("잘못된 필터와 이전 커서를 버린다", () => {
     filtersFrom(new URLSearchParams("priority=watch&readiness=bad")),
   ).toEqual({ priority: "watch" });
 });
+
+it("홈에서 이동할 때 새 권한을 확인하기 전에 예약을 조회하지 않는다", async () => {
+  get
+    .mockResolvedValueOnce(pages)
+    .mockResolvedValueOnce({ data: { items: [], nextCursor: null } });
+  render(<Home />);
+  await screen.findByRole("link", { name: /지점 가/ });
+  render(<PropertyAccess propertyId="ga" />);
+  expect(await screen.findByText("접근 불가")).toBeTruthy();
+  expect(get.mock.calls.map(([url]) => url)).toEqual([
+    "/api/v1/properties",
+    "/api/v1/properties",
+  ]);
+});
