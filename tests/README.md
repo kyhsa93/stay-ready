@@ -315,6 +315,12 @@ Lighthouse 모바일 기본 설정으로 성능·접근성을 측정한다. 순�
 - Docker 빌드가 가능한 환경에서는 `RUN_LOCAL_SECRETS=1 python -B -m pytest tests/secret_startup.py -q`로 격리 프로젝트를 실행한다. 임시 볼륨에 넣은 표본 유지, Next.js 지점 조회, 무인증 거부, LocalStack 조회 횟수, 재시작 후 토큰 교체와 기동 오류를 확인한다. 접근 거부는 같은 내부 주소에서 가짜 403 서버로 재현한다. 종료 시 해당 프로젝트와 볼륨을 제거한다. 실제 AWS 자격은 사용하지 않는다.
 - 지점 제한 계정과 웹훅 발신자 회귀는 `bash tools/e2e/run.sh -k 'test_u01_properties or test_webhook_validation'`로 별도 확인한다.
 
+### 서버 종료와 재시작 복구 #270
+
+SC-05·AC-05의 추가 검사다. JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.ShutdownTests`를 실행한다. 가상 작업 2개 중 하나는 종료 신호 후 250ms에 신규 인계 거부와 HTTP·DB 자원 생존을 확인하고 다른 하나는 WORKFLOW_SHUTDOWN_GRACE_MS=750 이후 인터럽트를 관찰한다. 측정값은 Gradle 테스트 XML의 shutdown interrupt ms에 남는다.
+
+루트에서 `bash tools/e2e/run.sh -k sigterm_after_notice_acceptance`로 모의 안내 서비스가 1205호 안내를 접수하고 응답만 보류한 동안 JVM에 SIGTERM을 보낸다. 같은 MySQL과 모의 서비스를 유지하고 JVM만 재시작해 이력 GET 우선, PUT 1회, 변경 안내 1건, 객실 변경 완료 및 미전달·격리 내부 이벤트 0건을 검사한다. SC-06·40·44 회귀는 기존 TC-06·40·44를 함께 실행한다.
+
 ### 워크플로 부하와 배치 간섭 (#263)
 
 WORKFLOW_RELAY_SLOTS, WORKFLOW_CHECK_SLOTS, WORKFLOW_OPERATION_SLOTS는 각각 릴레이, 입실 검사, 명령 실행의 동시 작업 수다. 각 값은 1~8이며 기본값은 2다. 릴레이 슬롯은 한 번에 최대 4건을 순차 처리한다. 배치와 워크플로에는 별도 타이머를 사용한다.

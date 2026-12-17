@@ -19,6 +19,7 @@ import stayready.reporting.application.control.LocalControls
 import stayready.shared.cqrs.application.CommandBus
 import java.time.Clock
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -51,7 +52,10 @@ class WorkflowWorker(
             repeat(relaySlots) {
                 add {
                     var delivered = 0
-                    while (delivered < 4 && !Thread.currentThread().isInterrupted && events.relayNext(clock.instant())) delivered++
+                    while (delivered < 4 && executor.accepting() && !Thread.currentThread().isInterrupted) {
+                        if (!events.relayNext(clock.instant())) break
+                        delivered++
+                    }
                     delivered > 0
                 }
             }
@@ -78,20 +82,25 @@ class WorkflowWorker(
 
     @Synchronized
     fun poll(): List<CompletableFuture<Boolean>> {
-        if (started) {
+        if (started && executor.accepting()) {
             jobs.forEachIndexed { i, job ->
                 if (tasks[i].isDone) {
-                    tasks[i] =
-                        CompletableFuture.supplyAsync({
-                            try {
-                                val changed = job()
-                                if (changed) revision.incrementAndGet()
-                                changed
-                            } catch (e: RuntimeException) {
-                                log.error("작업 처리 실패", e)
-                                false
-                            }
-                        }, executor::execute)
+                    try {
+                        tasks[i] =
+                            CompletableFuture.supplyAsync({
+                                try {
+                                    val changed = job()
+                                    if (changed) revision.incrementAndGet()
+                                    changed
+                                } catch (e: RuntimeException) {
+                                    log.error("작업 처리 실패", e)
+                                    false
+                                }
+                            }, executor::execute)
+                    } catch (e: RejectedExecutionException) {
+                        if (executor.accepting()) throw e
+                        return tasks.toList()
+                    }
                 }
             }
         }

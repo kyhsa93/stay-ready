@@ -75,6 +75,7 @@ class ExecuteOperationCommandHandler(
     private fun submit(attempt: Attempt) {
         controls.forEach { it.afterHandoff(attempt) }
         val reply = gateway.submit(attempt)
+        if (Thread.currentThread().isInterrupted) return
         val outcome =
             when (reply) {
                 CommandReply.Conflict -> {
@@ -103,6 +104,7 @@ class ExecuteOperationCommandHandler(
     private fun recover(work: DispatchWork) {
         val attempt = work.attempt
         val reply = gateway.lookup(attempt)
+        if (Thread.currentThread().isInterrupted) return
         val previousFailure =
             reply is CommandReply.Confirmed && reply.lastAttemptNo == attempt.number - 1 &&
                 reply.result is CommandResult.Failed && reply.result.retryable
