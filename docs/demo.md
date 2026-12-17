@@ -7,7 +7,6 @@
 Git과 Docker Compose v2가 필요하다. 아래 명령은 저장소 루트에서 새 프로젝트를 만든다. 기본 포트 3000과 8080이 비어 있어야 한다. 첫 이미지 다운로드 및 빌드 시간은 시연 시간에서 제외한다. 명령은 같은 터미널에서 실행한다.
 
 ```sh
-unset COMPOSE_PROFILES
 export FRONTEND_PORT=3000 BACKEND_PORT=8080
 project=sr-demo-$(date +%s)
 docker compose -p "$project" up --build --wait

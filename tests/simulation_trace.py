@@ -2,7 +2,6 @@
 
 import json
 import os
-import subprocess
 import time
 from importlib import import_module
 from uuid import uuid4
@@ -94,10 +93,8 @@ def test_live_trace():
                     pytest.fail("구독자 처리 확인 시간 초과")
                 time.sleep(1)
         run("stop", "backend", timeout=90)
-        report = json.loads(subprocess.run(
-            ["docker", "compose", "-p", project, "--profile", "random", "exec", "-T", "simulator",
-             "python", "-m", "simulator.trace"], input=raw, text=True, stdout=subprocess.PIPE,
-            timeout=30, check=True).stdout)
+        report = json.loads(compose(project, "random", "exec", "-T", "simulator",
+                                    "python", "-m", "simulator.trace", stdin=raw, timeout=30))
         assert report["runId"] == start["runId"]
         assert report["generated"] == report["committed"] == len(report["events"]) == 3
         assert report["newNotices"] == sql(

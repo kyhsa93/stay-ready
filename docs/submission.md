@@ -9,7 +9,9 @@
 - [운영 화면](screens/README.md) PNG 4장의 너비는 모두 1280px였다. `git ls-files`에서 .env, .key, .pem, .DS_Store, node_modules, 로그(.log), 하위 build 디렉터리와 .pyc 파일은 발견되지 않았다.
 - 해당 커밋의 [Gitleaks](https://github.com/kyhsa93/stay-ready/actions/runs/50060894014)와 [No comments](https://github.com/kyhsa93/stay-ready/actions/runs/50060893965)가 통과했다.
 
-## 실행 환경
+## 당시 실행 환경
+
+이 기록은 단일 실행 구성으로 변경하기 전의 결과다. 현재 실행과 이전 컨테이너 정리는 [빠른 실행](../README.md#빠른-실행)을 따른다.
 
 기본 구성과 `docker compose --profile demo config -q`로 데모 구성의 유효성을 확인했다. 실제 실행은 기본 구성에서 진행했다.
 

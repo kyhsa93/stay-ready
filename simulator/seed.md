@@ -6,7 +6,7 @@
 python -m simulator.seed
 ```
 
-MYSQL_HOST는 127.0.0.1 또는 내부 database 서비스이며 내부 포트는 3306이다. MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER, MYSQL_PWD를 준비한다. 초기화 계정에는 데이터 버전 표 생성 권한이 필요하다. 초기화가 종료 코드 0으로 끝난 경우에만 생성기 기동 단계로 넘어간다. 프로필 연결은 #332 범위다.
+MYSQL_HOST는 127.0.0.1 또는 내부 database 서비스이며 내부 포트는 3306이다. MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER, MYSQL_PWD를 준비한다. 초기화 계정에는 데이터 버전 표 생성 권한이 필요하다. 초기화가 종료 코드 0으로 끝난 경우에만 생성기 기동 단계로 넘어간다. 시드는 격리된 시뮬레이션 검사에서만 실행한다.
 
 [규모와 시드 계약](../docs/design.md)에 따라 기본값은 지점 3곳, 지점당 객실 100개와 예약 80건이다. SIM_PROPERTY_COUNT, SIM_ROOM_COUNT, SIM_RESERVATION_COUNT, SIM_SEED, E2E_CLOCK으로 변경한다. 기존 지점은 유지하며 p1부터 설정한 개수만큼 서울 시간대의 지점을 초기화한다. Compose의 모의 API에도 같은 SIM_PROPERTY_COUNT를 전달한다.
 
