@@ -148,6 +148,19 @@ for (const scenario of scenarios) {
       if (scenario.name === "summary-error")
         await expect(page.getByText("예약 A")).toBeVisible();
       await page.evaluate(() => document.fonts.ready.then(() => true));
+      if (scenario.name === "arrivals-long") {
+        const row = page.getByRole("listitem").first();
+        for (const label of ["1200호", "미준비"]) {
+          const lines = await row
+            .getByText(label, { exact: true })
+            .evaluate((el) => {
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              return range.getClientRects().length;
+            });
+          expect.soft(lines, label).toBe(1);
+        }
+      }
       await info.attach(id, {
         body: await page.screenshot({ fullPage, animations: "disabled" }),
         contentType: "image/png",
