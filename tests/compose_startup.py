@@ -75,6 +75,20 @@ def test_profiles(run, mode):
     assert "SIM_CLOCK_ORIGIN" not in env
     assert env["SPRING_CONFIG_IMPORT"] == "file:/run/stayready/simulation.properties"
     assert {"simulator", "event-generator"} <= enabled.keys()
+    mounts = {v["target"]: v for v in enabled["database"]["volumes"]}
+    assert mounts["/var/lib/mysql"]["source"] == "simulation-data"
+    base = {v["target"]: v for v in services(run, "")["database"]["volumes"]}
+    assert mounts.keys() == base.keys() - {"/docker-entrypoint-initdb.d/05-examples.sql"}
+    properties = "/docker-entrypoint-initdb.d/04-properties.sql"
+    assert mounts[properties]["source"].endswith("/tests/first-property.sql")
+    for target in mounts.keys() - {"/var/lib/mysql", properties}:
+        assert mounts[target] == base[target]
+    for key in ("MYSQL_HOST", "MYSQL_PORT", "MYSQL_DATABASE", "MYSQL_USER", "E2E_URLS", "SIM_NETWORK"):
+        assert env[key] == enabled["simulator"]["environment"][key]
+    for key in ("MYSQL_HOST", "MYSQL_PORT", "MYSQL_DATABASE", "MYSQL_USER", "MYSQL_PWD"):
+        assert enabled["seed"]["environment"][key] == enabled["simulator"]["environment"][key]
+    for key in ("E2E_URLS", "E2E_TOKENS", "SIM_NETWORK"):
+        assert enabled["event-generator"]["environment"][key] == enabled["simulator"]["environment"][key]
     assert enabled["configure"]["build"]["context"].endswith("/simulator")
     shared = {enabled[name]["image"] for name in ("simulator", "seed", "event-generator")}
     assert len(shared) == 1 and shared.pop().endswith("-configure")

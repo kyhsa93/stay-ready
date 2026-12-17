@@ -21,3 +21,5 @@ python -B -m pytest tests/sim_seed.py simulator/test_seed.py -q
 ## 지점 수와 조회 권한
 
 테스트 전용 새 DB에는 상태 검사에 필요한 서울 p1을 먼저 등록하고 시드가 설정된 지점 수까지 추가한다. 기존 볼륨에서 지점을 삭제하지 않는다. 이전 테스트 데이터를 유지하려면 새 프로젝트명을 사용한다. 운영자 조회는 존재하는 지점 중 p1과 p2로 제한한다. 저장소 루트에서 `RUN_PROPERTY_SCOPE=1 python -B -m pytest -q tests/property_scope.py`로 1·2·3개 구성을 대조한다.
+
+테스트 오버레이는 Compose v2.24.4 이상의 `!override`로 초기화 파일과 데이터 마운트를 지정한다. 기본 예제 SQL과 mysql-data는 연결하지 않는다. 기존 simulation-data의 모드별 디렉터리는 그대로 사용한다. 테스트 DB, 고정 주소와 발신자 자격 설정이 모의 서비스와 같은지는 tests/compose_startup.py에서 확인한다.

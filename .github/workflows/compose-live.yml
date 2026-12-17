@@ -11,7 +11,7 @@ on:
       - 'contracts/**'
       - 'tests/*.py'
       - 'tests/compose.simulation.yaml'
-      - 'tests/empty.sql'
+      - 'tests/first-property.sql'
       - 'tests/*/requirements.txt'
       - '.github/workflows/compose-live.yml'
       - '!**/*.md'
