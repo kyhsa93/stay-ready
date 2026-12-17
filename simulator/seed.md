@@ -17,3 +17,7 @@ MYSQL_HOST는 127.0.0.1 또는 내부 database 서비스이며 내부 포트는 
 ```sh
 python -B -m pytest tests/sim_seed.py simulator/test_seed.py -q
 ```
+
+## 지점 수와 조회 권한
+
+테스트 전용 새 DB에는 상태 검사에 필요한 서울 p1을 먼저 등록하고 시드가 설정된 지점 수까지 추가한다. 기존 볼륨에서 지점을 삭제하지 않는다. 이전 테스트 데이터를 유지하려면 새 프로젝트명을 사용한다. 운영자 조회는 존재하는 지점 중 p1과 p2로 제한한다. 저장소 루트에서 `RUN_PROPERTY_SCOPE=1 python -B -m pytest -q tests/property_scope.py`로 1·2·3개 구성을 대조한다.
