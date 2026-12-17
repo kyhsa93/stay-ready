@@ -2,6 +2,8 @@
 
 from datetime import datetime, timedelta
 import json
+import re
+from http.client import HTTPConnection
 import subprocess
 import sys
 import threading
@@ -9,7 +11,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import requests
 from test_change_recovery import approve, change_state, proposed_change
 from tools.e2e.start import endpoints, ready
 
@@ -23,37 +24,59 @@ def test_sigterm_after_notice_acceptance(env):
     class Proxy(BaseHTTPRequestHandler):
         def relay(self):
             after_exit = release.is_set()
+            history = self.command == "GET" and self.path in {
+                "/api/v1/properties/p1/notices?reservationId=A&assignmentVersion=7",
+                "/api/v1/properties/p1/notices?reservationId=A&assignmentVersion=8",
+            }
+            if not history and not re.fullmatch(
+                r"/api/v1/properties/p1/guest-notices/[a-zA-Z0-9_-]+(?:/retry-attempts/[0-9]+)?",
+                self.path,
+            ):
+                self.send_error(404)
+                return
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-            response = requests.request(
-                self.command,
-                env.urls["messaging"] + self.path,
-                headers=dict(self.headers),
-                data=body,
-                timeout=8,
-            )
+            upstream = HTTPConnection("127.0.0.1", ports["messaging"], timeout=8)
+            try:
+                upstream.request(
+                    self.command,
+                    self.path,
+                    body=body,
+                    headers={
+                        name: self.headers[name]
+                        for name in ("Authorization", "Content-Type")
+                        if name in self.headers
+                    },
+                )
+                response = upstream.getresponse()
+                content = response.read()
+            finally:
+                upstream.close()
+            if 300 <= response.status < 400:
+                self.send_error(502)
+                return
             if "/guest-notices/" in self.path:
-                calls.append((self.command, self.path, response.status_code))
-                if self.command == "PUT" and response.ok:
+                calls.append((self.command, self.path, response.status))
+                if self.command == "PUT" and 200 <= response.status < 300:
                     accepted.set()
                     release.wait(15)
                     return
-            if after_exit and self.command == "GET" and response.status_code == 200:
+            if after_exit and self.command == "GET" and response.status == 200:
                 url = urlsplit(self.path)
                 if url.path == calls[0][1]:
-                    receipt = response.json()
+                    receipt = json.loads(content)
                     if receipt["status"] == "succeeded":
                         recovered.add((receipt["id"], receipt["noticeId"]))
                 elif url.path == "/api/v1/properties/p1/notices" and parse_qs(
                     url.query
                 ) == {"reservationId": ["A"], "assignmentVersion": ["8"]}:
-                    for item in response.json()["items"]:
+                    for item in json.loads(content)["items"]:
                         if item["roomId"] == "1205" and item["status"] == "succeeded":
                             recovered.add((item["operationKey"], item["noticeId"]))
-            self.send_response(response.status_code)
+            self.send_response(response.status)
             self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(response.content)))
+            self.send_header("Content-Length", str(len(content)))
             self.end_headers()
-            self.wfile.write(response.content)
+            self.wfile.write(content)
 
         do_GET = do_PUT = relay
 
