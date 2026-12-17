@@ -107,6 +107,14 @@ DB 주소·포트·이름·사용자는 MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, 
 
 서버는 시작할 때 한 번 조회합니다. LocalStack에서 가상 값을 바꿨다면 `docker compose restart backend`로 다시 읽습니다. 운영자 토큰 변경 시 Next.js도 같은 값으로 설정해야 합니다. 전체 환경을 내렸다가 올리면 초기화 작업이 Compose 입력값으로 다시 등록합니다. 조회 실패 시 서버는 기동을 중단합니다. `docker compose ps -a`와 `docker compose logs backend secret-init`으로 준비 상태와 오류 분류를 확인합니다. 로그나 시크릿 원문은 공유하지 마세요.
 
+LocalStack만 재시작하면 메모리의 가상 시크릿이 사라질 수 있습니다. 실행 중인 서버는 시작할 때 읽은 설정을 계속 사용하지만, 이때 서버만 재시작하면 시크릿을 찾지 못해 종료됩니다. 같은 프로젝트와 기존 DB 비밀번호로 아래 명령을 실행하세요. 초기화 작업이 Compose 설정으로 시크릿을 다시 등록하고 기존 DB 볼륨을 유지합니다. LocalStack에서만 바꾼 값은 복원되지 않습니다.
+
+```sh
+docker compose up --wait
+docker compose ps -a
+curl -fsS "http://127.0.0.1:${FRONTEND_PORT:-3000}/api/v1/properties"
+```
+
 격리된 새 프로젝트에서 서버 재시작, 토큰 교체, DB 보존, 잘못된 시크릿과 접근 거부를 확인하려면 [검사 환경](tests/README.md)을 준비하고 루트에서 다음 명령을 실행합니다.
 
 ```sh
