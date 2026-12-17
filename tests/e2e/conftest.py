@@ -48,6 +48,7 @@ def ddl_file(directory):
         raise ValueError("Expected one complete SQL block")
     retry_schema = Path(__file__).resolve().parents[2] / "contracts/events/inbox-retry.sql"
     blocks[0] += "\n" + retry_schema.read_text()
+    blocks[0] += "\n" + (Path(__file__).resolve().parents[2] / "database/queue-indexes.sql").read_text()
     path = directory / "mvp.sql"
     migration = Path(__file__).resolve().parents[2] / "contracts/events/outbox-quarantine.sql"
     path.write_text(blocks[0] + "\n" + migration.read_text())

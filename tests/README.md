@@ -8,6 +8,20 @@ JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.IoBoundar
 
 같은 디렉터리에서 `./gradlew test --tests stayready.ApprovalTests --tests stayready.ReservationCancellationTests --tests stayready.EventStoreTests --tests stayready.OperationExecutorTests --tests stayready.CheckExecutorTests`로 SC-03 선점, SC-06 취소와 인계 순서, 원자적 발행과 중복 방지, 시도 및 세대 재검증을 회귀 검사한다.
 
+## 대기열 인덱스 비교 (#457)
+
+SC/AC-01·07·30 검증은 저장소 루트에서 `RUN_SQL_SCALE=1 python -B -m pytest -qs tests/queue_scale.py`로 실행한다. 격리 MySQL에서 원본 테이블 구조를 복제하고 100건 제한 조회의 실행 계획과 구간별 삽입 시간을 기록한다. 1천·1만·10만 건, 대기 비중 0·1·50%를 비교한다. 첫 실행을 제외한 20회 SQL 시간 중 19번째 값이 p95다.
+
+10만 건에서 대기 비율 1%인 로컬 비교에서 검사와 배치 모두 전체 탐색 대신 상태 인덱스를 사용했다. 검사 첫 페이지 p95는 14.572→0.388ms, 배치는 12.002→0.099ms였다. 9만 건 일괄 추가는 각각 1.289→1.407초, 0.342→0.480초로 늘었다. 같은 환경의 단일 실행이므로 쓰기 비용은 재측정한다.
+
+### 기존 MySQL 인덱스 적용 (#457)
+
+신규 Compose는 schema.sql에서 생성한다. 기존 프로젝트는 쓰기를 멈추고 여유 디스크를 확인한 뒤 다음 명령으로 적용한다. 동일 이름과 열 순서가 있으면 건너뛴다. 이름만 같고 열이 다르면 자동 교체하지 않고 오류로 중단한다.
+
+```sh
+docker compose exec -T database sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u stayready stayready' < database/queue-indexes.sql
+```
+
 ## 연결 풀 포화 복구 (#267)
 
 SC-55 → AC-55 → [PoolRecoveryTests](kotlin/PoolRecoveryTests.kt)를 Docker와 JDK 21에서 `cd backend && ./gradlew test --tests stayready.PoolRecoveryTests`로 실행한다. defaultBudget과 invalidSettings는 기본값과 잘못된 입력 거부를 검사한다. concurrentReadAndWorkerRecover는 MySQL 연결 두 개를 모두 점유한 상태에서 당일 예약 조회와 정비 검사 명령을 동시에 실행한다. 두 요청의 획득 실패 후 점유를 해제하고 같은 서버에서 준비 완료 조회, 주의 단계 처리와 재검사 후 알림 이벤트 한 건을 확인한다. 모의 원본과 서울 시각 14시 00분 01초를 사용한다.
