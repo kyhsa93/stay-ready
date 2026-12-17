@@ -1,6 +1,11 @@
 export const scenarios = [
   { name: "home", path: "/", ready: "지점 나" },
   { name: "arrivals", path: "/properties/ga/arrivals", ready: "예약 A" },
+  {
+    name: "summary-error",
+    path: "/properties/ga/arrivals",
+    ready: "다시 조회",
+  },
   { name: "denied", path: "/properties/other/arrivals", ready: "접근 불가" },
   { name: "empty-properties", path: "/", ready: "허용 지점 없음" },
   { name: "forbidden", path: "/", ready: "접근 불가" },

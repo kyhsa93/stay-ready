@@ -27,12 +27,25 @@ for (const scenario of scenarios) {
         await page.route("**/api/v1/properties", (route) =>
           route.fulfill(mock),
         );
+      if (scenario.name === "summary-error")
+        await page.route("**/readiness-summary", (route) =>
+          route.fulfill({
+            status: 503,
+            json: { code: "failure", message: "retry" },
+          }),
+        );
       const response = await page.goto(scenario.path);
       expect(response?.ok()).toBe(true);
       await expect(page.getByRole("main")).toBeVisible();
       await expect(
         page.getByText(scenario.ready, { exact: true }),
       ).toBeVisible();
+      if (scenario.name === "arrivals")
+        await expect(
+          page.getByRole("link", { name: "긴급 1건" }),
+        ).toBeVisible();
+      if (scenario.name === "summary-error")
+        await expect(page.getByText("예약 A")).toBeVisible();
       await page.evaluate(() => document.fonts.ready.then(() => true));
       await info.attach(id, {
         body: await page.screenshot({ fullPage: true, animations: "disabled" }),

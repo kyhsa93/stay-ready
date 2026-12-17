@@ -1,4 +1,6 @@
 "use client";
+import { useSearchParams } from "next/navigation";
+import { ReadinessSummary } from "./ReadinessSummary";
 import Link from "next/link";
 import { useOperatorQuery, type StayReady } from "@/shared/api";
 import { Button, QueryState, Badge } from "@/shared/ui";
@@ -19,10 +21,14 @@ function Forbidden() {
 }
 
 function ArrivalPreview({ propertyId }: { propertyId: string }) {
+  const urgent = useSearchParams()?.get("priority") === "urgent";
   const { state, refresh } = useOperatorQuery({
     operation: "U03",
     session,
-    params: { path: { propertyId } },
+    params: {
+      path: { propertyId },
+      query: urgent ? { priority: "urgent" } : {},
+    },
   });
   if (state.status === "loading") return <QueryState state="loading" />;
   if (state.status === "error" && state.httpStatus === 403)
@@ -102,6 +108,11 @@ export function PropertyAccess({
         ← 지점 선택
       </Link>
       <h1>지점 {property.name} · 입실 예정</h1>
+      <ReadinessSummary
+        propertyId={propertyId}
+        timeZone={property.timeZone}
+        session={session}
+      />
       <section aria-label="오늘의 입실 예약">
         <ArrivalPreview key={propertyId} propertyId={propertyId} />
       </section>
