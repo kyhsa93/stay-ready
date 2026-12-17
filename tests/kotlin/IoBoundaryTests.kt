@@ -42,6 +42,9 @@ import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -94,8 +97,7 @@ class IoBoundaryTests {
             }
         }
 
-    @Test
-    fun releaseBeforeQuerySubmitAndRecovery() {
+    private fun withDatabase(run: (JdbcTemplate, Transactions, HikariDataSource) -> Unit) {
         MySQLContainer("mysql:26.10.0.1").use { mysql ->
             mysql.start()
             AnnotationConfigApplicationContext().use { context ->
@@ -113,47 +115,132 @@ class IoBoundaryTests {
                 val pool = context.getBean(HikariDataSource::class.java)
                 schema(jdbc)
                 sources()
-                operationTables(jdbc)
-                jdbc.update("INSERT INTO change_case VALUES ('p','A','completed','c',NOW(),NULL,NULL,NULL)")
-                val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-                server.createContext("/") { request ->
-                    request.use {
-                        val path = it.requestURI.toString().substringAfter("/properties/p/")
-                        it.requestBody.readAllBytes()
-                        runCatching { checkLocks(pool, path.startsWith("access-revocations")) }.onFailure { error -> errors.add(error) }
-                        observed.add("${it.requestMethod} $path")
-                        val bytes = (replies[path] ?: "{}").toByteArray()
-                        it.sendResponseHeaders(if (path in replies) 200 else 503, bytes.size.toLong())
-                        it.responseBody.write(bytes)
-                    }
-                }
-                server.start()
-                try {
-                    val url = "http://127.0.0.1:${server.address.port}"
-                    val urls = """{"pms":"$url","housekeeping":"$url","access":"$url","messaging":"$url"}"""
-                    val env = MockEnvironment().withProperty("E2E_URLS", urls).withProperty("E2E_TOKENS", """{"worker":"token"}""")
-                    HttpServiceClient(env, JsonMapper()).use { http ->
-                        val client = observedClient(http)
-                        VirtualCheckTasks().use { checkArrival(jdbc, tx, client, it) }
-                        assertEquals(Thread.currentThread(), threads["reservations"])
-                        assertTrue(requireNotNull(threads["grants"]) !== Thread.currentThread())
-                        assertEquals(setOf(booking, room, grants, notices).map { "GET $it" }.sorted(), observed.sorted())
-                        observed.clear()
-                        handoff(jdbc, tx, client)
-                        errors.peek()?.let { throw it }
-                    }
-                } finally {
-                    server.stop(0)
-                }
+                run(jdbc, tx, pool)
             }
         }
     }
+
+    @Test
+    fun overlapAndCancelIndependentReads() =
+        withDatabase { jdbc, tx, _ ->
+            val active = AtomicInteger()
+            val peak = AtomicInteger()
+            val interrupted = CountDownLatch(1)
+            val paths = ConcurrentLinkedQueue<String>()
+            var mode = "warmup"
+            val client =
+                object : ServiceClient {
+                    override fun exchange(
+                        service: String,
+                        propertyId: String,
+                        path: List<String>,
+                        query: Map<String, String>,
+                        method: String,
+                        body: String?,
+                    ): ServiceResponse? {
+                        val key =
+                            when (path.first()) {
+                                "reservations" -> booking
+                                "rooms" -> room
+                                "grants" -> grants
+                                "notices" -> notices
+                                else -> error(service)
+                            }
+                        paths.add(key)
+                        if (key == booking) {
+                            if (mode == "timeout") Thread.sleep(600)
+                        } else {
+                            peak.accumulateAndGet(active.incrementAndGet(), ::maxOf)
+                            try {
+                                if (mode == "overlap") Thread.sleep(180)
+                                if (mode == "timeout" && key == grants) Thread.sleep(3000)
+                                if (mode == "partial" && key == room) return null
+                            } catch (_: InterruptedException) {
+                                interrupted.countDown()
+                                return null
+                            } finally {
+                                active.decrementAndGet()
+                            }
+                        }
+                        return ServiceResponse(200, replies.getValue(key))
+                    }
+                }
+            VirtualCheckTasks().use { tasks ->
+                fun measure(
+                    name: String,
+                    verdict: String,
+                ): Long {
+                    mode = name
+                    paths.clear()
+                    val start = System.nanoTime()
+                    checkArrival(jdbc, tx, client, tasks, name, verdict)
+                    val millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
+                    assertEquals(booking, paths.first())
+                    return millis
+                }
+                measure("warmup", "ready")
+                measure("partial", "not-ready")
+                val elapsed = measure("overlap", "ready")
+                val concurrent = peak.get()
+                val total = measure("timeout", "not-ready")
+                val cancelled = interrupted.await(200, TimeUnit.MILLISECONDS)
+                jdbc.update("UPDATE arrival SET reservation_version=2")
+                measure("stale", "not-ready")
+                assertEquals(listOf(booking), paths.toList())
+                val stats = "overlap=${elapsed}ms peak=$concurrent timeout=${total}ms interrupted=$cancelled active=$active"
+                println(stats)
+                assertEquals(3, concurrent, stats)
+                assertTrue(elapsed < 540, stats)
+                assertTrue(total < 1450, stats)
+                assertTrue(cancelled, stats)
+                assertEquals(0, active.get(), stats)
+            }
+        }
+
+    @Test
+    fun releaseBeforeQuerySubmitAndRecovery() =
+        withDatabase { jdbc, tx, pool ->
+            operationTables(jdbc)
+            jdbc.update("INSERT INTO change_case VALUES ('p','A','completed','c',NOW(),NULL,NULL,NULL)")
+            val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+            server.createContext("/") { request ->
+                request.use {
+                    val path = it.requestURI.toString().substringAfter("/properties/p/")
+                    it.requestBody.readAllBytes()
+                    runCatching { checkLocks(pool, path.startsWith("access-revocations")) }.onFailure { error -> errors.add(error) }
+                    observed.add("${it.requestMethod} $path")
+                    val bytes = (replies[path] ?: "{}").toByteArray()
+                    it.sendResponseHeaders(if (path in replies) 200 else 503, bytes.size.toLong())
+                    it.responseBody.write(bytes)
+                }
+            }
+            server.start()
+            try {
+                val url = "http://127.0.0.1:${server.address.port}"
+                val urls = """{"pms":"$url","housekeeping":"$url","access":"$url","messaging":"$url"}"""
+                val env = MockEnvironment().withProperty("E2E_URLS", urls).withProperty("E2E_TOKENS", """{"worker":"token"}""")
+                HttpServiceClient(env, JsonMapper()).use { http ->
+                    val client = observedClient(http)
+                    VirtualCheckTasks().use { checkArrival(jdbc, tx, client, it) }
+                    assertEquals(Thread.currentThread(), threads["reservations"])
+                    assertTrue(requireNotNull(threads["grants"]) !== Thread.currentThread())
+                    assertEquals(setOf(booking, room, grants, notices).map { "GET $it" }.sorted(), observed.sorted())
+                    observed.clear()
+                    handoff(jdbc, tx, client)
+                    errors.peek()?.let { throw it }
+                }
+            } finally {
+                server.stop(0)
+            }
+        }
 
     private fun checkArrival(
         jdbc: JdbcTemplate,
         tx: Transactions,
         client: ServiceClient,
         tasks: VirtualCheckTasks,
+        key: String = "key",
+        verdict: String = "ready",
     ) {
         val mapper = JsonMapper()
         val store = ReadinessFixture(jdbc, tx, eventBusOf())
@@ -174,10 +261,10 @@ class IoBoundaryTests {
                     eventBusOf(),
                 ),
             )
-        val request = StartCheckCommand("p", "A", "manual", "key")
+        val request = StartCheckCommand("p", "A", "manual", key)
         val id = (store.start(request, clock.instant()) as StartCheckResult.Started).ticket.id
         assertTrue(executor.execute(ExecuteCheckCommand(id)))
-        assertEquals("ready", jdbc.queryForObject("SELECT verdict FROM readiness_check", String::class.java))
+        assertEquals(verdict, jdbc.queryForObject("SELECT verdict FROM readiness_check WHERE check_id=?", String::class.java, id))
     }
 
     private fun handoff(

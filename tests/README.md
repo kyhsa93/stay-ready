@@ -259,6 +259,10 @@ Docker와 E2E Python 의존성을 준비하고 루트에서 `python -B -m pytest
 - SC-39·40 / AC-39·40에서 예약 수정·취소·배정 각각의 원본 재조회와 Outbox 버전을 대조한다. 동일 버전 경합은 한 번만 커밋되고, 저장 실패 시 원본과 Outbox 모두 그대로다. 재전송 ID와 본문은 동일하다.
 - SC-06·46 / AC-06·46에서 취소 후 최신 버전으로 다시 요청해도 신규 배정·권한·안내가 생기지 않는지 확인한다. 서버 구독자와 늦은 검사 완료의 처리는 이 모의 원본 검사 범위에서 제외한다.
 
+### 독립 조회 병렬 실행 (#271)
+
+JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.IoBoundaryTests --tests stayready.CheckExecutorTests.rechecksUsingLiveSourcesAndCommitsOnlyLatestResults`를 실행한다. SC-01·AC-01 정상 A에 대해 [overlapAndCancelIndependentReads](kotlin/IoBoundaryTests.kt)는 각 180ms 지연을 준 세 조회가 동시에 실행되고 순차 지연 합계 540ms보다 빨리 끝나는지 확인한다. PMS에 600ms 지연을 먼저 주고 출입 조회를 3초 보류해 기존 1초 제한이 PMS부터 적용되는지 검사한다. DB 저장과 실행 오차를 450ms 허용하며 출입 취소와 활성 작업 반환도 확인한다. 정비 누락은 미준비, 과거 예약 버전은 후속 조회 없이 미준비여야 한다. SC-42·46의 검사 세대 경합·취소 회귀는 두 번째 테스트에서 확인한다.
+
 ### 로컬 시크릿 기동 (#345)
 
 - SC-11·36·41 / AC-11·36·41의 공통 기동 설정은 `python -B -m pytest tests/secret_startup.py -q`로 확인한다. 기본 실행은 Compose 설정만 검사하고 실제 기동 1건을 건너뛴다.

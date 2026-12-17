@@ -2,6 +2,7 @@ package stayready.shared.http.infrastructure
 
 import org.springframework.core.env.Environment
 import org.springframework.stereotype.Component
+import stayready.shared.http.application.CallDeadline
 import stayready.shared.http.application.ServiceClient
 import stayready.shared.http.application.ServiceResponse
 import stayready.shared.http.application.fieldText
@@ -61,10 +62,10 @@ class HttpServiceClient(
                 }
             val params = query.entries.joinToString("&") { (key, value) -> encode(key) + "=" + encode(value) }
             val uri = URI.create("$base/api/v1/properties/$route" + if (params.isEmpty()) "" else "?$params")
-            val request = HttpRequest.newBuilder(uri).timeout(timeout).header("Authorization", "Bearer $token")
+            val request = HttpRequest.newBuilder(uri).header("Authorization", "Bearer $token")
             if (body != null) request.header("Content-Type", "application/json")
             request.method(method, body?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody())
-            send(limits[service] ?: return null, request.build())
+            send(limits[service] ?: return null, request)
         } catch (_: IOException) {
             null
         } catch (_: InterruptedException) {
@@ -77,10 +78,10 @@ class HttpServiceClient(
 
     private fun send(
         limit: Limit,
-        request: HttpRequest,
-    ): ServiceResponse {
+        request: HttpRequest.Builder,
+    ): ServiceResponse? {
         try {
-            if (!limit.permits.tryAcquire(limit.waitMillis, TimeUnit.MILLISECONDS)) {
+            if (!limit.permits.tryAcquire(CallDeadline.limit(TimeUnit.MILLISECONDS.toNanos(limit.waitMillis)), TimeUnit.NANOSECONDS)) {
                 return ServiceResponse(0, "", "permit-timeout")
             }
         } catch (_: InterruptedException) {
@@ -88,7 +89,9 @@ class HttpServiceClient(
             return ServiceResponse(0, "", "permit-interrupted")
         }
         try {
-            val response = http.send(request, HttpResponse.BodyHandlers.ofString())
+            val nanos = CallDeadline.limit(timeout.toNanos())
+            if (nanos == 0L) return null
+            val response = http.send(request.timeout(Duration.ofNanos(nanos)).build(), HttpResponse.BodyHandlers.ofString())
             return ServiceResponse(response.statusCode(), response.body())
         } finally {
             limit.permits.release()
