@@ -101,5 +101,5 @@ test("지점 시간대의 작업 및 최종 검사 시각", async ({ page }) => 
     "/properties/ga/arrivals/progress-ready/room-changes/progress-ready",
   );
   await expect(page.getByText("마지막 확인 06:33").first()).toBeVisible();
-  await expect(page.getByText("마지막 검사 06:30")).toBeVisible();
+  await expect(page.getByText("마지막 검사 06:34")).toBeVisible();
 });

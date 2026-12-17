@@ -106,7 +106,9 @@ export async function mockProperties(page: Page) {
           reservationId: id,
           roomId: final ? "1205" : id === "C" ? "1207" : "1203",
           checkInAt: "2026-12-16T16:00:00+09:00",
-          lastCheckedAt: "2026-12-16T15:30:00+09:00",
+          lastCheckedAt: final
+            ? "2026-12-16T15:34:00+09:00"
+            : "2026-12-16T15:30:00+09:00",
           reservationVersion: 1,
           activeRoomChangeId: final
             ? null
