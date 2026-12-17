@@ -278,3 +278,7 @@ Python 3.11 이상과 pytest, Docker Compose v2가 필요하다. 루트에서 `p
 - SC-13 / AC-13에서 서울 23시 58분부터 가상 자정까지 U02의 날짜, 당일 예약 2건에서 0건으로 전환, 기본 DB 표식 보존을 확인한다.
 - SC-14 / AC-14에서 내부 정비 제어 요청 후 25초 이내에 긴급 1건을 확인한다.
 - SC-39 / AC-39에서 전달 성공 후 동일 Outbox의 미전달 상태와 재시도 시각을 복원해 발신 2회, 수신 1건과 구독자 처리 시각 불변을 확인한다. 실제 202 유실은 #329의 HTTP 재전송 검사에서 별도로 확인한다.
+
+### 웹훅 적체와 재시작 (#264)
+
+REQ-08 · SC-40·41 · TC-40·41의 추가 회귀 검사다. Java 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.WebhookBatchTests --rerun-tasks`로 실행한다. 별도 Testcontainers MySQL에 동일 시각 가상 이벤트 1,000건을 넣고 앞 200건의 원본을 조회 불가로 설정한다. 첫 정상 건 0201까지 대기 목록 SELECT 횟수와 JDBC 반환 행 합계·최댓값을 `build/test-results/test/TEST-stayready.WebhookBatchTests.xml`의 pending queries에서 확인한다. 물리 스캔 행은 측정하지 않는다. 이 표본에서는 배치당 최대 200행과 전체 1,000행 미만 반환을 검사한다. 이후 0205 이후 건의 수신 확인을 미리 채우고 두 소비자와 새로 구성한 작업자가 0201~0204를 각각 한 번만 반영하는지 확인한다.
