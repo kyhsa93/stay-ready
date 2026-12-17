@@ -144,9 +144,19 @@ function subscribe(key: string, listener: () => void) {
     if (!entry.listeners.size) {
       window.removeEventListener("online", entry.refresh);
       entry.stop();
-      active.delete(key);
+      if (active.get(key) === entry) active.delete(key);
     }
   };
+}
+
+export function clearSession(session: string) {
+  for (const [key, entry] of active) {
+    if (entry.query.session !== session) continue;
+    window.removeEventListener("online", entry.refresh);
+    entry.stop();
+    active.delete(key);
+    for (const listener of entry.listeners) listener();
+  }
 }
 
 export function invalidateProperty(
