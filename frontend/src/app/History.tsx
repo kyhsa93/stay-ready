@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from "react";
 import { type StayReady, useOperatorQuery } from "@/shared/api";
 import { Button, Badge } from "@/shared/ui";
-import { reasons } from "./reasons";
+import { reasonLabel, reasonList } from "./reasons";
 import styles from "./history.module.css";
 type Row = StayReady.components["schemas"]["History"];
 type Props = { propertyId: string; reservationId: string; timeZone: string };
@@ -43,6 +43,22 @@ const labels = new Map(
     "dispatching-notice": "안내 발송 중",
   }),
 );
+function historyReason(kind: string, result: string, reason: string) {
+  if (kind === "room-proposal") {
+    if (result === "pending" || result === "approved") return reason;
+    if (result === "invalidated" && reason.includes(" ")) {
+      const [id, code] = reason.split(" ");
+      return id + " " + reasonLabel(code);
+    }
+  }
+  return (
+    labels.get(reason) ??
+    (/^[가-힣0-9 ]+$/.test(reason)
+      ? reason
+      : reasonList(reason.split(",").map((code) => code.trim())))
+  );
+}
+
 export function Timeline({
   items,
   timeZone,
@@ -77,11 +93,7 @@ export function Timeline({
             </time>
             <strong>{kinds.get(kind) ?? kind}</strong>
             <Badge tone={tone}>{labels.get(result) ?? result}</Badge>
-            {reason && (
-              <small>
-                {reasons.get(reason) ?? labels.get(reason) ?? reason}
-              </small>
-            )}
+            {reason && <small>{historyReason(kind, result, reason)}</small>}
           </li>
         );
       })}

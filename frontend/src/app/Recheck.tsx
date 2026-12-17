@@ -8,7 +8,7 @@ import {
 } from "@/shared/api";
 import { Button } from "@/shared/ui";
 import { AccessDenied } from "./ApprovalRecovery";
-import { reasons } from "./reasons";
+import { reasonLabel } from "./reasons";
 type Check = StayReady.components["schemas"]["Check"];
 type Target = { propertyId: string; reservationId: string };
 type Result =
@@ -102,9 +102,7 @@ export function Recheck({
         <p role="alert">요청 정보를 확인하세요.</p>
       )}
       {result.status === "failed" && (
-        <p role="alert">
-          재검사 실패 · {reasons.get(result.reasonCode) ?? result.reasonCode}
-        </p>
+        <p role="alert">재검사 실패 · {reasonLabel(result.reasonCode)}</p>
       )}
       {result.status === "superseded" && (
         <p role="status">최신 검사로 대체됨 · {result.supersededByCheckId}</p>

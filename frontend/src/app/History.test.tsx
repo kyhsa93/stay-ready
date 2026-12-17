@@ -9,7 +9,7 @@ it("동시각 기록은 서버 순서와 지점 현지 시각으로 표시한다
   expect(rows[0].textContent).toMatch(/06:33:00.*발급.*보류/);
   expect(rows[1].textContent).toMatch(/회수.*미확인.*원본 시스템 응답 없음/);
 });
-it("알 수 없는 코드도 누락하지 않는다", () => {
+it("알 수 없는 사유는 코드 대신 확인 안내로 표시한다", () => {
   render(
     <Timeline
       {...meta.args}
@@ -24,6 +24,6 @@ it("알 수 없는 코드도 누락하지 않는다", () => {
     />,
   );
   expect(screen.getByRole("listitem").textContent).toContain(
-    "custom-kindcustom-resultcustom-reason",
+    "custom-kindcustom-result사유 확인 필요",
   );
 });
