@@ -87,7 +87,8 @@ class ArrivalScaleTests {
             port
                 .scan("p1", date, null, if (jdbc.legacy) 100001 else 51)
                 .map { it.status(now) }
-                .take(if (jdbc.legacy) 100000 else 51)                .toList()
+                .take(if (jdbc.legacy) 100000 else 51)
+                .toList()
                 .take(51)
         repeat(3) { read() }
 
