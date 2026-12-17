@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import time
 import uuid
@@ -164,4 +165,50 @@ def test_boot_rotation_and_fail_closed(compose):
     finally:
         if denied:
             subprocess.run(["docker", "rm", "-f", denied], env=settings, check=False)
+        run("down", "--volumes", "--remove-orphans", timeout=120)
+
+
+def test_localstack_health_probe(compose):
+    run, _ = compose
+    probe = json.loads(run("config", "--format", "json"))["services"]["localstack"]["healthcheck"]
+    command = " ".join(probe["test"])
+    assert "/_localstack/health" in command
+    assert "awslocal" not in command
+
+
+@pytest.mark.skipif(os.getenv("RUN_LOCAL_SECRETS") != "1", reason="격리 Compose 실행 선택 필요")
+def test_once_per_process(compose):
+    run, settings = compose
+
+    def calls():
+        lines = run("logs", "--no-log-prefix", "--no-color", "localstack")
+        return re.findall(r"AWS secretsmanager\.(\w+) =>", lines)
+
+    try:
+        run("up", "--wait", "database", "localstack", timeout=240)
+        assert calls() == []
+        run("run", "--rm", "--no-deps", "secret-init")
+        expected = ["GetSecretValue", "CreateSecret"]
+        assert calls() == expected
+        for restart in (False, True):
+            if restart:
+                run("restart", "--no-deps", "backend")
+            run("up", "--no-deps", "--no-recreate", "--wait", "backend", timeout=1200)
+            expected.append("GetSecretValue")
+            assert calls() == expected
+            time.sleep(60)
+            assert calls() == expected
+            address = run("port", "backend", "8080")
+            assert address.startswith("127.0.0.1:")
+            with requests.Session() as session:
+                session.trust_env = False
+                session.headers["Authorization"] = "Bearer " + settings["STAYREADY_OPERATOR_TOKEN"]
+                deadline = time.monotonic() + 60
+                while time.monotonic() < deadline:
+                    result = session.get(f"http://{address}/api/v1/properties",
+                                         timeout=5, allow_redirects=False)
+                    assert result.status_code == 200
+                    time.sleep(2)
+            assert calls() == expected
+    finally:
         run("down", "--volumes", "--remove-orphans", timeout=120)

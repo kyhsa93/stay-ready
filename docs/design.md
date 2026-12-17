@@ -110,6 +110,9 @@ Java 21 내장 서버에서 application.properties의 spring.threads.virtual.ena
 [기본 Compose](../compose.yaml)의 database·backend·frontend와 #332 시뮬레이션에 같은 로더를 적용한다. #347은 조회 전 일반 설정과 조회 후 모드별 필수 값을 검사한다. 업무 기동에는 STAYREADY_SECRET_SOURCE(localstack 또는 aws), AWS_REGION, STAYREADY_SECRET_ID가 필요하다. 누락으로 테스트 모드를 선택하지 않는다. DB 주소·포트·이름·사용자는 일반 설정에 둔다.
 
 - localstack은 내부 `http://localstack:4566`과 모의 고정 자격만 사용한다. 호스트 AWS 설정, 외부 주소 재지정, 장애 시 AWS 전환과 포트 공개를 허용하지 않는다. LocalStack 준비 후 초기화 작업이 가상 시크릿을 멱등 등록한다. DB 비밀번호는 기존 MySQL 볼륨과, both 토큰은 Next.js 서버와 일치시킨다. 초기화 성공과 MySQL 준비 뒤 backend를 시작한다. backend에 MYSQL_PWD·E2E_TOKENS를 주입하지 않는다.
+- #384에서 LocalStack 상태 검사는 컨테이너 내부의 `GET /_localstack/health`로 서비스 준비를 확인한다. 상태 검사에서 Secrets Manager API를 호출하지 않는다.
+- SC-11·36·41에서 초기화 작업의 기존 값 조회와 생성·갱신은 서버 조회와 구분한다. 정상 기동마다 SecretInitializer가 GetSecretValue를 한 번 호출하고 검증한 설정을 프로세스 종료까지 사용한다. 조회나 검증이 최종 실패하면 기동을 차단한다.
+- 격리 환경에서 초기화와 서버 기동을 단계별로 실행해 작업명·시각·건수만 기록한다. 기동 후 유휴와 지점 조회 중 각각 60초 이상 상태 검사를 유지해 추가 호출 0건을 확인한다. backend만 재시작해 같은 조건을 다시 확인한다.
 - aws는 SDK 기본 자격 증명 체인과 실행 역할로 지정한 시크릿의 secretsmanager:GetSecretValue 권한만 사용한다. 이번 검증은 실제 AWS 호출 없이 LocalStack과 모의 로더로 한정한다.
 - test는 전용 테스트 구성에서 명시적으로만 선택한다. 독립 테스트의 모의 로더와 [E2E 실행기](../tests/e2e/conftest.py)의 MYSQL_PWD·E2E_TOKENS 주입은 이 경계에 한정한다. 업무 서버는 환경 변수만으로 test로 전환할 수 없다. DB 없는 기동은 명시적 독립 테스트만 허용한다.
 

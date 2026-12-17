@@ -116,7 +116,15 @@ services:
       AWS_SECRET_ACCESS_KEY: test
       AWS_EC2_METADATA_DISABLED: "true"
     healthcheck:
-      test: ["CMD", "awslocal", "secretsmanager", "list-secrets", "--query", "length(SecretList)"]
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import json, sys, urllib.request
+          with urllib.request.urlopen("http://127.0.0.1:4566/_localstack/health", timeout=3) as response:
+              status = json.load(response)["services"].get("secretsmanager")
+          sys.exit(0 if status in ("available", "running") else 1)
       interval: 5s
       timeout: 5s
       retries: 12
