@@ -1,22 +1,11 @@
 "use client";
-import { useId, useRef, type ComponentProps, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import "./tokens.css";
 import styles from "./ui.module.css";
 
-export function Button({
-  variant = "primary",
-  className = "",
-  ...props
-}: ComponentProps<"button"> & { variant?: "primary" | "secondary" }) {
-  return (
-    <button
-      type="button"
-      {...props}
-      className={[styles.button, styles[variant], className].join(" ")}
-    />
-  );
-}
-
+import { Button } from "./Button";
+export { Button };
+export { QueryState } from "./QueryState";
 export function Badge({
   tone,
   children,

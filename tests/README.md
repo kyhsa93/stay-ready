@@ -6,6 +6,12 @@
 
 SC-55 → AC-55 → [PoolRecoveryTests](kotlin/PoolRecoveryTests.kt)를 Docker와 JDK 21에서 `cd backend && ./gradlew test --tests stayready.PoolRecoveryTests`로 실행한다. defaultBudget과 invalidSettings는 기본값과 잘못된 입력 거부를 검사한다. concurrentReadAndWorkerRecover는 MySQL 연결 두 개를 모두 점유한 상태에서 당일 예약 조회와 정비 검사 명령을 동시에 실행한다. 두 요청의 획득 실패 후 점유를 해제하고 같은 서버에서 준비 완료 조회, 주의 단계 처리와 재검사 후 알림 이벤트 한 건을 확인한다. 모의 원본과 서울 시각 14시 00분 01초를 사용한다.
 
+## 공통 화면 상태 사전 검증 (#285)
+
+SC-01·08·11 · AC-01·08·11의 test_visible_state와 test_retry_replaces_failure는 조회 중, 빈 목록, 오류, 재시도 성공 및 후보 없음의 문구를 대조한다. test_shared_mock_data와 test_no_external_requests는 가상 데이터 불일치와 외부 요청을 탐지한다.
+
+`python -B -m pytest tests/operator_ui/test_states.py -q`는 정상 8건 통과, 같은 명령 앞에 `SR_SAMPLE=invalid`를 붙이면 위반 8건 실패를 기대한다. 정적 관측 예시의 검출력만 확인하며 실제 제품 동작은 구현 후 별도로 검사한다.
+
 ## 구독자별 Inbox 복구 (#262)
 
 SC-53 → AC-53 → [InboxRecoveryTests](kotlin/InboxRecoveryTests.kt)의 `isolatedRetriesSurviveRestart`는 실패 롤백, 다른 구독자와 예약, 재시도 경계, 격리와 단건 해제를 검사한다. `olderWebhookCannotReplaceRecoveredVersion`은 웹훅 재시도 시 구버전의 효과가 없는지 확인한다. JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.InboxRecoveryTests`로 실행한다.
