@@ -133,3 +133,21 @@ it("재검사 키와 수신된 Location을 확인한다", async () => {
     );
   }
 });
+
+it("Compose 서버 주소만 추가로 허용한다", async () => {
+  const internal = "http://backend:8080";
+  const page = { items: [], nextCursor: null };
+  upstream.use(http.get(internal + root, () => HttpResponse.json(page)));
+  try {
+    vi.stubEnv("STAYREADY_API_ORIGIN", internal);
+    expect(await (await GET(new Request(origin + root))).json()).toEqual(page);
+    for (const url of ["http://backend:8081", "http://backend:8080@other"]) {
+      vi.stubEnv("STAYREADY_API_ORIGIN", url);
+      expect((await (await GET(new Request(origin + root))).json()).code).toBe(
+        "configuration",
+      );
+    }
+  } finally {
+    vi.stubEnv("STAYREADY_API_ORIGIN", backend);
+  }
+});
