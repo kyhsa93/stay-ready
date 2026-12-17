@@ -286,6 +286,7 @@ def test_seed_date(run, utc, day):
         ).read_text()
         statement = (
             f"SET time_zone='+00:00'; SET timestamp=UNIX_TIMESTAMP('{utc}'); "
+            "INSERT INTO property (property_id, name, time_zone) VALUES ('p2', 'Busan', 'Asia/Seoul'); "
             + examples
             + """
 SELECT DISTINCT check_in_date,DATE(check_in_at+INTERVAL 9 HOUR) FROM arrival;
