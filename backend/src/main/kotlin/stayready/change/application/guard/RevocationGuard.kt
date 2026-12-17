@@ -18,8 +18,8 @@ class RevocationGuard(
     private val mapper: JsonMapper,
 ) : DispatchGuard {
     private fun current(command: Command) =
-        reviews.pending().singleOrNull {
-            it.changeId == command.changeId && it.property == command.property && it.reservation == command.reservation
+        command.changeId?.let(reviews::find)?.takeIf {
+            it.property == command.property && it.reservation == command.reservation
         }
 
     override fun prepare(attempt: Attempt): Boolean {

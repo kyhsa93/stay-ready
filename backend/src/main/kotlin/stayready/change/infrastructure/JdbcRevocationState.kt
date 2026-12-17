@@ -11,20 +11,27 @@ import stayready.change.domain.GrantReview
 class JdbcRevocationState(
     private val jdbc: JdbcTemplate,
 ) : RevocationState {
-    override fun confirmedAssignments() =
-        jdbc.query(
-            "SELECT a.property_id,a.reservation_id,c.change_id,a.room_id,a.assignment_version,a.check_generation FROM change_case c " +
-                "JOIN arrival a USING(property_id,reservation_id) JOIN room_proposal p USING(change_id) " +
-                "WHERE c.stage IN ('awaiting-confirmations','preparing-access') " +
-                "AND c.confirmed_assignment_version=a.assignment_version " +
-                "AND p.room_id=a.room_id AND p.status='approved' AND a.reservation_status='confirmed' ORDER BY c.created_at,c.change_id",
-            {
-                rs,
-                _,
-                ->
-                GrantReview(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5), true, rs.getLong(6))
-            },
-        )
+    override fun confirmedAssignments(
+        after: String?,
+        changeId: String?,
+    ) = jdbc.query(
+        "SELECT a.property_id,a.reservation_id,c.change_id,a.room_id,a.assignment_version,a.check_generation FROM change_case c " +
+            "JOIN arrival a USING(property_id,reservation_id) JOIN room_proposal p USING(change_id) " +
+            "WHERE c.stage IN ('awaiting-confirmations','preparing-access') " +
+            "AND c.confirmed_assignment_version=a.assignment_version " +
+            "AND p.room_id=a.room_id AND p.status='approved' AND a.reservation_status='confirmed' AND (? IS NULL OR c.change_id > ?) " +
+            "AND (? IS NULL OR c.change_id = ?) ORDER BY c.change_id LIMIT 16",
+        {
+            rs,
+            _,
+            ->
+            GrantReview(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5), true, rs.getLong(6))
+        },
+        after,
+        after,
+        changeId,
+        changeId,
+    )
 
     override fun existing(review: GrantReview) =
         jdbc

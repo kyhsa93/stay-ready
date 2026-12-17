@@ -26,7 +26,7 @@ class RevokeGrantsCommandHandler(
     override fun execute(command: RevokeGrantsCommand): RevokeGrantsResult {
         val (review, evidence) = command
         return arrivalLock.withArrivalLock(review.property, review.reservation) {
-            if (review !in reviews.pending()) return@withArrivalLock RevokeGrantsResult.STALE
+            if (reviews.find(review.changeId) != review) return@withArrivalLock RevokeGrantsResult.STALE
             val at = clock.instant()
             val targets = review.targets(evidence, at) ?: return@withArrivalLock RevokeGrantsResult.UNKNOWN
             if (targets.isEmpty()) return@withArrivalLock RevokeGrantsResult.CLEAR
