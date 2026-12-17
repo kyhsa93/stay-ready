@@ -52,6 +52,8 @@ for (const scenario of scenarios) {
           { times: 1 },
         );
       const response = await page.goto(scenario.path);
+      if (scenario.name === "change-selected")
+        await page.getByRole("radio").check();
       if (scenario.name === "arrival-detail")
         await expect(
           page.getByRole("link", { name: "← 입실 목록" }),

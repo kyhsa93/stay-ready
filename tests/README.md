@@ -36,6 +36,12 @@ SC-11 · AC-11의 test_late_property_response와 test_request_identity는 늦은
 
 `python -B -m pytest tests/operator_ui/test_cache.py -q`는 정상 9건 통과, 같은 명령 앞에 `SR_SAMPLE=invalid`를 붙이면 위반 9건 실패를 기대한다. 정적 관측 예시의 검출력만 확인하며 실제 제품 동작은 구현 후 별도로 검사한다.
 
+## 대체 객실 후보 사전 검증 (#292)
+
+[후보 관측 예시](operator_ui/test_candidates.py)의 SC-02·16 → AC-02·16은 현재 객실과 추천 객실 레이블, 활성 변경·제안·객실·기대 버전, 만료된 후보 선택 차단과 상세 복귀를 확인한다. SC-08 → AC-08은 다섯 가지 부적격 사유별로 긴급 표시, 승인 버튼 부재와 재조회 GET만 관측되는지 검사한다.
+
+저장소 루트에서 `python -B -m pytest tests/operator_ui/test_candidates.py -q`로 정상 13건 통과, `SR_SAMPLE=invalid python -B -m pytest tests/operator_ui/test_candidates.py -q`로 위반 13건 실패를 기대한다. 정적 예시이며 실제 U06 응답과 화면·접근성은 구현 후 브라우저로 검증한다.
+
 ## 예약 상세 사전 검증 (#289)
 
 [U04 인수 예시](operator_ui/test_detail.py)에서 SC-01 → AC-01은 `test_ready_detail`로 다섯 조건과 시각, 불필요한 조치 부재를 검사한다. SC-09·15 → AC-09·15는 `test_unmet_condition_evidence`와 `test_unknown_keeps_server_verdict_and_action`으로 실패와 미확인, 조건별 근거 및 서버 권장 조치를 확인한다. `test_return_to_filtered_list`는 404와 취소를 구별하고 목록 필터를 유지한다.

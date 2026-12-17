@@ -39,25 +39,36 @@ function suffix(filters: Filters) {
 export function DetailEntry({
   property,
   propertyId,
+  changeId,
   reservationId,
 }: {
   propertyId: string;
+  changeId?: string;
   reservationId: string;
   property: StayReady.components["schemas"]["Property"];
 }) {
   const filters = filtersFrom(useSearchParams());
   return (
     <>
-      <Link prefetch={false} href={base(propertyId) + suffix(filters)}>
-        ← 입실 목록
+      <Link
+        prefetch={false}
+        href={
+          base(propertyId) +
+          (changeId ? "/" + encodeURIComponent(reservationId) : "") +
+          suffix(filters)
+        }
+      >
+        {changeId ? "← 예약 상세" : "← 입실 목록"}
       </Link>
       <div className="date">
         지점 {property.name} · {property.timeZone}
       </div>
-      <h1>예약 상세</h1>
+      <h1>{changeId ? "객실 변경" : "예약 상세"}</h1>
       <ReservationDetail
+        search={suffix(filters)}
         propertyId={propertyId}
         reservationId={reservationId}
+        changeId={changeId}
         timeZone={property.timeZone}
       />
     </>

@@ -1,0 +1,17 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - link "← 예약 상세":
+    - /url: /properties/ga/arrivals/fault
+  - text: 지점 가 · Asia/Seoul
+  - heading "객실 변경" [level=1]
+  - heading /현재 객실 \d+호/ [level=2]
+  - paragraph: 예약 fault · 시설 고장
+  - text: 이전 권한 회수 · 진행 중
+  - heading "대체 객실 선택" [level=2]
+  - radio /추천 객실 \d+호/ [checked]
+  - text: /추천 객실 \d+호/
+  - status: /승인 대상 · \d+호/
+  - button "다시 조회"
+- alert

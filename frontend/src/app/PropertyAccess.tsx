@@ -22,11 +22,13 @@ function Forbidden() {
 
 export function PropertyAccess({
   propertyId,
+  changeId,
   reservationId,
   previous = [],
   cursors = [],
 }: {
   propertyId?: string;
+  changeId?: string;
   reservationId?: string;
   previous?: Property[];
   cursors?: string[];
@@ -52,6 +54,7 @@ export function PropertyAccess({
         key={next}
         propertyId={propertyId}
         reservationId={reservationId}
+        changeId={changeId}
         previous={properties}
         cursors={[...cursors, next]}
       />
@@ -76,6 +79,7 @@ export function PropertyAccess({
         property={property}
         propertyId={propertyId}
         reservationId={reservationId}
+        changeId={changeId}
       />
     );
   return (
