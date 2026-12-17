@@ -38,4 +38,7 @@
         - strong: 안내
         - text: 충족 마지막 확인 ·
         - time: /\d+\. \d+\. \d+\. \d+:\d+/
+  - region "처리 이력":
+    - heading "처리 이력" [level=2]
+    - button "이력 보기"
 - alert

@@ -1,0 +1,78 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - link "← 입실 목록":
+    - /url: /properties/ga/arrivals
+  - text: 지점 가 · Asia/Seoul
+  - heading "예약 상세" [level=1]
+  - region "입실 정보":
+    - heading /예약 A · \d+호/ [level=2]
+    - text: 준비 완료 일반 대기
+    - term: 입실 예정
+    - definition:
+      - time: /\d+\. \d+\. \d+\. \d+:\d+/
+    - term: 마지막 검사
+    - definition:
+      - time: /\d+\. \d+\. \d+\. \d+:\d+/
+  - region "준비 조건":
+    - heading "준비 조건" [level=2]
+    - list:
+      - listitem:
+        - strong: 예약
+        - text: 충족 마지막 확인 ·
+        - time: /\d+\. \d+\. \d+\. \d+:\d+/
+      - listitem:
+        - strong: 배정
+        - text: 충족 마지막 확인 ·
+        - time: /\d+\. \d+\. \d+\. \d+:\d+/
+      - listitem:
+        - strong: 정비
+        - text: 충족 마지막 확인 ·
+        - time: /\d+\. \d+\. \d+\. \d+:\d+/
+      - listitem:
+        - strong: 출입
+        - text: 충족 마지막 확인 ·
+        - time: /\d+\. \d+\. \d+\. \d+:\d+/
+      - listitem:
+        - strong: 안내
+        - text: 충족 마지막 확인 ·
+        - time: /\d+\. \d+\. \d+\. \d+:\d+/
+  - region "처리 이력":
+    - heading "처리 이력" [level=2]
+    - button "이력 닫기" [expanded]
+    - list:
+      - listitem:
+        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+        - strong: 재검증
+        - text: 준비 완료
+      - listitem:
+        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+        - strong: 안내
+        - text: 성공
+      - listitem:
+        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+        - strong: 발급
+        - text: 성공
+      - listitem:
+        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+        - strong: 회수
+        - text: 성공
+      - listitem:
+        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+        - strong: 배정
+        - text: 성공
+    - list:
+      - listitem:
+        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+        - strong: 대체 객실
+        - text: /승인 \d+호/
+      - listitem:
+        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+        - strong: 대체 객실
+        - text: /추천 \d+호/
+      - listitem:
+        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+        - strong: 객실 변경
+        - text: 검토 중 시설 고장
+- alert

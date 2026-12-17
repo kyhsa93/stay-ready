@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { History } from "./History";
 import { Progress } from "./Progress";
 import { AccessDenied } from "./ApprovalRecovery";
 import { RoomChange } from "./RoomChange";
@@ -169,12 +170,24 @@ function LiveDetail({
       );
     if (state.httpStatus === 404)
       return (
-        <section role="status">
-          <h2>
-            {state.code === "reservation-cancelled" ? "예약 취소" : "대상 없음"}
-          </h2>
-          <p>입실 목록에서 다른 예약을 선택하세요.</p>
-        </section>
+        <>
+          <section role="status">
+            <h2>
+              {state.code === "reservation-cancelled"
+                ? "예약 취소"
+                : "대상 없음"}
+            </h2>
+            <p>입실 목록에서 다른 예약을 선택하세요.</p>
+          </section>
+          {(state.code === "reservation-cancelled" ||
+            state.code === "resource-not-found") && (
+            <History
+              propertyId={propertyId}
+              reservationId={reservationId}
+              timeZone={timeZone}
+            />
+          )}
+        </>
       );
   }
   const detail =
@@ -227,7 +240,13 @@ function LiveDetail({
           객실 변경 확인 →
         </Link>
       )}
-      <DetailView detail={detail} timeZone={timeZone} />
+      <History
+        propertyId={propertyId}
+        reservationId={reservationId}
+        timeZone={timeZone}
+      >
+        <DetailView detail={detail} timeZone={timeZone} />
+      </History>
     </>
   );
 }
