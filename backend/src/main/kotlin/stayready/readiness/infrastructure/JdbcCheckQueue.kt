@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository
 import stayready.readiness.application.command.CheckQueue
 import stayready.readiness.application.command.CheckTicket
 import stayready.readiness.application.command.CheckWork
+import java.time.LocalDateTime
 import java.time.ZoneId
 
 @Repository
@@ -16,13 +17,27 @@ class JdbcCheckQueue(
     override fun lockPropertyZone(property: String): ZoneId =
         ZoneId.of(jdbc.queryForObject("SELECT time_zone FROM property WHERE property_id=? FOR SHARE", String::class.java, property))
 
-    override fun pending() =
-        jdbc
-            .queryForList(
-                "SELECT check_id FROM readiness_check WHERE status='pending' AND trigger_kind <> 'scheduled' " +
-                    "ORDER BY requested_at,check_id",
-                String::class.java,
-            ).requireNoNulls()
+    private val candidates = ArrayDeque<String>()
+    private var after: Pair<LocalDateTime, String>? = null
+
+    @Synchronized
+    override fun pending(): String? {
+        if (candidates.isNotEmpty()) return candidates.removeFirst()
+        val cursor = after
+        val boundary =
+            if (cursor == null) "" else "AND (requested_at > ? OR (requested_at = ? AND check_id > ?)) "
+        val args: Array<Any> = if (cursor == null) emptyArray() else arrayOf(cursor.first, cursor.first, cursor.second)
+        val page =
+            jdbc.query(
+                "SELECT requested_at,check_id FROM readiness_check WHERE status='pending' AND trigger_kind <> 'scheduled' " +
+                    boundary + "ORDER BY requested_at,check_id LIMIT 100",
+                { rs, _ -> rs.getObject(1, LocalDateTime::class.java) to rs.getString(2) },
+                *args,
+            )
+        after = if (page.size == 100) page.last() else null
+        page.forEach { candidates.addLast(it.second) }
+        return candidates.removeFirstOrNull()
+    }
 
     override fun load(id: String) =
         jdbc

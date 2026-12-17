@@ -4,7 +4,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 interface CheckQueue {
-    fun pending(): List<String>
+    fun pending(): String?
 
     fun load(id: String): CheckWork?
 

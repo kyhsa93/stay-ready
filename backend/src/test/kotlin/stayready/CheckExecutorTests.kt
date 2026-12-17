@@ -174,6 +174,29 @@ class CheckExecutorTests {
     @Test
     fun rechecksUsingLiveSourcesAndCommitsOnlyLatestResults() = withSources(::exercise)
 
+    @Test
+    fun workersSharePagesAndRevisitPendingHeadAfterSweep() =
+        withSources { jdbc, _, _ ->
+            val queue = JdbcCheckQueue(jdbc)
+            assertEquals(null, queue.pending())
+            jdbc.update(
+                "INSERT INTO readiness_check(check_id,trigger_kind,requested_at,status) " +
+                    "WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<205) " +
+                    "SELECT LPAD(n,3,'0'),'manual','2026-12-16 12:00:00.000123','pending' FROM ids",
+            )
+            val expected = (1..205).map { it.toString().padStart(3, '0') }
+            assertEquals(expected.take(100), List(100) { queue.pending() })
+            jdbc.update("UPDATE readiness_check SET status='completed' WHERE check_id='100'")
+            val remaining =
+                (1..105)
+                    .toList()
+                    .parallelStream()
+                    .map { queue.pending() }
+                    .toList()
+            assertEquals(expected.drop(100).toSet(), remaining.toSet())
+            assertEquals("001", queue.pending())
+        }
+
     private fun withSources(exercise: (JdbcTemplate, Transactions, HttpServiceClient) -> Unit) {
         MySQLContainer("mysql:26.10.0.1").use { mysql ->
             mysql.start()
