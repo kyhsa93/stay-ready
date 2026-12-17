@@ -15,6 +15,7 @@ class CommentTests(unittest.TestCase):
             "a.cjs": "/* bad */",
             "a.py": "x = 1 # bad",
             "a.sh": "echo ok # bad",
+            "compose.env": "MYSQL_PORT=3306 # bad",
             "a.css": "/* bad */",
             "a.yml": "key: value # bad",
             "a.toml": "# bad",

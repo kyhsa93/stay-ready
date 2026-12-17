@@ -14,13 +14,6 @@ x-settings: &settings
   WEBHOOK_DELAY_PROBABILITY: "${WEBHOOK_DELAY_PROBABILITY-0.10}"
   CHAOS_FAULTS: "${CHAOS_FAULTS-none}"
 
-x-db: &db
-  MYSQL_HOST: database
-  MYSQL_PORT: "3306"
-  MYSQL_DATABASE: stayready
-  MYSQL_USER: stayready
-  MYSQL_PWD: ${STAYREADY_DB_PASSWORD:-local-stayready}
-
 x-tokens: &tokens '{"worker":"local-worker","pms":"local-pms","housekeeping":"local-housekeeping","access":"local-access","messaging":"local-messaging"}'
 
 x-built-simulator: &built-simulator
@@ -44,18 +37,22 @@ services:
     depends_on:
       configure:
         condition: service_completed_successfully
-    command: ["mysqld", "--datadir=/simulation/${SIM_MODE}"]
-    volumes:
-      - simulation-data:/simulation
+    command: ["mysqld", "--datadir=/var/lib/mysql/${SIM_MODE}"]
+    volumes: !override
+      - simulation-data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./contracts/events/inbox-retry.sql:/docker-entrypoint-initdb.d/02-inbox.sql:ro
+      - ./contracts/events/outbox-quarantine.sql:/docker-entrypoint-initdb.d/03-outbox.sql:ro
       - ./tests/first-property.sql:/docker-entrypoint-initdb.d/04-properties.sql:ro
-      - ./tests/empty.sql:/docker-entrypoint-initdb.d/05-examples.sql:ro
   seed:
+    env_file: ./tools/compose-db.env
     <<: *built-simulator
     depends_on:
       database:
         condition: service_healthy
     environment:
-      <<: [*settings, *db]
+      <<: *settings
+      MYSQL_PWD: ${STAYREADY_DB_PASSWORD:-local-stayready}
     command: ["python", "-m", "simulator.seed"]
     healthcheck:
       disable: true
@@ -85,6 +82,7 @@ services:
         export SIM_CLOCK_ORIGIN=$$(cat /run/stayready/$$SIM_MODE.origin)
         exec python -m simulator
   event-generator:
+    env_file: ./tools/compose-network.env
     <<: *built-simulator
     depends_on:
       simulator:
@@ -93,8 +91,6 @@ services:
         condition: service_healthy
     environment:
       <<: *settings
-      SIM_NETWORK: compose
-      E2E_URLS: '{"app":"http://backend:8080","pms":"http://simulator:8101","housekeeping":"http://simulator:8102","access":"http://simulator:8103","messaging":"http://simulator:8104"}'
       E2E_TOKENS: *tokens
     volumes:
       - mode-data:/run/stayready:ro

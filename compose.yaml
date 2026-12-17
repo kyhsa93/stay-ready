@@ -1,15 +1,6 @@
-x-db: &db
-  MYSQL_HOST: database
-  MYSQL_PORT: "3306"
-  MYSQL_DATABASE: stayready
-  MYSQL_USER: stayready
-  MYSQL_PWD: ${STAYREADY_DB_PASSWORD:-local-stayready}
-
 x-tokens: &tokens '{"worker":"local-worker","pms":"local-pms","housekeeping":"local-housekeeping","access":"local-access","messaging":"local-messaging"}'
 
 x-runtime: &runtime
-  SIM_NETWORK: compose
-  E2E_URLS: '{"app":"http://backend:8080","pms":"http://simulator:8101","housekeeping":"http://simulator:8102","access":"http://simulator:8103","messaging":"http://simulator:8104"}'
   SIM_PROPERTY_COUNT: "2"
   E2E_CLOCK: &epoch "2000-01-01T00:00:00+00:00"
   SIM_CLOCK_ORIGIN: *epoch
@@ -76,6 +67,7 @@ services:
       timeout: 5s
       retries: 12
   simulator:
+    env_file: [./tools/compose-db.env, ./tools/compose-network.env]
     build: ./simulator
     depends_on:
       database:
@@ -83,10 +75,12 @@ services:
       localstack:
         condition: service_healthy
     environment:
-      <<: [*db, *runtime]
+      <<: *runtime
+      MYSQL_PWD: ${STAYREADY_DB_PASSWORD:-local-stayready}
       E2E_TOKENS: *tokens
       E2E_CONTROL_ENABLED: "0"
   backend:
+    env_file: [./tools/compose-db.env, ./tools/compose-network.env]
     depends_on:
       simulator:
         condition: service_healthy
@@ -96,10 +90,6 @@ services:
       database:
         condition: service_healthy
     environment:
-      MYSQL_HOST: database
-      MYSQL_PORT: "3306"
-      MYSQL_DATABASE: stayready
-      MYSQL_USER: stayready
       <<: *runtime
       STAYREADY_SECRET_SOURCE: localstack
       STAYREADY_SECRET_ID: stayready/local

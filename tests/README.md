@@ -249,7 +249,7 @@ SC-01·11·30 · AC-01·11·30 및 SC-03 · AC-03의 test_error_category는 403�
 
 ## Compose 모의 사건 인수 테스트 (#329)
 
-[사건 생성·재현 계약](../docs/design.md)과 [사용자 시나리오](../docs/scenarios.md)를 기준으로 한다. [E2E 환경](e2e/README.md)의 Python 의존성과 Docker Compose를 준비한다. 저장소 루트에서 서비스 목록을 확인한 뒤 테스트를 수집하고 실행한다. --collect-only는 수집만 수행한다.
+[사건 생성·재현 계약](../docs/design.md)과 [사용자 시나리오](../docs/scenarios.md)를 기준으로 한다. [E2E 환경](e2e/README.md)의 Python 의존성과 Docker Compose v2.24.4 이상을 준비한다. 저장소 루트에서 서비스 목록을 확인한 뒤 테스트를 수집하고 실행한다. --collect-only는 수집만 수행한다.
 
 ```sh
 docker compose config --services
@@ -356,7 +356,7 @@ SC-36·39·40 및 AC-36·39·40의 [웹훅 접근 검사](kotlin/ComposeWebhookS
 
 Compose integration의 startup 작업은 시크릿 및 브라우저 검사와 병렬로 이 파일 전체를 실행한다. 기본·단일·반복 기동 3건, 테스트 구성 3건, 오류 차단 5건, 가상 자정과 웹훅·격리 3건을 JUnit 이름으로 대조한다. 필수 사례의 누락과 건너뜀은 실패다.
 
-Python 3.11 이상과 pytest, Docker Compose v2가 필요하다. 루트에서 `python -B -m pytest tests/compose_startup.py -q`로 SC-01·11의 단일 예제 구성과 SC-13·14·39의 테스트 전용 설정, 포트 격리와 생성기 의존 조건을 검사한다. 기존 COMPOSE_PROFILES와 --profile 지정에도 일반 실행의 서비스 목록은 같다.
+Python 3.11 이상과 pytest, Docker Compose v2.24.4 이상이 필요하다. 루트에서 `python -B -m pytest tests/compose_startup.py -q`로 SC-01·11의 단일 예제 구성과 SC-13·14·39의 테스트 전용 설정, 포트 격리와 생성기 의존 조건을 검사한다. 기존 COMPOSE_PROFILES와 --profile 지정에도 일반 실행의 서비스 목록은 같다.
 
 `RUN_SIM_STARTUP=1 python -B -m pytest tests/compose_startup.py -q`로 실제 기동을 검사한다. test_repeat_default는 새 프로젝트에서 예제 예약의 버전을 바꾸고 두 차례 종료·재기동한다. 종료 후 네트워크와 컨테이너가 남지 않고 재기동 시 상시 서비스 5개가 새 네트워크에 연결되며 예제 5건과 수정한 버전이 유지돼야 한다. 시뮬레이션은 별도 프로젝트에 `-f compose.yaml -f tests/compose.simulation.yaml`과 SIM_MODE를 적용한다. 잘못된 설정 5건은 DB 기동 전에 거부한다. 종료 후 테스트 프로젝트의 볼륨만 제거한다.
 
