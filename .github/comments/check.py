@@ -16,7 +16,7 @@ LANGUAGES = {
         "typescript": "ts mts cts",
         "tsx": "tsx",
         "python": "py pyi pyw",
-        "bash": "sh bash",
+        "bash": "sh bash env",
         "yaml": "yaml yml",
         "toml": "toml",
         "properties": "properties factories marker",
