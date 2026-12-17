@@ -1,0 +1,18 @@
+- banner:
+  - strong: StayReady
+  - text: 운영자 모드
+- main:
+  - link "← 지점 선택":
+    - /url: /
+  - heading "지점 가 · 입실 예정" [level=1]
+  - alert: 조회 실패 · 입실 정보를 불러오지 못했습니다
+  - button "다시 조회"
+  - region "오늘의 입실 예약":
+    - list:
+      - listitem:
+        - strong: /\d+호/
+        - text: 예약 A 준비 완료 일반 대기
+      - listitem:
+        - strong: /\d+호/
+        - text: 예약 C 미준비 긴급
+- alert

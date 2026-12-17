@@ -5,6 +5,21 @@
   - link "← 지점 선택":
     - /url: /
   - heading "지점 가 · 입실 예정" [level=1]
+  - region "입실 준비 현황":
+    - heading "입실 준비 현황" [level=2]
+    - time: /\d+-\d+-\d+/
+    - text: ·
+    - time: /\d+:\d+/
+    - text: 현지 기준 전체
+    - strong: 2건
+    - text: 준비 완료
+    - strong: 1건
+    - text: 미준비
+    - strong: 1건
+    - link "긴급 1건":
+      - /url: /properties/ga/arrivals?priority=urgent
+      - text: ""
+      - strong: 1건
   - region "오늘의 입실 예약":
     - list:
       - listitem:

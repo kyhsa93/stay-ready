@@ -6,6 +6,10 @@
 
 SC-55 → AC-55 → [PoolRecoveryTests](kotlin/PoolRecoveryTests.kt)를 Docker와 JDK 21에서 `cd backend && ./gradlew test --tests stayready.PoolRecoveryTests`로 실행한다. defaultBudget과 invalidSettings는 기본값과 잘못된 입력 거부를 검사한다. concurrentReadAndWorkerRecover는 MySQL 연결 두 개를 모두 점유한 상태에서 당일 예약 조회와 정비 검사 명령을 동시에 실행한다. 두 요청의 획득 실패 후 점유를 해제하고 같은 서버에서 준비 완료 조회, 주의 단계 처리와 재검사 후 알림 이벤트 한 건을 확인한다. 모의 원본과 서울 시각 14시 00분 01초를 사용한다.
 
+## 당일 집계 사전 검증 (#287)
+
+[정적 인수 예시](operator_ui/test_summary.py)에서 SC-01·07 → AC-01·07의 준비 여부와 우선순위 분리, SC-11 → AC-11의 긴급 필터 진입과 전체 집계 유지, SC-13 → AC-13의 서울 자정 갱신 및 조회 실패를 확인한다. 저장소 루트에서 `python -B -m pytest tests/operator_ui/test_summary.py -q`로 정상 예시 6건 통과, `SR_SAMPLE=invalid python -B -m pytest tests/operator_ui/test_summary.py -q`로 위반 예시 6건 실패를 확인한다. 실제 화면과 요청은 구현 후 별도로 검증한다.
+
 ## 공통 화면 상태 사전 검증 (#285)
 
 SC-01·08·11 · AC-01·08·11의 test_visible_state와 test_retry_replaces_failure는 조회 중, 빈 목록, 오류, 재시도 성공 및 후보 없음의 문구를 대조한다. test_shared_mock_data와 test_no_external_requests는 가상 데이터 불일치와 외부 요청을 탐지한다.

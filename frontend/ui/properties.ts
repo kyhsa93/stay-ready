@@ -19,19 +19,38 @@ export async function mockProperties(page: Page) {
         },
       });
     }
+    if (url.pathname.endsWith("/readiness-summary")) {
+      const first = url.pathname === "/api/v1/properties/ga/readiness-summary";
+      return route.fulfill({
+        json: {
+          localDate: "2026-12-16",
+          asOf: "2026-12-16T15:30:00+09:00",
+          total: first ? 2 : 1,
+          ready: first ? 1 : 0,
+          notReady: 1,
+          urgent: 1,
+        },
+      });
+    }
     const ga = url.pathname === "/api/v1/properties/ga/arrivals";
     if (!ga && url.pathname !== "/api/v1/properties/na/arrivals")
       return route.abort();
     return route.fulfill({
       json: {
-        items: (ga ? ["A", "C"] : ["B"]).map((reservationId, index) => ({
-          reservationId,
-          roomId: index ? "1207" : "1203",
-          checkInAt: "2026-12-16T16:00:00+09:00",
-          readiness: reservationId === "A" ? "ready" : "not-ready",
-          priority: reservationId === "A" ? "normal" : "urgent",
-          reasonCodes: [],
-        })),
+        items: (ga ? ["A", "C"] : ["B"])
+          .map((reservationId, index) => ({
+            reservationId,
+            roomId: index ? "1207" : "1203",
+            checkInAt: "2026-12-16T16:00:00+09:00",
+            readiness: reservationId === "A" ? "ready" : "not-ready",
+            priority: reservationId === "A" ? "normal" : "urgent",
+            reasonCodes: [],
+          }))
+          .filter(
+            (item) =>
+              !url.searchParams.has("priority") ||
+              item.priority === url.searchParams.get("priority"),
+          ),
         nextCursor: null,
       },
     });

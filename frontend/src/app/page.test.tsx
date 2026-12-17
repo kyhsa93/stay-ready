@@ -45,11 +45,23 @@ it("지점을 바꾸면 이전 예약이 즉시 사라진다", async () => {
     priority: "normal",
   };
   const next = Promise.withResolvers<unknown>();
+  const counts = {
+    data: {
+      localDate: "2026-12-16",
+      asOf: "2026-12-16T15:30:00+09:00",
+      total: 2,
+      ready: 1,
+      notReady: 1,
+      urgent: 1,
+    },
+  };
   get
     .mockResolvedValueOnce(pages)
+    .mockResolvedValueOnce(counts)
     .mockResolvedValueOnce({
       data: { items: [row, { ...row, reservationId: "C", roomId: "1207" }] },
     })
+    .mockResolvedValueOnce(counts)
     .mockReturnValueOnce(next.promise);
   const view = render(<PropertyAccess propertyId="ga" />);
   expect(await screen.findAllByRole("listitem")).toHaveLength(2);
@@ -57,10 +69,10 @@ it("지점을 바꾸면 이전 예약이 즉시 사라진다", async () => {
   view.rerender(<PropertyAccess propertyId="na" />);
   expect(screen.queryByText("예약 A")).toBeNull();
   expect(screen.queryByText("1203호")).toBeNull();
-  expect(screen.getByText("조회 중")).toBeTruthy();
+  expect(screen.getAllByText("조회 중")[0]).toBeTruthy();
   next.resolve({ data: { items: [{ ...row, reservationId: "B" }] } });
   expect(await screen.findByText("예약 B")).toBeTruthy();
-  expect(screen.getByText("준비 완료")).toBeTruthy();
+  expect(screen.getByText("준비 완료", { selector: "li span" })).toBeTruthy();
   expect(screen.getAllByRole("listitem")).toHaveLength(1);
 });
 it("오류 복구를 한 번 요청한다", () => {
