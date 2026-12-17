@@ -1,0 +1,14 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/
+!src/**/*.ts
+!src/**/*.tsx
+!src/**/*.css
+src/**/*.test.ts
+src/**/*.test.tsx
+src/**/*.stories.tsx
+src/**/node_modules/
+src/**/.next/
+**/.env*
