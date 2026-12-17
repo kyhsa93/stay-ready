@@ -1,0 +1,60 @@
+name: Compose integration
+on:
+  pull_request:
+    paths: &inputs
+      - 'compose.yaml'
+      - 'database/**'
+      - 'tools/**'
+      - 'simulator/**'
+      - 'backend/**'
+      - 'frontend/**'
+      - 'contracts/**'
+      - 'tests/*.py'
+      - 'tests/*/requirements.txt'
+      - '.github/workflows/compose-live.yml'
+      - '!**/*.md'
+  push:
+    branches: [main]
+    paths: *inputs
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [secrets, profiles]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tests/e2e/requirements.txt
+      - if: matrix.suite == 'profiles'
+        run: |
+          python -m pip install -r tests/operator_ui/requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: 시크릿 초기화와 재기동 검증
+        if: matrix.suite == 'secrets'
+        env:
+          RUN_LOCAL_SECRETS: '1'
+        run: python -B -m pytest -q --tb=short --show-capture=no --junitxml=results.xml tests/secret_startup.py
+      - name: 기본 예제와 세 프로필 검증
+        if: matrix.suite == 'profiles'
+        env:
+          RUN_PROFILE_CHECK: '1'
+          RUN_DEFAULT_SEED: '1'
+        run: |
+          shopt -s nullglob
+          python -B -m pytest -q --tb=short --show-capture=no --junitxml=results.xml tests/profile_check.py tests/example_*.py
+      - name: 검사 누락 및 건너뜀 확인
+        run: |
+          python - <<'PY'
+          from xml.etree import ElementTree
+          cases = ElementTree.parse("results.xml").findall(".//testcase")
+          if not cases or any(case.find("skipped") is not None for case in cases):
+              raise SystemExit("실제 Compose 검사 누락 또는 건너뜀")
+          print(f"실행한 검사 {len(cases)}건")
+          PY
