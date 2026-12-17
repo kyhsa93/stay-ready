@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 export const historyCases = {
   recent: "재검증",
   older: "추천",
@@ -43,7 +43,76 @@ const blocked = [
   entry(34, "access-revocation", "unknown", "source-unavailable"),
   entry(33, "assignment-change", "permanent-failure", "배정 충돌"),
 ];
-export async function mockHistory(page: Page, mode: string) {
+function detail(failed: boolean) {
+  const lastCheckedAt = failed
+    ? "2026-12-16T15:36:00+09:00"
+    : recent[0].occurredAt;
+  const met = {
+    status: "met",
+    lastConfirmedAt: lastCheckedAt,
+    reasonCode: null,
+  };
+  const codes = [
+    "overlapping-assignment",
+    "source-unavailable",
+    "notice-missing",
+  ];
+  return {
+    reservationId: "A",
+    roomId: failed ? "1203" : "1205",
+    checkInAt: "2026-12-16T16:00:00+09:00",
+    lastCheckedAt,
+    reservationVersion: failed ? 1 : 2,
+    activeRoomChangeId: null,
+    readiness: failed ? "not-ready" : "ready",
+    priority: failed ? "urgent" : "normal",
+    reasonCodes: failed ? codes : [],
+    recommendedAction: failed
+      ? "객실 배정 충돌과 이전 권한 회수 여부 확인"
+      : null,
+    conditions: {
+      reservation: met,
+      housekeeping: met,
+      assignment: failed
+        ? { ...met, status: "unmet", reasonCode: codes[0] }
+        : met,
+      access: failed
+        ? { status: "unknown", lastConfirmedAt: null, reasonCode: codes[1] }
+        : met,
+      notice: failed ? { ...met, status: "unmet", reasonCode: codes[2] } : met,
+    },
+  };
+}
+export async function checkHistoryDetail(page: Page, mode: string) {
+  const info = page.getByRole("region", { name: "입실 정보" });
+  if (mode === "cancelled") {
+    await expect(info).toHaveCount(0);
+    await expect(page.getByText("예약 취소")).toBeVisible();
+    return;
+  }
+  const failed = mode === "blocked";
+  const changed = ["recent", "older", "error"].includes(mode);
+  await expect(info).toContainText(changed ? "1205호" : "1203호");
+  await expect(info).toContainText(failed ? "미준비" : "준비 완료");
+  await expect(info).toContainText(failed ? "긴급" : "일반 대기");
+  await expect(info).toContainText(
+    changed ? "15:37" : failed ? "15:36" : "15:30",
+  );
+  if (failed)
+    await expect(page.getByRole("region", { name: "준비 조건" })).toContainText(
+      "숙박 기간 중 이중 배정",
+    );
+}
+export async function mockHistory(
+  page: Page,
+  mode: string,
+  { persistentError = false } = {},
+) {
+  if (["recent", "older", "blocked", "error"].includes(mode))
+    await page.route("**/api/v1/properties/ga/arrivals/A", (route) =>
+      route.fulfill({ json: detail(mode === "blocked") }),
+    );
+
   const reads: string[] = [];
   if (mode === "cancelled")
     await page.route("**/api/v1/properties/ga/arrivals/A", (route) =>
@@ -58,7 +127,7 @@ export async function mockHistory(page: Page, mode: string) {
       const url = new URL(route.request().url());
       reads.push(url.pathname + url.search);
       if (mode === "loading") return;
-      if (mode === "error" && reads.length === 1)
+      if (mode === "error" && (persistentError || reads.length === 1))
         return route.fulfill({
           status: 503,
           json: { code: "unavailable", message: "retry" },

@@ -41,26 +41,6 @@
   - region "처리 이력":
     - heading "처리 이력" [level=2]
     - button "이력 닫기" [expanded]
-    - list:
-      - listitem:
-        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
-        - strong: 재검증
-        - text: 준비 완료
-      - listitem:
-        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
-        - strong: 안내
-        - text: 성공
-      - listitem:
-        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
-        - strong: 발급
-        - text: 성공
-      - listitem:
-        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
-        - strong: 회수
-        - text: 성공
-      - listitem:
-        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
-        - strong: 배정
-        - text: 성공
-    - button "이전 기록 더 보기"
+    - alert: 처리 이력을 불러오지 못했습니다.
+    - button "이력 다시 조회"
 - alert

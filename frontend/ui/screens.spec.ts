@@ -1,4 +1,4 @@
-import { mockHistory } from "./history";
+import { checkHistoryDetail, mockHistory } from "./history";
 import { recover } from "./recovery";
 import { mockProperties } from "./properties";
 import { test, expect } from "@playwright/test";
@@ -58,9 +58,12 @@ for (const scenario of scenarios) {
       );
       if (interrupted) await page.clock.install();
       if (scenario.name.startsWith("history-"))
-        await mockHistory(page, scenario.name.slice(8));
+        await mockHistory(page, scenario.name.slice(8), {
+          persistentError: true,
+        });
       const response = await page.goto(scenario.path);
       if (scenario.name.startsWith("history-")) {
+        await checkHistoryDetail(page, scenario.name.slice(8));
         await page.getByRole("button", { name: "이력 보기" }).click();
         if (scenario.name === "history-older")
           await page.getByText("이전 기록 더 보기").click();

@@ -8,13 +8,15 @@
   - heading "예약 상세" [level=1]
   - region "입실 정보":
     - heading /예약 A · \d+호/ [level=2]
-    - text: 준비 완료 일반 대기
+    - text: 미준비 긴급
     - term: 입실 예정
     - definition:
       - time: /\d+\. \d+\. \d+\. \d+:\d+/
     - term: 마지막 검사
     - definition:
       - time: /\d+\. \d+\. \d+\. \d+:\d+/
+    - strong: 권장 조치
+    - text: 객실 배정 충돌과 이전 권한 회수 여부 확인
   - region "준비 조건":
     - heading "준비 조건" [level=2]
     - list:
@@ -24,7 +26,7 @@
         - time: /\d+\. \d+\. \d+\. \d+:\d+/
       - listitem:
         - strong: 배정
-        - text: 충족 마지막 확인 ·
+        - text: 실패 숙박 기간 중 이중 배정 마지막 확인 ·
         - time: /\d+\. \d+\. \d+\. \d+:\d+/
       - listitem:
         - strong: 정비
@@ -32,11 +34,10 @@
         - time: /\d+\. \d+\. \d+\. \d+:\d+/
       - listitem:
         - strong: 출입
-        - text: 충족 마지막 확인 ·
-        - time: /\d+\. \d+\. \d+\. \d+:\d+/
+        - text: 미확인 원본 시스템 응답 없음 마지막 확인 · 확인 기록 없음
       - listitem:
         - strong: 안내
-        - text: 충족 마지막 확인 ·
+        - text: 실패 현재 객실 안내 발송 기록 없음 마지막 확인 ·
         - time: /\d+\. \d+\. \d+\. \d+:\d+/
   - region "처리 이력":
     - heading "처리 이력" [level=2]

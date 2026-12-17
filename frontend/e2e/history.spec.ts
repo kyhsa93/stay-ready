@@ -1,15 +1,18 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mockProperties } from "../ui/properties";
-import { historyCases, mockHistory } from "../ui/history";
+import { checkHistoryDetail, historyCases, mockHistory } from "../ui/history";
 const path = "/api/v1/properties/ga/reservations/A/history";
 for (const [mode, ready] of Object.entries(historyCases)) {
   test("예약 처리 이력 " + mode, async ({ page }) => {
-    const calls = await mockProperties(page);
+    await mockProperties(page);
+    const calls: string[] = [];
+    page.on("request", (req) => calls.push(new URL(req.url()).pathname));
     const reads = await mockHistory(page, mode);
     await page.goto("/properties/ga/arrivals/A");
     const panel = page.getByRole("region", { name: "처리 이력" });
     await expect(panel).toBeVisible();
+    await checkHistoryDetail(page, mode);
     expect(reads).toEqual([]);
     await panel.getByText("이력 보기").click();
     const rows = panel.getByRole("listitem");
@@ -51,7 +54,9 @@ for (const [mode, ready] of Object.entries(historyCases)) {
       await panel.getByText(ready).click();
       await expect(rows).toHaveCount(5);
       expect(reads).toEqual([path, path]);
-      expect(calls.filter((x) => x.endsWith("/arrivals/A"))).toHaveLength(1);
+      expect(
+        calls.filter((x) => x === "/api/v1/properties/ga/arrivals/A"),
+      ).toHaveLength(1);
     }
     if (["older", "blocked", "cancelled"].includes(mode))
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
