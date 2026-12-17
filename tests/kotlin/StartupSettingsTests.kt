@@ -122,6 +122,14 @@ class StartupSettingsTests {
     }
 
     @Test
+    fun hostCannotDisableDatabaseBeans() {
+        val aws = local + ("STAYREADY_SECRET_SOURCE" to "aws")
+        for (host in listOf("false", "FaLsE")) {
+            verify(aws + ("MYSQL_HOST" to host), "MYSQL_HOST")
+        }
+    }
+
+    @Test
     fun validModesAndBoundaries() {
         verify(local)
         verify(simulation)

@@ -103,6 +103,7 @@ class RuntimeSettings(
     fun validate(commandTest: Boolean = false): RuntimeSettings {
         if (!standalone || host.isNotEmpty()) {
             checkKey("MYSQL_HOST", host.matches(Regex("[A-Za-z0-9._-]+")), "공백 없는 호스트 필요")
+            checkKey("MYSQL_HOST", !host.equals("false", ignoreCase = true), "DB 빈을 비활성화하는 false 금지")
             checkKey("MYSQL_USER", user.isNotEmpty() && user.none { it.isWhitespace() }, "공백 없는 사용자 필요")
             checkKey("MYSQL_DATABASE", database.matches(Regex("[A-Za-z0-9_-]+")), "영숫자, _, - 필요")
         }

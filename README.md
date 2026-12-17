@@ -113,7 +113,7 @@ RUN_LOCAL_SECRETS=1 python -B -m pytest tests/secret_startup.py -q
 
 | 키 | 자료형과 허용 범위 | 생략 시 |
 |---|---|---|
-| MYSQL_HOST, MYSQL_USER | 호스트는 [A-Za-z0-9._-]+, 사용자명은 공백 금지 | DB 사용 시 필수 |
+| MYSQL_HOST, MYSQL_USER | 호스트는 [A-Za-z0-9._-]+이고 대소문자와 관계없이 false 금지, 사용자명은 공백 금지 | DB 사용 시 필수 |
 | MYSQL_PORT | 정수 1~65535 | DB 사용 시 필수 |
 | MYSQL_DATABASE | 영문·숫자·밑줄·하이픈 문자열 | DB 사용 시 필수 |
 | MYSQL_POOL_MAX_SIZE | 정수 1 이상 | 10 |
