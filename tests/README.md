@@ -196,3 +196,32 @@ JDK 21과 Docker 환경에서 `cd backend && ./gradlew test --tests stayready.Ou
 SC-01·11·30 · AC-01·11·30 및 SC-03 · AC-03의 test_error_category는 403·404·409·503·연결 단절·형식 오류를 구별한다. test_server_only는 가상 자격 표식이 번들·오류·로그·저장소·직렬화 속성에 남는지 검사한다.
 
 `python -B -m pytest tests/operator_ui/test_api_boundary.py -q`는 정상 11건 통과, 같은 명령 앞에 `SR_SAMPLE=invalid`를 붙이면 위반 11건 실패를 기대한다. 정적 관측 예시로 단언만 검증하며 실제 MSW·빌드 산출물 검사는 구현 후 별도로 실행한다.
+
+## Compose 모의 사건 인수 테스트 (#329)
+
+[사건 생성·재현 계약](../docs/design.md)과 [사용자 시나리오](../docs/scenarios.md)를 기준으로 한다. [E2E 환경](e2e/README.md)의 Python 의존성과 Docker Compose를 준비한다. 저장소 루트에서 서비스 목록을 확인한 뒤 테스트를 수집하고 실행한다. --collect-only는 수집만 수행한다.
+
+```sh
+docker compose config --services
+python -B -m pytest tests/compose_simulation.py -q --collect-only
+python -B -m pytest tests/compose_simulation.py -q --tb=short
+```
+
+[프로필 검사](compose_simulation.py)는 명시적으로 실행한다. #341 반영 후 기본 서비스는 database, backend, frontend이며 생성기가 없어 기본 검사만 통과한다. demo·random·chaos에 simulator와 event-generator가 없어 세 검사와 재현 검사 한 건이 실제 구성에서 실패한다. Docker 연결 실패나 의존성 오류는 이 실패로 인정하지 않는다.
+
+- SC-02·06·39·40·41의 공통 전제인 격리는 프로필별 내부 서비스의 호스트 포트 및 호스트 네트워크 사용 여부로 확인한다. 재현 검사는 독립 프로젝트 두 개를 차례로 기동하고 각각 종료하며 해당 프로젝트의 테스트 볼륨만 제거한다. 외부 볼륨과 쓰기 가능한 호스트 마운트는 거부한다.
+- 재현 표본은 동일 체크아웃, 기본 시드 데이터 버전, SIM_SEED=tc329, 2026-12-16 15시 30분 서울 시각, 1초 간격, 상한 3건, 외부 입력 없음으로 고정한다. 기동 제한은 600초, 계획 관측은 실행당 90초, 정리는 90초다. read_plan은 생성기 로그에서 kind가 plan인 JSON 행의 sequence 1~3을 키로 scheduledAt, eventType, target, sourceVersion을 비교한다. 이는 테스트 입력 형식이며 생성기의 실제 로그 형식 확정 시 변환은 read_plan에서 담당한다. 웹훅 도착 순서는 생성 계획 순서로 사용하지 않는다.
+
+기존 127.0.0.1 환경에서 [HTTP와 MySQL 검사](e2e/test_webhooks.py)를 별도 실행한다. JDK 21을 사용하며 HTTP 요청은 8초, env.until의 각 관찰은 기본 15초로 제한한다. 이 결과만으로 Compose 연동이 완료되지는 않는다.
+
+```sh
+bash tools/e2e/run.sh -k 'test_fault_revokes_old_grant_while_operator_withholds_approval or test_sender_retries_original_outbox_event or test_cancellation_and_late_reservation_update or test_independent_fanout_after_subscriber_interruption or test_event_id_scoped_to_producer or test_rejected_delivery_then_recovery or test_rolled_back_source_change_never_delivered'
+```
+
+| 시나리오·인수 조건 | 관측 기준 |
+|---|---|
+| SC-02·AC-02 | 승인 전 신규 배정·안내 0건, 승인 후 U04와 DB 모두 1205호 준비 완료, 새 권한과 발송 성공 각각 1건 |
+| SC-06·AC-06 | 취소 뒤 과거 배정 재생에도 추가 배정과 안내 0건 |
+| SC-39·AC-39 | 원본 롤백 시 미전달, 응답 유실은 같은 Outbox ID·본문으로 재시도하고 원본 버전·권한 ID를 대조한다. 접수와 실제 회수는 각각 1건 |
+| SC-40·AC-40 | 같은 ID를 발신자별로 분리하고 중단 후 누락된 구독자만 복구한다 |
+| SC-41·AC-41 | 접수 거절 뒤 복구와 429의 Retry-After를 대조한다. 대기 9초에는 재전송하지 않고 10초에 같은 웹훅을 전달한다 |
