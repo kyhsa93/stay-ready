@@ -4,6 +4,7 @@ from threading import Event, Lock
 from urllib.parse import parse_qs, urlsplit
 
 from .commands import unique
+from .generator_state import generator_state
 from .outbox import enqueue
 from .pms import PMS_EVENTS, change_reservation
 
@@ -61,6 +62,8 @@ class Control:
                 return 200, {}, {}
             if self.service == "housekeeping" and action == "set-room-condition":
                 return 200, self.condition(runtime, details), {}
+            if self.service == "pms" and action == "generator-state" and not details:
+                return 200, generator_state(runtime), {}
             if self.service == "pms" and action in PMS_EVENTS:
                 return 200, change_reservation(runtime, action, details), {}
             with self.lock:
@@ -76,12 +79,21 @@ class Control:
         fields = {name: d[name] for name in ("cleaned", "inspected", "outOfService")}
         if any(type(v) != bool for v in fields.values()):
             raise ValueError
+        guard = ""
+        args = (*fields.values(), prop, room)
+        if "expectedSourceVersion" in d:
+            expected = d["expectedSourceVersion"]
+            if type(expected) != int or not 0 <= expected < 2**63:
+                raise ValueError
+            guard = """ AND source_version=%s AND
+                (cleaned<>%s OR inspected<>%s OR out_of_service<>%s)"""
+            args += (expected, *fields.values())
         with runtime.transaction() as db:
             db.execute(
                 """UPDATE mock_room_condition SET cleaned=%s,inspected=%s,out_of_service=%s,
                 source_version=source_version+1, observed_at=UTC_TIMESTAMP(6)
-                WHERE property_id=%s AND room_id=%s""",
-                (*fields.values(), prop, room),
+                WHERE property_id=%s AND room_id=%s""" + guard,
+                args,
             )
             if not db.rowcount:
                 raise ValueError
