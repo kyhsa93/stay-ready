@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from .commands import unique
 from .outbox import enqueue
+from .pms import PMS_EVENTS, change_reservation
 
 
 def invalid():
@@ -60,6 +61,8 @@ class Control:
                 return 200, {}, {}
             if self.service == "housekeeping" and action == "set-room-condition":
                 return 200, self.condition(runtime, details), {}
+            if self.service == "pms" and action in PMS_EVENTS:
+                return 200, change_reservation(runtime, action, details), {}
             with self.lock:
                 result = self.apply(runtime, action, details)
             return 200, {} if result is None else result, {}

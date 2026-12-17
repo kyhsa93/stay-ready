@@ -242,6 +242,22 @@ chaos의 reverse는 같은 원본의 앞선 웹훅을 최대 30초 보류해 다
 
 원본과 event_outbox를 함께 커밋한다. 롤백 시 웹훅은 0건이다. SC-39에서는 SC-14의 다섯 원본 변경을 주기 검사 전에 대조한다. 수신함 저장 후 202, 저장 실패 503, 발신자 불일치 403, 같은 키의 본문 충돌 409를 확인한다. 응답 유실과 일시 실패는 같은 발신자·ID·본문으로 재전송한다. SC-40에서는 발신자가 다르면 같은 ID도 독립 사건이다. 중단 후 미처리 구독자만 재개하고 각 구독자의 효과는 한 번이다. 늦은 구버전은 취소와 최신 배정을 덮어쓰지 않으며 버전 없는 사건은 원본을 다시 조회한다.
 
+### 모의 원본 제어 (#333)
+
+[기존 제어기](../simulator/control.py)의 내부 POST /__control을 활성화한 모의 환경에서만 worker 자격으로 JSON을 보낸다. [서버 제어 계약](e2e/openapi.yaml)은 service가 app인 요청에만 적용한다. PMS 제어는 service를 pms로 두고 action과 details를 아래와 같이 구성한다. 공통 필드는 허용 지점 propertyId, 해당 지점의 reservationId(각각 비어 있지 않은 문자열), expectedReservationVersion(0 이상 정수)이다.
+
+| action | 공통 필드 외 details | 원본 변경과 H01 |
+|---|---|---|
+| change-reservation | checkInAt | 오프셋이 있는 ISO 8601 시각으로 같은 지점 현지 입실일 안에서 입실 시각을 변경한다. ReservationChanged를 발행한다. |
+| cancel-reservation | 없음 | confirmed를 cancelled로 변경하고 ReservationCancelled를 발행한다. |
+| change-assignment | roomId | 기존과 다른 같은 지점·등급의 가용 객실로 전 숙박 기간을 배정한다. [PMS](../simulator/pms.py)의 기간 중복 검사를 적용한다. 외부 변경은 origin을 import로 두고 AssignmentChanged에 operationKey를 넣지 않는다. 운영자 승인이나 작업 성공을 만들지 않는다. |
+
+예약 행을 잠그고 confirmed와 기대 버전 일치를 확인한다. 배정은 관련 객실을 정렬해 잠그고 숙박 기간 전체를 재검증한다. 예약 버전은 매 변경에 1 증가하고 배정 버전은 배정 변경에만 1 증가한다. 성공은 200과 eventId·sourceVersion을 반환한다. sourceId는 예약 ID, sourceVersion은 새 예약 버전이다. 잘못된 입력·대상 없음·취소 후 변경·구버전·무변경은 400 invalid-parameter이며 추가 효과는 없다. 같은 버전으로 경합하면 한 건만 성공한다. 제어 요청 재실행과 달리 웹훅 재전송은 기존 Outbox의 ID와 본문을 유지한다.
+
+[시드](../simulator/seed.md)의 p1/A를 각 사례마다 새로 준비한다. 초기 예약·배정 버전 12·7에서 16:30 수정, 취소, 1205호 배정을 각각 실행하면 13·7, 13·7, 13·8이다. 정비는 기존 housekeeping의 set-room-condition에 propertyId·roomId 및 cleaned·inspected·outOfService 불리언을 전달한다. 원본과 Outbox를 같은 트랜잭션에 쓰고 enqueue 직후 예외를 주입해 양쪽 변경과 웹훅이 모두 0건인지 확인한다. 커밋 시 [웹훅 검사](../tests/e2e/test_webhooks.py)와 같이 원본 재조회와 발신자별 수신·구독자 효과를 대조한다(SC-39·40).
+
+출입·안내 성공은 실제 모의 작업에만 연결한다. SC-06에서는 취소 후 이전 버전 웹훅을 보내고 예정 시각까지 진행해 신규 배정·발급·안내 0건을 확인한다. SC-46에서는 취소 전에 시작한 검사가 늦게 끝나도 excluded를 유지한다. 별도 정상 예약에서 권한 성공 웹훅 뒤 늦은 pending이나 응답 유실이 와도 succeeded를 유지하고 안내는 한 번만 예약한다.
+
 ### 시계와 재현 판정
 
 [기존 E2E 시작 시각](../tests/e2e/conftest.py)인 `2026-12-16T15:30:00+09:00`을 E2E_CLOCK 기본값으로 삼는다. 오프셋이 있는 ISO 8601 시각을 받아 UTC로 비교하고 지점 현지 시각으로 당일을 판정한다. 생성기, 모의 원본, Outbox 전달·재시도, 서버 업무 시계를 같은 가상 경과 시간으로 진행한다. 발신자 하나의 advance-clock만으로 전체 실행을 진행하지 않는다. 실제 HTTP 제한 시간과 테스트 종료 기한은 별도의 단조 시계로 측정한다.

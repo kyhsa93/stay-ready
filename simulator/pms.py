@@ -2,7 +2,8 @@ import json
 from hashlib import sha256
 from .commands import OperationConflict, succeed
 from .outbox import enqueue
-from datetime import date, timezone
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from urllib.parse import parse_qs, urlsplit
 
 
@@ -185,45 +186,7 @@ def assign(db, identity, reservation_id, body):
         or current["check_out_date"].isoformat() != end
     ):
         raise OperationConflict("예약 상태 또는 숙박 기간이 변경되었습니다")
-    db.execute(
-        """SELECT room_id FROM mock_assignment
-        WHERE property_id=%s AND reservation_id=%s ORDER BY starts_on,segment_id""",
-        (prop, reservation_id),
-    )
-    old = [row["room_id"] for row in db.fetchall()]
-    for target in sorted(set(old + [room])):
-        db.execute(
-            "SELECT grade FROM mock_room WHERE property_id=%s AND room_id=%s FOR UPDATE",
-            (prop, target),
-        )
-        locked = db.fetchone()
-        if target == room and (
-            not locked or locked["grade"] != current["required_grade"]
-        ):
-            raise OperationConflict("객실 등급이 맞지 않습니다")
-    db.execute(
-        """SELECT 1 FROM mock_assignment a JOIN mock_reservation r USING(property_id,reservation_id)
-        WHERE a.property_id=%s AND a.room_id=%s AND a.reservation_id<>%s AND r.status='confirmed'
-        AND a.starts_on<%s AND a.ends_on>%s LIMIT 1""",
-        (prop, room, reservation_id, end, start),
-    )
-    if db.fetchone():
-        raise OperationConflict("기간 중 이미 배정된 객실입니다")
-    db.execute(
-        "DELETE FROM mock_assignment WHERE property_id=%s AND reservation_id=%s",
-        (prop, reservation_id),
-    )
-    db.execute(
-        """INSERT INTO mock_assignment(property_id,reservation_id,room_id,starts_on,ends_on,origin)
-         VALUES (%s,%s,%s,%s,%s,'approved')""",
-        (prop, reservation_id, room, start, end),
-    )
-    db.execute(
-        """UPDATE mock_reservation SET reservation_version=reservation_version+1,
-          assignment_version=assignment_version+1, observed_at=UTC_TIMESTAMP(6)
-          WHERE property_id=%s AND reservation_id=%s""",
-        (prop, reservation_id),
-    )
+    old = replace_assignment(db, current, room, "approved")
     result = dict(
         roomId=room,
         reservationVersion=current["reservation_version"] + 1,
@@ -251,3 +214,138 @@ def assign(db, identity, reservation_id, body):
             ),
         ),
     )
+
+
+def replace_assignment(db, current, room, origin):
+    prop, reservation_id = current["property_id"], current["reservation_id"]
+    start, end = current["check_in_date"], current["check_out_date"]
+    db.execute(
+        """SELECT room_id FROM mock_assignment
+        WHERE property_id=%s AND reservation_id=%s ORDER BY starts_on,segment_id""",
+        (prop, reservation_id),
+    )
+    old = [row["room_id"] for row in db.fetchall()]
+    if origin == "import" and room in old:
+        raise OperationConflict("기존 배정 객실입니다")
+    for target in sorted(set(old + [room])):
+        db.execute(
+            "SELECT grade FROM mock_room WHERE property_id=%s AND room_id=%s FOR UPDATE",
+            (prop, target),
+        )
+        locked = db.fetchone()
+        if target == room and (
+            not locked or locked["grade"] != current["required_grade"]
+        ):
+            raise OperationConflict("객실 등급이 맞지 않습니다")
+    db.execute(
+        """SELECT 1 FROM mock_assignment a JOIN mock_reservation r USING(property_id,reservation_id)
+        WHERE a.property_id=%s AND a.room_id=%s AND a.reservation_id<>%s AND r.status='confirmed'
+        AND a.starts_on<%s AND a.ends_on>%s LIMIT 1""",
+        (prop, room, reservation_id, end, start),
+    )
+    if db.fetchone():
+        raise OperationConflict("기간 중 이미 배정된 객실입니다")
+    db.execute(
+        "DELETE FROM mock_assignment WHERE property_id=%s AND reservation_id=%s",
+        (prop, reservation_id),
+    )
+    db.execute(
+        """INSERT INTO mock_assignment(property_id,reservation_id,room_id,starts_on,ends_on,origin)
+         VALUES (%s,%s,%s,%s,%s,%s)""",
+        (prop, reservation_id, room, start, end, origin),
+    )
+    db.execute(
+        """UPDATE mock_reservation SET reservation_version=reservation_version+1,
+          assignment_version=assignment_version+1, observed_at=UTC_TIMESTAMP(6)
+          WHERE property_id=%s AND reservation_id=%s""",
+        (prop, reservation_id),
+    )
+    return old
+
+
+PMS_EVENTS = {
+    "change-reservation": "ReservationChanged",
+    "cancel-reservation": "ReservationCancelled",
+    "change-assignment": "AssignmentChanged",
+}
+
+
+def change_reservation(runtime, action, details):
+    prop, rid = details["propertyId"], details["reservationId"]
+    expected = details["expectedReservationVersion"]
+    fields = {"propertyId", "reservationId", "expectedReservationVersion"}
+    if action == "change-assignment":
+        fields.add("roomId")
+    elif action == "change-reservation":
+        fields.add("checkInAt")
+    if (
+        details.keys() != fields
+        or type(expected) is not int
+        or expected < 0
+        or any(not isinstance(details[k], str) or not details[k].strip()
+               for k in fields - {"expectedReservationVersion"})
+        or prop not in runtime.properties
+    ):
+        raise ValueError
+    with runtime.transaction() as db:
+        db.execute(
+            "SELECT * FROM mock_reservation WHERE property_id=%s AND reservation_id=%s FOR UPDATE",
+            (prop, rid),
+        )
+        row = db.fetchone()
+        if not row or row["status"] != "confirmed" or row["reservation_version"] != expected:
+            raise ValueError
+        data = dict(
+            reservationId=rid,
+            reservationVersion=expected + 1,
+            checkInDate=row["check_in_date"].isoformat(),
+            checkOutDate=row["check_out_date"].isoformat(),
+        )
+        if action == "change-assignment":
+            room = details["roomId"]
+            try:
+                old = replace_assignment(db, row, room, "import")
+            except OperationConflict as error:
+                raise ValueError from error
+            data.update(
+                roomId=room,
+                previousRoomId=old[0] if old else None,
+                assignmentVersion=row["assignment_version"] + 1,
+            )
+        else:
+            check_in = row["check_in_at"].replace(tzinfo=timezone.utc)
+            if action == "change-reservation":
+                updated = datetime.fromisoformat(details["checkInAt"])
+                db.execute("SELECT time_zone FROM property WHERE property_id=%s", (prop,))
+                zone = ZoneInfo(db.fetchone()["time_zone"])
+                if (
+                    updated.tzinfo is None
+                    or updated == check_in
+                    or updated.astimezone(zone).date() != row["check_in_date"]
+                ):
+                    raise ValueError
+                check_in = updated.astimezone(timezone.utc)
+            status = "cancelled" if action == "cancel-reservation" else "confirmed"
+            db.execute(
+                """UPDATE mock_reservation SET check_in_at=%s, status=%s,
+                reservation_version=reservation_version+1, observed_at=UTC_TIMESTAMP(6)
+                WHERE property_id=%s AND reservation_id=%s""",
+                (check_in.replace(tzinfo=None), status, prop, rid),
+            )
+            data.update(status=status, checkInAt=check_in.isoformat())
+        event_id = sha256(json.dumps(["pms", prop, rid, expected + 1]).encode()).hexdigest()
+        enqueue(
+            db,
+            dict(
+                producer="pms",
+                eventType=PMS_EVENTS[action],
+                eventId=event_id,
+                sourceId=rid,
+                sourceVersion=expected + 1,
+                schemaVersion=1,
+                propertyId=prop,
+                occurredAt=runtime.clock.isoformat(),
+                data=data,
+            ),
+        )
+    return dict(eventId=event_id, sourceVersion=expected + 1)

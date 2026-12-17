@@ -237,3 +237,10 @@ bash tools/e2e/run.sh -k 'test_fault_revokes_old_grant_while_operator_withholds_
 | SC-39·AC-39 | 원본 롤백 시 미전달, 응답 유실은 같은 Outbox ID·본문으로 재시도하고 원본 버전·권한 ID를 대조한다. 접수와 실제 회수는 각각 1건 |
 | SC-40·AC-40 | 같은 ID를 발신자별로 분리하고 중단 후 누락된 구독자만 복구한다 |
 | SC-41·AC-41 | 접수 거절 뒤 복구와 429의 Retry-After를 대조한다. 대기 9초에는 재전송하지 않고 10초에 같은 웹훅을 전달한다 |
+
+### PMS 모의 원본 제어 (#333)
+
+Docker와 E2E Python 의존성을 준비하고 루트에서 `python -B -m pytest -p no:cacheprovider tests/sim_events.py -q`를 실행한다. 격리된 MySQL과 루프백 HTTP를 사용하며 웹훅 전송 응답만 503, 202 순서로 대체한다.
+
+- SC-39·40 / AC-39·40에서 예약 수정·취소·배정 각각의 원본 재조회와 Outbox 버전을 대조한다. 동일 버전 경합은 한 번만 커밋되고, 저장 실패 시 원본과 Outbox 모두 그대로다. 재전송 ID와 본문은 동일하다.
+- SC-06·46 / AC-06·46에서 취소 후 최신 버전으로 다시 요청해도 신규 배정·권한·안내가 생기지 않는지 확인한다. 서버 구독자와 늦은 검사 완료의 처리는 이 모의 원본 검사 범위에서 제외한다.
