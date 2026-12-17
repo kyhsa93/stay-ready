@@ -343,3 +343,7 @@ REQ-08 · SC-40·41 · TC-40·41의 추가 회귀 검사다. Java 21과 Docker�
 ### 무작위 사건 계획과 제한 (#334)
 
 루트에서 Python 3.11 이상과 pytest로 `python -B -m pytest tests/random_generation.py -q`를 실행한다. SC-02·AC-02의 자동 승인 금지와 단일 가중치, SC-06·AC-06의 취소 후 변경 금지, SC-08·AC-08의 기간 중복 시 대기, SC-39·AC-39의 적체·유실 시 전송량 제한 및 종료를 가상 단조 시계와 모의 제어 기록으로 검사한다. 실제 원본과 전달 효과는 별도 HTTP 검증 대상이다. 격리한 두 실행의 동일 계획 비교는 Docker Compose에서 `python -B -m pytest tests/compose_simulation.py -k replay_same_inputs -q`로 확인한다.
+
+### 모의 원본의 재확인 시각 (#369)
+
+SC-02·15 / AC-02·15에서 가상 시계로 PMS와 정비 원본을 두 번 읽는다. Compose에서는 4분이 지난 후에도 성공한 재조회 시각을 사용하고 원본 버전과 검수 미완료 상태를 유지한다. 고정 시계에서는 명시된 과거 관측을 보존한다. 저장소 루트에서 E2E 의존성을 설치한 뒤 `python -B -m pytest tests/source_observation.py -q`로 실행한다.
