@@ -149,7 +149,6 @@ CREATE TABLE operation (
         'guest-notice', 'housekeeping-alert'
     )),
     basis_version BIGINT NOT NULL CHECK (basis_version >= 0),
-    -- 제안 ID, 권한 ID, 확정 객실 ID 또는 문제 ID와 알림 단계의 정규화된 조합.
     target_ref VARCHAR(128) NOT NULL,
     request_json JSON NOT NULL,
     status VARCHAR(128) NOT NULL DEFAULT 'scheduled' CHECK (status IN (
