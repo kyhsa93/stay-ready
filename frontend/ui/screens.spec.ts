@@ -1,3 +1,4 @@
+import { mockArrivalSample } from "./arrivalSamples";
 import { startCheck } from "./recheck";
 import { sample } from "./evaluation";
 import { checkHistoryDetail, mockHistory } from "./history";
@@ -71,7 +72,20 @@ for (const scenario of scenarios) {
         await mockHistory(page, scenario.name.slice(8), {
           persistentError: true,
         });
+      await mockArrivalSample(page, scenario.name);
       const response = await page.goto(scenario.path);
+      const fullPage = scenario.name !== "arrivals-many";
+      if (!fullPage) {
+        await page.getByRole("button", { name: "더 보기" }).click();
+        const rows = page.getByRole("listitem");
+        await expect(rows).toHaveCount(200);
+        await page.evaluate(() => document.fonts.ready.then(() => true));
+        await rows
+          .last()
+          .evaluate((el) =>
+            el.scrollIntoView({ block: "end", behavior: "instant" }),
+          );
+      }
       if (scenario.name.startsWith("history-")) {
         await checkHistoryDetail(page, scenario.name.slice(8));
         await page.getByRole("button", { name: "이력 보기" }).click();
@@ -124,18 +138,18 @@ for (const scenario of scenarios) {
         );
       expect(response?.ok()).toBe(true);
       await expect(page.locator("main")).toBeVisible();
-      await expect(
-        page.getByText(scenario.ready, { exact: true }),
-      ).toBeVisible();
       if (scenario.name.startsWith("arrivals"))
         await expect(
           page.getByRole("link", { name: "긴급 1건" }),
         ).toBeVisible();
+      await expect(
+        page.getByText(scenario.ready, { exact: true }),
+      ).toBeVisible();
       if (scenario.name === "summary-error")
         await expect(page.getByText("예약 A")).toBeVisible();
       await page.evaluate(() => document.fonts.ready.then(() => true));
       await info.attach(id, {
-        body: await page.screenshot({ fullPage: true, animations: "disabled" }),
+        body: await page.screenshot({ fullPage, animations: "disabled" }),
         contentType: "image/png",
       });
       expect.soft(await inspectLayout(page)).toEqual([]);
@@ -143,7 +157,7 @@ for (const scenario of scenarios) {
         .soft(page.locator("body"))
         .toMatchAriaSnapshot({ name: id + ".aria.yml" });
       await expect(page).toHaveScreenshot(id + ".png", {
-        fullPage: true,
+        fullPage,
         animations: "disabled",
         caret: "hide",
       });

@@ -22,3 +22,23 @@ export const Delayed: Story = {
     ],
   },
 };
+export const LongReservation: Story = {
+  args: {
+    rows: [
+      {
+        ...arrivals.items[0],
+        reservationId:
+          "SEOUL-BUSINESS-CENTER-RESIDENCE-NORTH-TOWER-GROUP-BOOKING-WINTER",
+      },
+    ],
+  },
+};
+export const TwoPages: Story = {
+  args: {
+    rows: Array.from({ length: 200 }, (_, i) => ({
+      ...arrivals.items[0],
+      reservationId: "R" + String(i).padStart(3, "0"),
+      roomId: String(1200 + i),
+    })),
+  },
+};

@@ -1,3 +1,4 @@
+import { arrivalSamples } from "./arrivalSamples";
 import { historyCases } from "./history";
 import { recheckScreens } from "./recheck";
 import { recoveryCases } from "./recovery";
@@ -72,6 +73,7 @@ export const scenarios = [
     ready: "현재 활성 변경이 아닙니다.",
   },
   { name: "home", path: "/", ready: "지점 나" },
+  ...arrivalSamples,
   { name: "arrivals", path: "/properties/ga/arrivals", ready: "예약 A" },
   {
     name: "arrival-detail",
