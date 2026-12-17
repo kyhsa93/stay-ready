@@ -302,3 +302,37 @@ it("U04 연속 일시 장애에만 직전 상세를 제공하고 취소로 확�
   });
   expect(get).toHaveBeenCalledTimes(4);
 });
+
+it("SC-06 취소 시 이전 이력과 목록 응답을 폐기하고 다른 작업의 기한은 유지한다", async () => {
+  const stale = Promise.withResolvers<unknown>();
+  const cancelled = Promise.withResolvers<unknown>();
+  get
+    .mockReturnValueOnce(stale.promise)
+    .mockReturnValueOnce(stale.promise)
+    .mockReturnValueOnce(stale.promise)
+    .mockReturnValueOnce(cancelled.promise)
+    .mockResolvedValue({ data: { items: ["최신"] } });
+  const list = renderHook(() => useList());
+  const path = { propertyId: "p1", reservationId: "A" };
+  const history = renderHook(() =>
+    useOperatorQuery({ operation: "U05", session: "one", params: { path } }),
+  );
+  renderHook(useCheck);
+  renderHook(() =>
+    useOperatorQuery({ operation: "U04", session: "one", params: { path } }),
+  );
+  await act(async () =>
+    cancelled.resolve({
+      response: { status: 404 },
+      error: { code: "reservation-cancelled" },
+    }),
+  );
+  expect(
+    get.mock.calls.slice(0, 4).map((call) => call[1].signal.aborted),
+  ).toEqual([true, true, false, false]);
+  await act(async () => stale.resolve({ data: { items: ["이전"] } }));
+  for (const hook of [list, history])
+    expect(hook.result.current.state).toMatchObject({
+      data: { items: ["최신"] },
+    });
+});

@@ -123,6 +123,10 @@ function createEntry(query: Query) {
     }
   }
   function failure(httpStatus: number, code: string) {
+    if (query.operation === "U04" && httpStatus === 404) {
+      const { propertyId, reservationId } = query.params.path;
+      invalidateProperty(query.session, propertyId, reservationId, false);
+    }
     const transient = httpStatus === 0 || httpStatus >= 500;
     schedule(transient);
     const previous =
@@ -210,9 +214,12 @@ export function invalidateProperty(
   session: string,
   propertyId: string,
   reservationId?: string,
+  includeDetail = true,
 ) {
-  for (const entry of active.values()) {
+  for (const entry of [...active.values()]) {
     const { query } = entry;
+    if (!["U02", "U03", "U04", "U05"].includes(query.operation)) continue;
+    if (!includeDetail && query.operation === "U04") continue;
     const path = query.params.path;
     if (query.session !== session || path?.propertyId !== propertyId) continue;
     if (

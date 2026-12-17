@@ -1,7 +1,11 @@
 "use client";
 import { Progress } from "./Progress";
 import { useState, useLayoutEffect } from "react";
-import { useOperatorQuery, type StayReady } from "@/shared/api";
+import {
+  invalidateProperty,
+  useOperatorQuery,
+  type StayReady,
+} from "@/shared/api";
 import { ConfirmDialog, Button, QueryState, Badge } from "@/shared/ui";
 import { useApproval, AccessDenied } from "./ApprovalRecovery";
 import styles from "./change.module.css";
@@ -204,11 +208,13 @@ export function RoomChange({
   useLayoutEffect(() => {
     if (
       state.status === "success" &&
-      state.data.stage === "completed" &&
       state.data.reservationId === detail.reservationId
-    )
-      onCompleted(state.data);
-  }, [state, detail.reservationId, onCompleted]);
+    ) {
+      if (state.data.stage === "completed" || state.data.stage === "cancelled")
+        invalidateProperty("operator", propertyId, detail.reservationId, false);
+      if (state.data.stage === "completed") onCompleted(state.data);
+    }
+  }, [state, detail.reservationId, onCompleted, propertyId]);
   if (state.status === "timeout")
     return (
       <section role="alert">
@@ -260,7 +266,9 @@ export function RoomChange({
       reason={reason}
       roomId={detail.roomId}
       version={detail.reservationVersion}
-      onRefresh={refreshDetail}
+      onRefresh={() =>
+        invalidateProperty("operator", propertyId, detail.reservationId)
+      }
     />
   );
 }

@@ -30,6 +30,10 @@ SC-53 → AC-53 → [InboxRecoveryTests](kotlin/InboxRecoveryTests.kt)의 `isola
 
 [정적 인수 예시](operator_ui/test_arrivals.py)에서 SC-01·07 → AC-01·07의 준비 상태와 정비 지연 우선순위, SC-11 → AC-11의 필터 변경과 커서 초기화·상세 복귀·빈 결과·200건 목록 선택, SC-13 → AC-13의 당일 유효 예약만 표시하는 조건을 확인한다. 저장소 루트에서 `python -B -m pytest tests/operator_ui/test_arrivals.py -q`로 정상 예시 10건 통과, `SR_SAMPLE=invalid python -B -m pytest tests/operator_ui/test_arrivals.py -q`로 위반 예시 10건 실패를 확인한다. 실제 화면과 요청은 구현 후 별도로 검증한다.
 
+## 운영 화면 상태 동기화 (#296)
+
+SC-02·06·11·13·30의 정상 및 위반 예시는 `python -B -m pytest tests/operator_ui/test_sync.py -q`로 확인한다. SR_SAMPLE=invalid에서는 16개 위반이 검출되어야 한다. frontend에서 `npx playwright test sync.spec.ts`로 승인·취소·재검사 이후 집계와 이력, 지점 전환과 지연 응답을 검증한다.
+
 ## 외부 사건 화면 갱신 사전 검증 (#335)
 
 [관측 예시](operator_ui/test_refresh.py)에서 SC-02·07 → AC-02·07은 U02~U05의 완료 후 5초 간격, 동일 키 중복 방지, 최초 포함 60초 미만 12회 상한과 정상 환경의 7초 이내 상태 전환을 검사한다. SC-11 → AC-11은 숨김·오프라인 복귀, 이탈과 지점 전환 시 지연 응답 폐기, 필터·승인 선택 유지와 자동 명령 금지, U06·U08 기한을 확인한다.
