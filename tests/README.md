@@ -457,10 +457,12 @@ Docker Compose, Python 3.12와 Chromium이 필요하다. 새 체크아웃 루트
 python -m pip install -r tests/operator_ui/requirements.txt -r tests/e2e/requirements.txt
 python -m playwright install chromium --only-shell
 python -B -m pytest -q tests/sim_network.py simulator/test_planning.py tests/compose_simulation.py -k 'not replay'
-RUN_PROFILE_CHECK=1 python -B -m pytest -qs tests/profile_check.py
+RUN_DEFAULT_SEED=1 RUN_PROFILE_CHECK=1 python -B -m pytest -qs tests/profile_check.py
 ```
 
-- SC-02·11 / AC-02·11에서 기본 화면과 빈 원장, demo의 정비 고장, 생성기 재시작 후 추가 사건 없음, 승인 전후 안내와 회수, 준비 완료 화면을 비교한다.
+- #385 SC-01·11 / AC-01·11은 `test_default_seed`에서 최초 기동 시 p1·p2에 준비 완료와 미준비가 있고 외부 사건이 없으며 변경한 행과 전체 예약이 재기동 후 보존되는지 확인한다. 기본 DB만 검사하려면 `RUN_DEFAULT_SEED=1 python -B -m pytest tests/profile_check.py::test_default_seed -q`를 실행한다.
+- `test_seed_date`는 모의 시드 서비스 없이 빈 격리 DB만 기동하고 서울 연말 자정 전후의 시각을 MySQL 세션에 고정한 뒤 예제 SQL을 직접 실행해 입실 일시와 날짜를 비교한다.
+- `test_profiles_live`는 기본 화면에서 두 지점을 선택하고 각 지점의 요약·목록·상세를 U01~U04와 DB에 대조한다. SC-02·11 / AC-02·11에서 demo의 정비 고장, 생성기 재시작 후 추가 사건 없음, 승인 전후 안내와 회수, 준비 완료 화면을 비교한다.
 - SC-06·39·40 / AC-06·39·40에서 tc332 시드와 2초 간격으로 취소 2건만 만든다. random과 chaos의 순번·대상·계획 시각을 비교하고 chaos에서 중복 확률을 1로 지정해 수신과 발송 효과를 대조한다. 지연 확률은 0이다. SC-05 / AC-05의 응답 유실 검사는 #300의 HTTP 회귀 명령으로 분리한다.
 - 통신 경계는 서비스 주소 허용 목록, 잘못된 주소 거부와 Compose 공개 포트로 확인한다. 런타임 패킷 추적과 호스트 전체의 네트워크 차단은 측정하지 않는다.
 
@@ -468,7 +470,7 @@ RUN_PROFILE_CHECK=1 python -B -m pytest -qs tests/profile_check.py
 
 | 모드 | 원본과 전달 | 운영 화면과 효과 |
 | --- | --- | --- |
-| 기본 | 모의 서비스와 생성기 없음 | 메인 표시, 예약 0건 |
+| 기본 | 모의 서비스와 생성기 없음 | 기존 #339 시점 예약 0건. #385부터 두 지점의 당일 예제 확인 |
 | demo | 생성기 재시작 후에도 정비 고장 1건, 수신 1건 | 승인 전 신규 안내 0건, 승인 후 1203호 권한 회수와 1205호 안내 성공 1건, 준비 완료 |
 | random | A·R001 취소 2건, 전달 시도 2건, 수신 2건 | 입실 대상 0건, 신규 안내 0건 |
 | chaos | 같은 순번·대상 및 15시 30분 02초·04초 계획, 전달 시도 4건, 수신 2건 | 입실 대상 0건, 신규 안내 0건 |
