@@ -1,5 +1,6 @@
 "use client";
 import { useState, type ReactNode } from "react";
+import { reasons } from "./reasons";
 import { ReservationDetail } from "./ReservationDetail";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -110,7 +111,11 @@ export function ArrivalRows({
             상세 보기
           </Link>
           {row.reasonCodes.length > 0 && (
-            <small>{row.reasonCodes.join(" · ")}</small>
+            <small>
+              {row.reasonCodes
+                .map((code) => reasons.get(code) ?? "사유 확인 필요")
+                .join(" · ")}
+            </small>
           )}
         </li>
       ))}

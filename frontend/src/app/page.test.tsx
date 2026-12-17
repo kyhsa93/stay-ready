@@ -64,13 +64,27 @@ it("지점을 바꾸면 이전 예약이 즉시 사라진다", async () => {
     .mockResolvedValueOnce(pages)
     .mockResolvedValueOnce(counts)
     .mockResolvedValueOnce({
-      data: { items: [row, { ...row, reservationId: "C", roomId: "1207" }] },
+      data: {
+        items: [
+          row,
+          {
+            ...row,
+            reservationId: "C",
+            roomId: "1207",
+            readiness: "not-ready",
+            priority: "urgent",
+            reasonCodes: ["cleaning-incomplete", "unknown-code"],
+          },
+        ],
+      },
     })
     .mockResolvedValueOnce(counts)
     .mockReturnValueOnce(next.promise);
   const view = render(<PropertyAccess propertyId="ga" />);
   expect(await screen.findAllByRole("listitem")).toHaveLength(2);
   expect(screen.getByText("1203호")).toBeTruthy();
+  expect(screen.getByText("청소 미완료 · 사유 확인 필요")).toBeTruthy();
+  expect(screen.queryByText(/cleaning-incomplete|unknown-code/)).toBeNull();
   view.rerender(<PropertyAccess propertyId="na" />);
   expect(screen.queryByText("예약 A")).toBeNull();
   expect(screen.queryByText("1203호")).toBeNull();
