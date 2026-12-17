@@ -4,6 +4,8 @@
 
 [제품 기획안과 검증 지표는 StayReady Wiki에서 확인하세요.](https://github.com/kyhsa93/stay-ready/wiki)
 
+[운영 화면 시연과 검증 기록](docs/operator-demo.md)에서 1203호 고장, 1205호 승인과 재검사, 다른 예약의 후보 선점을 재현할 수 있습니다.
+
 ## 서버 작업 현황
 
 [열린 이슈](https://github.com/kyhsa93/stay-ready/issues)에서 우선순위와 선행 조건을 확인하세요. 단계별 검색에는 종료된 이슈도 포함됩니다.
