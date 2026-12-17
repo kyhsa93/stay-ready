@@ -134,6 +134,10 @@ SC-54 → AC-54 → [MvcVirtualThreadTests](kotlin/MvcVirtualThreadTests.kt)의 
 | X07 | `tests/test_acceptance.py::test_observation[X07]` | `tests/e2e/test_services.py::test_housekeeping_recurrence` |
 | X08 | `tests/test_acceptance.py::test_observation[X08]` | `tests/e2e/test_services.py::test_unknown_lookup_failure_never_dispatches_retry` |
 
+## 외부 서비스별 호출 제한 (#269)
+
+SC-56 → AC-56 → [ServiceLimitTests](kotlin/ServiceLimitTests.kt)를 JDK 21에서 `cd backend && ./gradlew test --tests stayready.ServiceLimitTests`로 실행한다. `independentLimitsAndTimeout`은 네 서비스의 개별 한도와 대기 기한을, `cancellationRestoresPermits`는 대기·전송 중 취소와 허가 반환을 검사한다. `commandTimeoutAndLostReply`는 전송 전 만료와 접수 후 응답 유실 및 이력 확인을, `invalidSettingsRejected`는 잘못된 설정을 확인한다. SC-05·06의 영속화와 예약 취소 경합은 기존 통합 검사로 보완한다.
+
 ## U03·U04 조회 시점 판정
 
 SC-01·TC-01과 SC-10·TC-10의 목록·상세 비교는 `bash tools/e2e/run.sh -k test_u03_u04_current_assessment`로 재현한다. 입실 30분 전 정비 관측 후 119초와 120초, 만료 전 원본 조회 실패, 객실 미배정을 각각 검사한다. 목록과 상세의 준비 상태·우선순위·사유가 일치하고 상세의 권장 조치와 조건 상태가 맞아야 한다. 조회 전후 예약, 관측, 검사, 외부 작업은 동일해야 한다.

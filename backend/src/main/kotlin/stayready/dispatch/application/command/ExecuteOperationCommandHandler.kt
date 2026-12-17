@@ -85,6 +85,10 @@ class ExecuteOperationCommandHandler(
                     }
                 }
 
+                is CommandReply.NotSent -> {
+                    unknown(reply.reason)
+                }
+
                 is CommandReply.Rejected -> {
                     Outcome("permanent-failure", reason = "http-${reply.httpStatus}")
                 }

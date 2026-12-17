@@ -125,6 +125,22 @@ WHERE subscriber = ? AND producer = ? AND event_id = ? AND quarantined_at = ?;
 - 확정 일시 실패에만 직전 실패 후 10초, 30초, 60초에 순서대로 번호 1~3을 허용한다. 매번 직전 시도와 취소 상태를 확인한다. 영구 실패·상한 도달은 자동 재시도를 멈추고 사유를 표시한다. 성공 뒤 최신 상태를 재검증한다.
 - 웹훅 미확인 전송은 10초, 30초 이후 60초마다 원래 ID로 재개한다. 모든 간격은 주입한 시계 기준이다. 명령 재시도 횟수와 전달 재개 횟수는 별개다.
 
+## 외부 서비스별 호출 제한 (SC-56·AC-56)
+
+shared.http의 HttpServiceClient는 인스턴스 안에서 서비스별로 하나씩 허가 풀을 관리한다. 같은 서비스의 조회와 명령은 지점과 작업 종류에 관계없이 한도를 공유한다. 환경 변수의 `<SERVICE>`는 PMS, HOUSEKEEPING, ACCESS, MESSAGING 중 하나다. `HTTP_<SERVICE>_MAX_CONCURRENT`는 1 이상인 Int로 기본 8개, `HTTP_<SERVICE>_PERMIT_TIMEOUT_MS`는 0 이상인 Int로 기본 500ms다. 0ms는 즉시 획득만 허용한다. 미지정 시만 기본값을 쓰고 잘못된 값은 시작 시 거부한다. 이 값은 모의 환경의 초기 설정이다.
+
+요청을 준비한 뒤 send 전에 허가를 기다린다. 대기 기한은 HTTP 시간 제한 5초와 분리한다. 획득 실패 시 전송하거나 허가를 반환하지 않는다. 획득했다면 응답 본문 수신이 끝나거나 예외·취소로 호출이 끝날 때 finally에서 한 번만 반환한다. 인터럽트는 호출 스레드에 복원한다.
+
+ServiceClient.exchange의 동기 반환형은 유지한다. ServiceResponse에 기본 null인 notSentReason을 추가한다. 다음 구분은 내부에서만 사용하며 운영 API 상태 코드를 변경하지 않는다.
+
+| 관찰 지점 | 전달 결과와 후속 처리 |
+|---|---|
+| 허가 대기 만료 또는 대기 중 인터럽트 | 내부 ServiceResponse의 status는 0, body는 빈 문자열, notSentReason은 각각 permit-timeout 또는 permit-interrupted다. HttpCommandGateway는 PUT이면 CommandReply.NotSent(reason)으로 변환한다. 기존 복구 대기 상태 unknown에 해당 미전송 사유를 보존한다. 외부 실패로 시도 번호를 올리지 않는다. |
+| 조회 허가 실패 | 조회 불가로 처리한다. 명령 이력 GET은 CommandReply.Unknown이다. 미접수나 예약 없음으로 판단하지 않는다. |
+| send 진입 후 응답 유실·중단 | null을 CommandReply.Unknown으로 변환한다. PUT은 response-lost로 기록하고 동일 작업 이력과 안내 원본을 확인한다. 성공 확인 후 재전송하지 않는다. |
+
+미전송과 결과 불명 모두 기존 복구 경로에서 조회 후 재인계 조건과 취소 여부를 다시 검사한다. 네 모의 서비스 각각에 서로 다른 상한과 기한을 적용하고 한 곳씩 응답을 지연시킨다. 다른 세 곳의 완료 시점, 포화 서비스의 최대 동시 호출 수, 대기 실패 요청의 접수 0건, 예외와 취소 뒤 상한까지 재획득을 대조한다. SC-05의 변경 안내 누적 1건과 SC-06의 취소 후 신규 인계 0건을 함께 확인한다.
+
 ## 검증 지점
 
 [시나리오 표](scenarios.md)의 같은 번호 SC·AC 행에서 가상 입력과 금지 동작을 가져온다. 아래 U·H는 Wiki E2E-REST, S·B·C는 E2E-Service-API의 식별자다. 응답과 MySQL 커밋, 모의 서비스의 실제 효과를 함께 검사한다.

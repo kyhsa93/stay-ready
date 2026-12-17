@@ -9,6 +9,10 @@ interface CommandGateway {
 }
 
 sealed interface CommandReply {
+    data class NotSent(
+        val reason: String,
+    ) : CommandReply
+
     data object NotReceived : CommandReply
 
     data object Unknown : CommandReply
