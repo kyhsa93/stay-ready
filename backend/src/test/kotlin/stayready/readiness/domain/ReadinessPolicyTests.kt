@@ -1,31 +1,9 @@
 package stayready.readiness.domain
 
 import org.junit.jupiter.api.Test
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 import kotlin.test.assertEquals
 
-class ReadinessPolicyTests {
-    private val now = Instant.parse("2026-12-16T06:30:00Z")
-    private val zone = ZoneId.of("Asia/Seoul")
-    private val start = LocalDate.of(2026, 12, 16)
-    private val period = RoomPeriod("1203", start, start.plusDays(2))
-    private val reservation =
-        Reservation("A", "confirmed", 12, now.plusSeconds(1800), period.endsOn, "standard", 7, listOf(period), emptyList())
-    private val room = RoomCondition("1203", true, true, false, "staff")
-    private val grant = AccessGrant("g1", "1203", 7, "active")
-    private val notice = GuestNotice("k", "1203", 7, "succeeded", "n1", now)
-    private val normal =
-        ReadinessEvidence(
-            Observation(reservation, now),
-            Observation(room, now),
-            Observation(listOf(grant), now),
-            Observation(listOf(notice), now),
-        )
-
-    private fun assess(evidence: ReadinessEvidence) = ReadinessPolicy().assess(evidence, now, zone)
-
+class ReadinessPolicyTests : ReadinessPolicyFixture() {
     private fun issue(
         evidence: ReadinessEvidence,
         kind: String,

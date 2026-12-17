@@ -1,6 +1,7 @@
 package stayready.readiness.application.query
 
 import com.fasterxml.jackson.annotation.JsonInclude
+import stayready.readiness.application.support.ConditionView
 import java.time.Instant
 
 @JsonInclude(JsonInclude.Include.NON_NULL)

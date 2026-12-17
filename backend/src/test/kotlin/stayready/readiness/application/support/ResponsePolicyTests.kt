@@ -1,4 +1,4 @@
-package stayready.readiness.domain
+package stayready.readiness.application.support
 
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -10,14 +10,14 @@ class ResponsePolicyTests {
     private val early = checkIn.minusSeconds(10800)
     private val passed =
         listOf("reservation", "assignment", "housekeeping", "access", "notice").associateWith {
-            Condition("met", null, early)
+            ConditionView("met", null, early)
         }
 
     private fun issue(
         kind: String,
         reason: String,
         status: String = "unmet",
-    ) = Assessment("not-ready", passed + (kind to Condition(status, reason, early)))
+    ) = ResponseAssessment("not-ready", passed + (kind to ConditionView(status, reason, early)))
 
     @Test
     fun housekeepingThresholdsDoNotAlterReadiness() {
@@ -56,7 +56,7 @@ class ResponsePolicyTests {
     @Test
     fun readyAndExcludedDoNotRequestAction() {
         val normal = ResponseAdvice("normal", null, emptyList())
-        assertEquals(normal, ResponsePolicy.recommend(Assessment("ready", passed), checkIn, checkIn))
-        assertEquals(normal, ResponsePolicy.recommend(Assessment("excluded", passed), checkIn, checkIn, "unknown", true))
+        assertEquals(normal, ResponsePolicy.recommend(ResponseAssessment("ready", passed), checkIn, checkIn))
+        assertEquals(normal, ResponsePolicy.recommend(ResponseAssessment("excluded", passed), checkIn, checkIn, "unknown", true))
     }
 }

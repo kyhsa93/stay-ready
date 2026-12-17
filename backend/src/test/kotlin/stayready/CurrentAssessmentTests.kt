@@ -1,8 +1,8 @@
 package stayready
 
 import org.junit.jupiter.api.Test
-import stayready.readiness.domain.CurrentAssessment
-import stayready.readiness.domain.StoredObservation
+import stayready.readiness.application.query.CurrentAssessment
+import stayready.readiness.application.query.StoredObservation
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

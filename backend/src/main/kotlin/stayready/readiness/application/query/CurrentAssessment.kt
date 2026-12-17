@@ -1,11 +1,14 @@
-package stayready.readiness.domain
+package stayready.readiness.application.query
 
+import stayready.readiness.application.support.ConditionView
+import stayready.readiness.application.support.ResponseAssessment
+import stayready.readiness.application.support.ResponsePolicy
 import java.time.Instant
 
 data class CurrentAssessment(
     val readiness: String,
     val priority: String,
-    val conditions: Map<String, Condition>,
+    val conditions: Map<String, ConditionView>,
     val reasonCodes: List<String>,
     val recommendedAction: String?,
 ) {
@@ -23,19 +26,19 @@ data class CurrentAssessment(
                     val fact = observations[kind]
                     when {
                         kind == "assignment" && !assigned -> {
-                            Condition("unmet", "unassigned", fact?.lastConfirmedAt)
+                            ConditionView("unmet", "unassigned", fact?.lastConfirmedAt)
                         }
 
                         fact == null -> {
-                            Condition("unknown", "source-unavailable", null)
+                            ConditionView("unknown", "source-unavailable", null)
                         }
 
                         fact.observedAt > now -> {
-                            Condition("unknown", "invalid-observation-time", fact.lastConfirmedAt)
+                            ConditionView("unknown", "invalid-observation-time", fact.lastConfirmedAt)
                         }
 
                         fact.status != "unknown" && fact.observedAt <= now.minusSeconds(120) -> {
-                            Condition(
+                            ConditionView(
                                 "unknown",
                                 "expired",
                                 fact.lastConfirmedAt,
@@ -43,14 +46,14 @@ data class CurrentAssessment(
                         }
 
                         else -> {
-                            Condition(fact.status, fact.reasonCode, fact.lastConfirmedAt)
+                            ConditionView(fact.status, fact.reasonCode, fact.lastConfirmedAt)
                         }
                     }
                 }
             val verdict = if (ready && conditions.values.all { it.status == "met" }) "ready" else "not-ready"
             val advice =
                 ResponsePolicy.recommend(
-                    Assessment(verdict, conditions),
+                    ResponseAssessment(verdict, conditions),
                     checkInAt,
                     now,
                     blockedReason,

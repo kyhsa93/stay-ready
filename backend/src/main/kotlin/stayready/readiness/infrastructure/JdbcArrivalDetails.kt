@@ -7,10 +7,8 @@ import stayready.platform.application.ApiFailure
 import stayready.platform.application.BusinessDay
 import stayready.platform.application.Transactions
 import stayready.readiness.application.query.ArrivalReadPort
-import stayready.readiness.application.query.ConditionView
-import stayready.readiness.application.query.GetArrivalResult
-import stayready.readiness.domain.CurrentAssessment
-import stayready.readiness.domain.StoredObservation
+import stayready.readiness.application.query.StoredArrivalDetails
+import stayready.readiness.application.query.StoredObservation
 import java.time.Clock
 
 @Repository
@@ -23,7 +21,7 @@ class JdbcArrivalDetails(
     override fun find(
         propertyId: String,
         reservationId: String,
-    ): GetArrivalResult =
+    ): StoredArrivalDetails =
         tx.snapshot {
             val now = clock.instant()
             val zone =
@@ -67,22 +65,17 @@ class JdbcArrivalDetails(
                     { rs, _ ->
                         val room = rs.getString(1)
                         val checkIn = rs.getTimestamp(2).toInstant()
-                        val result =
-                            CurrentAssessment.from(observations, rs.getString(5) == "ready", room != null, checkIn, now, change?.second)
-                        GetArrivalResult(
+                        StoredArrivalDetails(
                             reservationId,
                             room,
                             checkIn,
-                            result.priority,
-                            result.readiness,
-                            result.reasonCodes,
+                            rs.getString(5),
                             rs.getLong(3),
                             rs.getTimestamp(4)?.toInstant(),
-                            result.conditions.mapValues { (_, condition) ->
-                                ConditionView(condition.status, condition.reasonCode, condition.lastConfirmedAt)
-                            },
-                            result.recommendedAction,
+                            observations,
                             change?.first,
+                            change?.second,
+                            now,
                         )
                     },
                     propertyId,

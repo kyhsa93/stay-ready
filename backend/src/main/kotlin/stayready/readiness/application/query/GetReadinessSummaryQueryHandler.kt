@@ -22,7 +22,7 @@ class GetReadinessSummaryQueryHandler(
             val now = clock.instant()
             val zone = arrivals.timeZone(propertyId) ?: throw ApiFailure.missing()
             val date = BusinessDay.at(now, zone).date
-            val rows = arrivals.statuses(propertyId, date, now)
+            val rows = arrivals.findAll(propertyId, date).map { it.status(now) }
             val ready = rows.count { it.readiness == "ready" }
             val urgent = rows.count { it.priority == "urgent" }
             GetReadinessSummaryResult(date, now, rows.size, ready, rows.size - ready, urgent)

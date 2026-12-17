@@ -1,7 +1,12 @@
-package stayready.readiness.domain
+package stayready.readiness.application.support
 
 import java.time.Duration
 import java.time.Instant
+
+data class ResponseAssessment(
+    val readiness: String,
+    val conditions: Map<String, ConditionView>,
+)
 
 data class ResponseAdvice(
     val priority: String,
@@ -13,7 +18,7 @@ object ResponsePolicy {
     private val normal = ResponseAdvice("normal", null, emptyList())
 
     fun recommend(
-        assessment: Assessment,
+        assessment: ResponseAssessment,
         checkInAt: Instant,
         now: Instant,
         blockedReason: String? = null,
