@@ -42,10 +42,12 @@ def configuration(run):
     assert config["AWS_REGION"] and config["STAYREADY_SECRET_ID"]
     assert not {"MYSQL_PWD", "E2E_TOKENS"}.intersection(config)
     assert backend["depends_on"]["database"]["condition"] == "service_healthy"
-    jobs = [name for name, dep in backend["depends_on"].items()
-            if dep["condition"] == "service_completed_successfully"]
-    assert any(services[job]["depends_on"]["localstack"]["condition"] == "service_healthy"
-               for job in jobs if "localstack" in services[job].get("depends_on", {}))
+    assert "secret-init" not in services
+    assert sum(service.get("image") == services["localstack"]["image"] for service in services.values()) == 1
+    assert any(volume["target"] == "/etc/localstack/init/ready.d/local_secret.py" and volume["read_only"]
+               for volume in services["localstack"]["volumes"])
+    for name in ("backend", "simulator"):
+        assert services[name]["depends_on"]["localstack"]["condition"] == "service_healthy"
     return config
 
 
@@ -139,9 +141,9 @@ def test_boot_rotation_and_fail_closed(compose):
         count = lookups()
         assert properties("backend", old).status_code == 200
         assert lookups() == count
-        rejected()
+        run("restart", "--no-deps", "backend")
+        run("up", "--no-deps", "--no-recreate", "--wait", "backend", timeout=120)
         assert lookups() == count + 1
-        run("up", "--wait", "--wait-timeout", "180", timeout=240)
         assert sql("SELECT n FROM tc345") == "345"
         assert {item["name"] for item in properties("frontend").json()["items"]} == {"서울", "부산"}
         run("down")
@@ -149,7 +151,7 @@ def test_boot_rotation_and_fail_closed(compose):
         assert sql("SELECT n FROM tc345") == "345"
         assert properties("frontend").status_code == 200
         services = json.loads(run("config", "--format", "json"))["services"]
-        tokens = json.loads(services["secret-init"]["environment"]["SIM_TOKENS"])
+        tokens = json.loads(services["localstack"]["environment"]["SIM_TOKENS"])
         secret("put-secret-value", "--secret-string",
                json.dumps({"dbPassword": password, "tokens": dict(tokens, both=new)}))
         assert properties("backend", new).status_code == 401
@@ -185,6 +187,8 @@ def test_localstack_health_probe(compose):
     probe = json.loads(run("config", "--format", "json"))["services"]["localstack"]["healthcheck"]
     command = " ".join(probe["test"])
     assert "/_localstack/health" in command
+    assert "/_localstack/init/ready" in command
+    assert "local_secret.py" in command and "SUCCESSFUL" in command
     assert "awslocal" not in command
 
 
@@ -198,8 +202,6 @@ def test_once_per_process(compose):
 
     try:
         run("up", "--wait", "database", "localstack", timeout=240)
-        assert calls() == []
-        run("run", "--rm", "--no-deps", "secret-init")
         expected = ["GetSecretValue", "CreateSecret"]
         assert calls() == expected
         for restart in (False, True):
@@ -224,3 +226,31 @@ def test_once_per_process(compose):
             assert calls() == expected
     finally:
         run("down", "--volumes", "--remove-orphans", timeout=120)
+
+
+@pytest.mark.skipif(os.getenv("RUN_LOCAL_SECRETS") != "1", reason="격리 Compose 실행 선택 필요")
+def test_failed_hook_blocks_backend(compose, tmp_path):
+    run, _ = compose
+    configuration(run)
+    override = tmp_path / "failed-hook.json"
+    override.write_text(json.dumps({"services": {"localstack": {
+        "environment": {"SIM_TOKENS": "invalid-json"},
+        "healthcheck": {"interval": "2s", "retries": 8, "start_period": "15s"},
+    }}}))
+
+    def failed(*args, **kwargs):
+        return run("-f", str(override), *args, **kwargs)
+
+    try:
+        with pytest.raises(subprocess.CalledProcessError):
+            failed("up", "--wait", "backend", timeout=300)
+        assert json.loads(failed("ps", "-a", "--format", "json", "localstack"))["Health"] == "unhealthy"
+        ready = json.loads(failed("exec", "-T", "localstack", "curl", "-fsS",
+                                  "http://127.0.0.1:4566/_localstack/init/ready"))
+        assert ready["completed"]
+        assert any(script["name"] == "local_secret.py" and script["state"] == "ERROR"
+                   for script in ready["scripts"])
+        for name in ("backend", "simulator"):
+            assert json.loads(failed("ps", "-a", "--format", "json", name))["State"] == "created"
+    finally:
+        failed("down", "--volumes", "--remove-orphans", timeout=120)

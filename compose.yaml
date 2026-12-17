@@ -56,6 +56,13 @@ services:
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
       AWS_EC2_METADATA_DISABLED: "true"
+      SIM_TOKENS: *tokens
+      STAYREADY_DB_PASSWORD: ${STAYREADY_DB_PASSWORD:-local-stayready}
+      STAYREADY_OPERATOR_TOKEN: ${STAYREADY_OPERATOR_TOKEN:-local-operator}
+      STAYREADY_SECRET_ID: stayready/local
+      AWS_REGION: ap-northeast-2
+    volumes:
+      - ./tools/local_secret.py:/etc/localstack/init/ready.d/local_secret.py:ro
     healthcheck:
       test:
         - CMD
@@ -63,36 +70,26 @@ services:
         - -c
         - |
           import json, sys, urllib.request
-          with urllib.request.urlopen("http://127.0.0.1:4566/_localstack/health", timeout=3) as response:
-              status = json.load(response)["services"].get("secretsmanager")
-          sys.exit(0 if status in ("available", "running") else 1)
+          def read(path):
+              with urllib.request.urlopen("http://127.0.0.1:4566" + path, timeout=2) as response:
+                  return json.load(response)
+          status = read("/_localstack/health")["services"].get("secretsmanager")
+          ready = read("/_localstack/init/ready")
+          initialized = ready["completed"] and any(
+              script["name"] == "local_secret.py" and script["state"] == "SUCCESSFUL"
+              for script in ready["scripts"]
+          )
+          sys.exit(0 if initialized and status in ("available", "running") else 1)
       interval: 5s
       timeout: 5s
       retries: 12
-  secret-init:
-    image: localstack/localstack:4.12.0
-    depends_on:
-      configure:
-        condition: service_completed_successfully
-      localstack:
-        condition: service_healthy
-    environment:
-      SIM_TOKENS: *tokens
-      STAYREADY_DB_PASSWORD: ${STAYREADY_DB_PASSWORD:-local-stayready}
-      STAYREADY_OPERATOR_TOKEN: ${STAYREADY_OPERATOR_TOKEN:-local-operator}
-      STAYREADY_SECRET_ID: stayready/local
-      AWS_REGION: ap-northeast-2
-      AWS_EC2_METADATA_DISABLED: "true"
-    entrypoint: ["python3", "/init.py"]
-    volumes:
-      - ./tools/local_secret.py:/init.py:ro
   simulator:
     build: ./simulator
     depends_on:
       database:
         condition: service_healthy
-      secret-init:
-        condition: service_completed_successfully
+      localstack:
+        condition: service_healthy
     environment:
       <<: *db
       SIM_NETWORK: compose
@@ -115,8 +112,8 @@ services:
     depends_on:
       simulator:
         condition: service_healthy
-      secret-init:
-        condition: service_completed_successfully
+      localstack:
+        condition: service_healthy
       database:
         condition: service_healthy
     environment:

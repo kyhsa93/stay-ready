@@ -15,7 +15,7 @@ docker compose up --build --wait
 docker compose ps
 ```
 
-MySQL과 LocalStack이 준비되고 secret-init이 성공하면 모의 서비스, 서버와 운영 화면이 차례로 시작합니다. 상시 서비스 다섯 개가 healthy가 되면 [운영 화면](http://127.0.0.1:3000/)에서 서울과 부산을 확인합니다. 아래 명령으로 서버 상태와 Next.js를 거친 지점 조회를 검증합니다.
+MySQL이 준비되고 LocalStack 내부에서 가상 시크릿 등록이 성공하면 모의 서비스, 서버와 운영 화면이 차례로 시작합니다. 상시 서비스 다섯 개가 healthy가 되면 [운영 화면](http://127.0.0.1:3000/)에서 서울과 부산을 확인합니다. 아래 명령으로 서버 상태와 Next.js를 거친 지점 조회를 검증합니다.
 
 ```sh
 curl -fsS http://127.0.0.1:8080/actuator/health
@@ -24,7 +24,7 @@ curl -fsS http://127.0.0.1:3000/api/v1/properties
 
 기본 구성은 내부 가상 PMS·정비·출입·안내 서비스와 연동합니다. 무작위 사건은 생성하지 않습니다. 예제 구성 하나만 사용하며 별도 프로필 선택은 필요하지 않습니다.
 
-**이전 버전에서 `network … not found`가 발생했다면** 같은 프로젝트의 종료된 시뮬레이션 컨테이너가 삭제된 네트워크를 참조할 수 있습니다. 이전에 `-p`를 사용했다면 아래 명령에도 같은 프로젝트명을 지정하세요. `docker compose ps -a`로 정리 대상을 확인한 뒤 한 번만 실행합니다. 같은 프로젝트에서 현재 구성에 없는 컨테이너도 제거하며 데이터 볼륨은 유지합니다.
+**이전 버전의 `secret-init`이 남아 있거나 `network … not found`가 발생했다면** 같은 프로젝트의 종료된 시뮬레이션 컨테이너가 삭제된 네트워크를 참조할 수 있습니다. 이전에 `-p`를 사용했다면 아래 명령에도 같은 프로젝트명을 지정하세요. `docker compose ps -a`로 정리 대상을 확인한 뒤 한 번만 실행합니다. 같은 프로젝트에서 현재 구성에 없는 컨테이너도 제거하며 데이터 볼륨은 유지합니다.
 
 ```sh
 docker compose down --remove-orphans
@@ -127,9 +127,9 @@ docker compose down
 
 ### 서버 시작과 시크릿
 
-정상 기동 시 서버는 Secrets Manager에서 시크릿을 한 번 읽습니다. 설정 변경은 서버를 재시작해야 반영됩니다. 별도 초기화 작업이 기존 값을 조회해 등록하거나 갱신하는 요청은 서버의 조회와 구분합니다. LocalStack 상태 검사는 내부 `/_localstack/health`를 사용하므로 주기적으로 시크릿 목록을 요청하지 않습니다.
+정상 기동 시 서버는 Secrets Manager에서 시크릿을 한 번 읽습니다. 설정 변경은 서버를 재시작해야 반영됩니다. LocalStack의 `ready.d` 훅이 기존 값을 조회해 등록하거나 갱신하는 요청은 서버의 조회와 구분합니다. LocalStack 상태 검사는 내부 `/_localstack/health`와 `/_localstack/init/ready`에서 서비스 준비와 `local_secret.py`의 성공을 확인합니다. 상태 검사에서는 Secrets Manager API를 호출하지 않습니다.
 
-Compose는 호스트 AWS 설정을 사용하지 않습니다. 포트를 공개하지 않는 LocalStack에 [초기화 작업](tools/local_secret.py)이 같은 값이면 새 버전을 만들지 않고 가상 시크릿을 등록합니다. 기존 MySQL 볼륨은 처음 설정한 비밀번호를 계속 사용해야 합니다. 로컬 기본값은 아래와 같습니다.
+Compose는 호스트 AWS 설정을 사용하지 않습니다. 포트를 공개하지 않는 LocalStack에 [초기화 훅](tools/local_secret.py)이 같은 값이면 새 버전을 만들지 않고 가상 시크릿을 등록합니다. 기존 MySQL 볼륨은 처음 설정한 비밀번호를 계속 사용해야 합니다. 로컬 기본값은 아래와 같습니다.
 
 ```json
 {"dbPassword":"local-stayready","tokens":{"both":"local-operator"}}
@@ -143,9 +143,9 @@ Compose는 호스트 AWS 설정을 사용하지 않습니다. 포트를 공개�
 
 DB 주소·포트·이름·사용자는 MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER로 별도 설정합니다. 모의 서비스 연동에는 tokens 안에 worker, pms, housekeeping, access, messaging을 추가합니다. 토큰은 역할마다 서로 다른 값이 필요합니다. Spring 설정 치환을 막기 위해 비밀번호와 토큰에 `${...}` 형식을 사용하지 마세요. [시크릿 계약](docs/design.md#서버-기동-시-시크릿-조회-345)을 참고하세요.
 
-서버는 시작할 때 한 번 조회합니다. LocalStack에서 가상 값을 바꿨다면 `docker compose restart backend`로 다시 읽습니다. 운영자 토큰 변경 시 Next.js도 같은 값으로 설정해야 합니다. 전체 환경을 내렸다가 올리면 초기화 작업이 Compose 입력값으로 다시 등록합니다. 조회 실패 시 서버는 기동을 중단합니다. `docker compose ps -a`와 `docker compose logs backend secret-init`으로 준비 상태와 오류 분류를 확인합니다. 로그나 시크릿 원문은 공유하지 마세요.
+서버는 시작할 때 한 번 조회합니다. LocalStack에서 가상 값을 바꿨다면 `docker compose restart backend`로 다시 읽습니다. 운영자 토큰 변경 시 Next.js도 같은 값으로 설정해야 합니다. 전체 환경을 내렸다가 올리면 초기화 작업이 Compose 입력값으로 다시 등록합니다. 조회 실패 시 서버는 기동을 중단합니다. `docker compose ps -a`와 `docker compose logs backend localstack`으로 준비 상태와 오류 분류를 확인합니다. 로그나 시크릿 원문은 공유하지 마세요.
 
-LocalStack만 재시작하면 메모리의 가상 시크릿이 사라질 수 있습니다. 실행 중인 서버는 시작할 때 읽은 설정을 계속 사용하지만, 이때 서버만 재시작하면 시크릿을 찾지 못해 종료됩니다. 같은 프로젝트와 기존 DB 비밀번호로 아래 명령을 실행하세요. 초기화 작업이 Compose 설정으로 시크릿을 다시 등록하고 기존 DB 볼륨을 유지합니다. LocalStack에서만 바꾼 값은 복원되지 않습니다.
+LocalStack만 재시작해도 컨테이너 내부 훅이 Compose 설정으로 가상 시크릿을 다시 등록합니다. LocalStack에서만 변경한 값은 유지되지 않습니다. 실행 중인 서버는 기존 설정을 계속 사용합니다. 서버를 다시 시작하려면 먼저 LocalStack이 `healthy`인지 확인하세요. 훅이 실패하면 새 서버와 모의 서비스가 시작되지 않습니다. 같은 프로젝트와 기존 DB 비밀번호로 아래 명령을 실행해 상태를 확인하세요.
 
 ```sh
 docker compose up --wait
