@@ -27,3 +27,19 @@ it("알 수 없는 사유는 코드 대신 확인 안내로 표시한다", () =>
     "custom-kindcustom-result사유 확인 필요",
   );
 });
+it("수동 재검사와 실패를 구분한다", () => {
+  const row = meta.args.items[0];
+  render(
+    <Timeline
+      {...meta.args}
+      items={["ready", "failed"].map((result) => ({
+        ...row,
+        kind: "recheck",
+        result,
+      }))}
+    />,
+  );
+  const rows = screen.getAllByRole("listitem");
+  expect(rows[0].textContent).toMatch(/수동 재검사.*준비 완료/);
+  expect(rows[1].textContent).toMatch(/검사.*실패/);
+});

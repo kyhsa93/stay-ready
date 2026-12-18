@@ -40,3 +40,16 @@ def test_scheduled_history(env):
     ready = run(5)
     assert len(ready) == 4 and ready[-1]["result"] == "ready"
     assert run(6) == ready
+
+    env.sql("""INSERT INTO reservation_history
+        (property_id,reservation_id,occurred_at,kind,result,reason)
+        VALUES ('p1','A','2026-12-16 06:30:07','recheck','failed','check-execution-failed')""")
+    before = env.snapshot("readiness_check", "reservation_history")
+    history = call(env, "GET", P + "/reservations/A/history")
+    assert history.status_code == 200
+    checks = [row for row in history.json()["items"] if row["kind"] == "recheck"]
+    assert [(row["result"], row["reason"]) for row in checks] == [
+        ("failed", "check-execution-failed"),
+        ("not-ready", changed[-1]["reason"]),
+    ]
+    assert env.snapshot("readiness_check", "reservation_history") == before

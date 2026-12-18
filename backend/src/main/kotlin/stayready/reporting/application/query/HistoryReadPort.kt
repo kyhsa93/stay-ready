@@ -9,7 +9,7 @@ interface HistoryReadPort {
     fun page(
         propertyId: String,
         reservationId: String,
-        after: Long?,
+        after: String?,
         size: Int,
     ): List<HistoryRecord>
 }

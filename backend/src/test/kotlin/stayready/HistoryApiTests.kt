@@ -83,6 +83,12 @@ class HistoryApiTests {
         base: String,
     ) {
         historyTable(jdbc)
+        eventTables(jdbc)
+        jdbc
+            .execute(
+                "CREATE TABLE readiness_check(property_id VARCHAR(10),reservation_id VARCHAR(10)," +
+                    "trigger_kind VARCHAR(30),finished_at DATETIME(6),verdict VARCHAR(30),status VARCHAR(30))",
+            )
         jdbc.execute("CREATE TABLE arrival(property_id VARCHAR(10),reservation_id VARCHAR(10),reservation_status VARCHAR(16))")
         jdbc.update("INSERT INTO arrival VALUES ('p1','A','cancelled'),('p1','B','confirmed'),('p2','A','confirmed')")
         val mapper = JsonMapper()

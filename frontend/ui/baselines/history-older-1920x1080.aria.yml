@@ -47,7 +47,7 @@
       - list:
         - listitem:
           - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
-          - strong: 재검증
+          - strong: 수동 재검사
           - text: 준비 완료
         - listitem:
           - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/

@@ -30,32 +30,30 @@ const arrival = z.object({
 const check = { id, requestedAt: time };
 const page = <T extends z.ZodType>(item: T) =>
   z.object({ items: z.array(item), nextCursor: id.nullable() });
+const notification = z.object({
+  eventId: id,
+  producer: z.enum(["pms", "housekeeping", "access", "messaging"]),
+  eventType: z.enum([
+    "ReservationChanged",
+    "ReservationCancelled",
+    "AssignmentChanged",
+    "RoomConditionChanged",
+    "AccessGrantPrepared",
+    "AccessGrantRevoked",
+    "GuestNoticeDispatched",
+  ]),
+  receivedAt: time,
+  reservationId: id.nullable(),
+  roomId: id.nullable(),
+  previousRoomId: id.nullish(),
+  cleaned: z.boolean().nullable(),
+  inspected: z.boolean().nullable(),
+  outOfService: z.boolean().nullable(),
+});
 const schemas = {
   PropertyPage: page(z.object({ id, name: id, timeZone: id })),
   NotificationFeed: z.object({
-    items: z
-      .array(
-        z.object({
-          eventId: id,
-          producer: z.enum(["pms", "housekeeping", "access", "messaging"]),
-          eventType: z.enum([
-            "ReservationChanged",
-            "ReservationCancelled",
-            "AssignmentChanged",
-            "RoomConditionChanged",
-            "AccessGrantPrepared",
-            "AccessGrantRevoked",
-            "GuestNoticeDispatched",
-          ]),
-          receivedAt: time,
-          reservationId: id.nullable(),
-          roomId: id.nullable(),
-          cleaned: z.boolean().nullable(),
-          inspected: z.boolean().nullable(),
-          outOfService: z.boolean().nullable(),
-        }),
-      )
-      .max(30),
+    items: z.array(notification).max(30),
   }),
   Summary: z.object({
     localDate: z.iso.date(),
@@ -75,6 +73,7 @@ const schemas = {
   }),
   HistoryPage: page(
     z.object({
+      event: notification.nullish(),
       occurredAt: time,
       kind: id,
       result: id,

@@ -96,8 +96,9 @@ def test_example_approval(run):
             page.goto(origin + detail)
             page.get_by_role("button", name="이력 보기").click()
             history = page.get_by_role("region", name="처리 이력")
-            for stage in ("배정", "회수", "발급", "안내", "재검증"):
+            for stage in ("배정", "회수", "발급", "안내"):
                 expect(history).to_contain_text(stage)
+            expect(history).not_to_contain_text("재검증")
             capture("history")
 
             def between_batches():
