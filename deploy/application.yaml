@@ -5,17 +5,14 @@ metadata:
   namespace: argocd
 spec:
   project: default
-  sources:
-    - repoURL: https://github.com/kyhsa93/stay-ready.git
-      targetRevision: main
-      path: deploy/stay-ready
-      helm:
-        valueFiles:
-          - $images/frontend.yaml
-          - $images/backend.yaml
-    - repoURL: https://github.com/kyhsa93/stay-ready.git
-      targetRevision: gitops
-      ref: images
+  source:
+    repoURL: https://github.com/kyhsa93/stay-ready.git
+    targetRevision: gitops
+    path: chart
+    helm:
+      valueFiles:
+        - ../frontend.yaml
+        - ../backend.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: stay-ready

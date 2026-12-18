@@ -2,10 +2,11 @@ set -euo pipefail
 
 component=$1
 sha=$2
-[[ "$component" == frontend || "$component" == backend ]]
+[[ "$component" == frontend || "$component" == backend || "$component" == chart ]]
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
 git cat-file -e "$sha^{commit}"
 file="$component.yaml"
+if [[ "$component" == chart ]]; then file=chart-revision.json; fi
 blob=$(printf '{"%s":{"image":{"tag":"%s"}}}\n' "$component" "$sha" | git hash-object -w --stdin)
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
@@ -33,8 +34,12 @@ for attempt in 1 2 3 4 5; do
   else
     git read-tree --empty
   fi
+  if [[ "$component" == chart ]]; then
+    git ls-files -z -- chart/ | git update-index --force-remove -z --stdin
+    git read-tree --prefix=chart/ "$sha:deploy/stay-ready"
+  fi
   git update-index --add --cacheinfo "100644,$blob,$file"
-  commit=$(git commit-tree "$(git write-tree)" "$@" -m "chore(gitops): $component 이미지 태그를 $sha 로 갱신")
+  commit=$(git commit-tree "$(git write-tree)" "$@" -m "chore(gitops): $component 리비전을 $sha 로 갱신")
   if git push origin "$commit:refs/heads/gitops"; then exit 0; fi
   sleep "$attempt"
 done
