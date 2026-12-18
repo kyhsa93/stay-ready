@@ -1,5 +1,6 @@
 package stayready.readiness.application.command
 
+import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import stayready.readiness.application.CheckTasks
@@ -43,6 +44,7 @@ class ExecuteCheckCommandHandler(
     private val eventBus: EventBus,
     private val controls: List<CheckControl> = emptyList(),
 ) : CommandHandler<ExecuteCheckCommand, Boolean> {
+    private val log = LoggerFactory.getLogger(javaClass)
     private val policy = ReadinessPolicy()
     private val running = ConcurrentHashMap.newKeySet<String>()
 
@@ -63,35 +65,49 @@ class ExecuteCheckCommandHandler(
         try {
             val work = queue.load(id) ?: return false
             if (!work.current) {
-                fail(work, "superseded")
-                return true
+                return fail(work, "superseded")
             }
             val evidence =
                 try {
                     collect(work)
                 } catch (_: RuntimeException) {
-                    fail(work, "check-execution-failed")
-                    return true
+                    return fail(work, "check-execution-failed")
                 }
             val error = controls.firstNotNullOfOrNull { it.beforeCommit(work) }
-            if (error != null) {
+            return if (error != null) {
                 fail(work, error)
             } else {
-                tx.write {
+                finish(id) {
                     val zone = queue.lockPropertyZone(work.ticket.property)
                     complete(work.copy(zone = zone), evidence)
                 }
             }
-            return true
         } finally {
             running.remove(id)
         }
     }
 
+    private fun finish(
+        id: String,
+        block: () -> Unit,
+    ): Boolean {
+        repeat(3) {
+            try {
+                tx.write(block)
+                return true
+            } catch (error: RuntimeException) {
+                if (!tx.rolledBackByDeadlock(error)) throw error
+            }
+        }
+        log.warn("검사 완료 교착 재시도 한도 도달 checkId={}", id)
+        return false
+    }
+
     private fun fail(
         work: CheckWork,
         reason: String,
-    ) {
+    ) = finish(work.ticket.id) {
+        queue.lockPropertyZone(work.ticket.property)
         commandBus.execute(FinishCheckCommand(work.ticket, clock.instant(), ExecuteCheckResult.Failed(reason)))
     }
 

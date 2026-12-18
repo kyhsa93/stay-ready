@@ -7,6 +7,8 @@ import org.springframework.stereotype.Repository
 import stayready.readiness.application.command.CheckQueue
 import stayready.readiness.application.command.CheckTicket
 import stayready.readiness.application.command.CheckWork
+import java.sql.Timestamp
+import java.time.Clock
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -14,6 +16,7 @@ import java.time.ZoneId
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
 class JdbcCheckQueue(
     private val jdbc: JdbcTemplate,
+    private val clock: Clock = Clock.systemUTC(),
 ) : CheckQueue {
     override fun lockPropertyZone(property: String): ZoneId =
         ZoneId.of(jdbc.queryForObject("SELECT time_zone FROM property WHERE property_id=? FOR SHARE", String::class.java, property))
@@ -41,14 +44,17 @@ class JdbcCheckQueue(
             } else {
                 arrayOf(cursor.first, cursor.first, cursor.second, end.first, end.first, end.second)
             }
-        val select = "SELECT requested_at,check_id FROM readiness_check WHERE status='pending' AND trigger_kind <> 'scheduled' "
+        val cutoff = Timestamp.from(clock.instant().minusSeconds(60))
+        val select =
+            "SELECT requested_at,check_id FROM readiness_check WHERE status='pending' " +
+                "AND (trigger_kind <> 'scheduled' OR requested_at <= ?) "
         val mapper = RowMapper { rs, _ -> rs.getObject(1, LocalDateTime::class.java) to rs.getString(2) }
-        val page = jdbc.query(select + boundary + "ORDER BY requested_at,check_id LIMIT 100", mapper, *args)
+        val page = jdbc.query(select + boundary + "ORDER BY requested_at,check_id LIMIT 100", mapper, cutoff, *args)
         val limit =
             if (page.size < 100) {
                 null
             } else {
-                end ?: jdbc.query(select + "ORDER BY requested_at DESC,check_id DESC LIMIT 1", mapper).firstOrNull()
+                end ?: jdbc.query(select + "ORDER BY requested_at DESC,check_id DESC LIMIT 1", mapper, cutoff).firstOrNull()
             }
         through = limit?.takeUnless { it == page.last() }
         after = through?.let { page.last() }

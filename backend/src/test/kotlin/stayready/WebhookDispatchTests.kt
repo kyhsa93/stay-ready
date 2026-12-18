@@ -66,6 +66,7 @@ class WebhookDispatchTests {
                 "notice_id VARCHAR(128),requested_at DATETIME(6),finished_at DATETIME(6),status VARCHAR(20),verdict VARCHAR(20)," +
                 "error_code VARCHAR(128),superseded_by VARCHAR(128),UNIQUE(property_id,reservation_id,generation))",
         )
+        jdbc.execute("CREATE INDEX readiness_pending ON readiness_check(status,requested_at,check_id)")
         jdbc.execute("ALTER TABLE arrival ADD room_id VARCHAR(10), ADD check_in_date DATE")
         for ((property, id, room, day, status) in listOf(
             listOf("p", "A", "101", "16", "confirmed"),

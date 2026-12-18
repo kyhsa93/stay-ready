@@ -22,12 +22,24 @@ class JdbcImpactedArrivals(
             return jdbc
                 .queryForList(
                     "SELECT reservation_id FROM arrival WHERE property_id=? AND check_in_date=? AND room_id=? " +
-                        "AND reservation_status='confirmed' ORDER BY reservation_id FOR UPDATE",
+                        "AND reservation_status='confirmed' ORDER BY reservation_id",
                     String::class.java,
                     property,
                     day,
                     fact.sourceId,
                 ).requireNoNulls()
+                .filter { reservation ->
+                    jdbc
+                        .queryForList(
+                            "SELECT 1 FROM arrival WHERE property_id=? AND reservation_id=? AND check_in_date=? " +
+                                "AND room_id=? AND reservation_status='confirmed' FOR UPDATE",
+                            Int::class.java,
+                            property,
+                            reservation,
+                            day,
+                            fact.sourceId,
+                        ).isNotEmpty()
+                }
         }
         if (fact.event.producer == "pms" && fact.refresh == RefreshSourceResult.Versioned) {
             return jdbc
@@ -52,7 +64,8 @@ class JdbcImpactedArrivals(
         if (targets.isEmpty() || fact.event.eventType !in setOf("GuestNoticeDispatched", "AccessGrantPrepared")) return targets
         val pending =
             jdbc.queryForList(
-                "SELECT c.notice_id FROM readiness_check c JOIN arrival a USING(property_id,reservation_id) " +
+                "SELECT c.notice_id FROM readiness_check c IGNORE INDEX (readiness_pending) " +
+                    "JOIN arrival a USING(property_id,reservation_id) " +
                     "WHERE c.property_id=? AND c.reservation_id=? AND c.assignment_version=a.assignment_version " +
                     "AND c.trigger_kind='final' AND c.status='pending' FOR UPDATE",
                 String::class.java,
