@@ -2,7 +2,7 @@ imagePullSecrets: []
 frontend:
   image:
     repository: ghcr.io/kyhsa93/stay-ready-frontend
-    tag: "47a798c39132d1f9e3513c1d3021eac100a0e796"
+    tag: "2cfc7032948d18a9955601b31183a9ddc33b6f89"
   operatorSecret: stayready-operator
   resources: {}
 backend:
