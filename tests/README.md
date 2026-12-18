@@ -87,6 +87,17 @@ SC-02·06·11·13·30의 정상 및 위반 예시는 `python -B -m pytest tests/
 
 루트에서 `python -B -m pytest tests/operator_ui/test_visual_coverage.py -q`를 실행한다. [화면 검토 기준](../docs/ui-review.md)의 여섯 크기마다 제품 PNG 크기와 ARIA 상태를 대조한다. SC-01·AC-01은 정상·조회 중·빈 목록·조회 실패·긴 예약 문구(예약을 포함한 ARIA 한 줄 64자 이상)·200건 목록, SC-02·AC-02는 긴급 필터와 승인 모달, SC-03·AC-03은 승인 충돌, SC-08·AC-08은 후보 없음을 확인한다. 예제 전용 fixture- 파일은 제품 기준으로 세지 않는다. 실제 화면과의 픽셀·ARIA 비교 및 배치 검사는 frontend/에서 `npm run ui`로 수행한다.
 
+## 정기 검사와 긴 처리 이력 (#478)
+
+SC-11·AC-11의 [검사 이력](e2e/test_history_checks.py)은 가상 시각을 1초씩 전진시키고 별도 이벤트를 유발하는 발송·구독을 보류한다. 정기 검사 때 같은 결과의 중복만 생략하고 미준비 사유 변경·수동 검사·준비 완료 전환을 기록해야 한다. [목록 검사](history_scroll.py)는 서울 SAMPLE-1203 상세에서 이력 응답만 50건과 10건으로 대체한다. 여섯 크기에서 키보드로 마지막 항목에 도달하고 더 보기 전후에 문서 높이가 같아야 한다.
+
+저장소 루트에서 HTTP 인수 환경과 기본 Compose 예제를 각각 준비한다. 화면 검사에는 Python Playwright와 Chromium이 필요하다.
+
+```sh
+bash tools/e2e/run.sh -k test_scheduled_history
+HISTORY_ORIGIN=http://127.0.0.1:3000 python -B -m pytest -q tests/history_scroll.py
+```
+
 ## 예약 이력 사전 검증 (#290)
 
 [U05 예시](operator_ui/test_history.py)는 SC-02·04·06·26 → AC-02·04·06·26의 최신순 시각·결과, 커서, 회수 미확인과 후속 보류, 취소 전 이력, 유실 후 작업별 성공 1회와 독립 재조회를 검사한다. 루트에서 `python -B -m pytest tests/operator_ui/test_history.py -q` 정상 9건 통과, `SR_SAMPLE=invalid python -B -m pytest tests/operator_ui/test_history.py -q` 위반 9건 실패를 기대한다. 정적 예시이며 실제 타임라인과 다음 페이지 버튼의 접근성은 구현 후 확인한다.

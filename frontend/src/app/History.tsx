@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type StayReady, useOperatorQuery } from "@/shared/api";
 import { Button, Badge } from "@/shared/ui";
 import { reasonLabel, reasonList } from "./reasons";
@@ -104,8 +104,9 @@ function Page({
   propertyId,
   reservationId,
   timeZone,
+  focusList,
   cursors = [],
-}: Props & { cursors?: string[] }) {
+}: Props & { focusList: () => void; cursors?: string[] }) {
   const [expanded, setExpanded] = useState(false);
   const cursor = cursors.at(-1);
   const { state, refresh } = useOperatorQuery({
@@ -141,17 +142,55 @@ function Page({
         (expanded ? (
           <Page
             key={nextCursor}
+            focusList={focusList}
             propertyId={propertyId}
             reservationId={reservationId}
             timeZone={timeZone}
             cursors={[...cursors, nextCursor]}
           />
         ) : (
-          <Button variant="secondary" onClick={() => setExpanded(true)}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              focusList();
+              setExpanded(true);
+            }}
+          >
             이전 기록 더 보기
           </Button>
         ))}
     </>
+  );
+}
+function HistoryList(props: Props) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const [scrollable, setScrollable] = useState(false);
+  useEffect(() => {
+    const list = viewport.current;
+    if (!list || !content.current) return;
+    const observer = new ResizeObserver(() => {
+      setScrollable(list.scrollHeight > list.clientHeight);
+    });
+    observer.observe(list);
+    observer.observe(content.current);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div
+      ref={viewport}
+      className={styles.viewport}
+      role={scrollable ? "group" : undefined}
+      aria-label={scrollable ? "처리 이력 목록" : undefined}
+      tabIndex={scrollable ? 0 : -1}
+    >
+      <div ref={content} className={styles.content}>
+        <Page
+          {...props}
+          focusList={() => viewport.current?.focus({ preventScroll: true })}
+        />
+      </div>
+    </div>
   );
 }
 export function History({
@@ -173,7 +212,7 @@ export function History({
             {open ? "이력 닫기" : "이력 보기"}
           </Button>
         </div>
-        {open && <Page {...props} />}
+        {open && <HistoryList {...props} />}
       </section>
     </div>
   );

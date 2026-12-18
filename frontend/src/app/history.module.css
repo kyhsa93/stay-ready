@@ -9,7 +9,21 @@
   overflow-wrap: anywhere;
   align-self: start;
 }
-.panel [role],
+.viewport {
+  max-height: min(32rem, 65svh);
+  overflow-y: auto;
+}
+.viewport:focus-visible {
+  outline: 3px solid var(--sr-action);
+  outline-offset: 2px;
+}
+.content {
+  display: flow-root;
+}
+.content button:focus-visible {
+  outline-offset: -3px;
+}
+.content [role],
 .rows + button,
 .panel [role] + button {
   margin-top: 16px;

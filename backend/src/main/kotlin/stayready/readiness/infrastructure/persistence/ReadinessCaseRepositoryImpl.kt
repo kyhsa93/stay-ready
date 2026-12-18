@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository
 import stayready.readiness.application.event.CheckConcludedEvent
 import stayready.readiness.domain.CheckBasis
 import stayready.readiness.domain.CheckFindings
+import stayready.readiness.domain.CheckStatus
 import stayready.readiness.domain.CheckWindow
 import stayready.readiness.domain.FinishedCheck
 import stayready.readiness.domain.OpenProblem
@@ -113,9 +114,9 @@ class ReadinessCaseRepositoryImpl(
         id: String,
         generation: Long,
     ) = jdbc
-        .queryForList(
-            "SELECT status FROM readiness_check WHERE check_id=? AND property_id=? AND reservation_id=? AND generation=? FOR UPDATE",
-            String::class.java,
+        .query(
+            "SELECT status,trigger_kind FROM readiness_check WHERE check_id=? AND property_id=? AND reservation_id=? AND generation=? FOR UPDATE",
+            { row, _ -> CheckStatus(row.getString("status"), row.getString("trigger_kind") == "scheduled") },
             id,
             property,
             reservation,
@@ -230,7 +231,10 @@ class ReadinessCaseRepositoryImpl(
             check.id,
         )
         check.findings?.let { storeEvidence(property, reservation, check, it) }
-        events.publish(CheckConcludedEvent(property, reservation, check.at, check.conclusion.result, check.conclusion.reason))
+        events
+            .publish(
+                CheckConcludedEvent(property, reservation, check.at, check.conclusion.result, check.conclusion.reason, check.scheduled),
+            )
     }
 
     private fun storeEvidence(

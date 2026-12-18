@@ -5,12 +5,15 @@ import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.mysql.MySQLContainer
+import stayready.readiness.application.event.CheckConcludedEvent
+import stayready.reporting.application.event.CheckConcludedEventHandler
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -32,8 +35,46 @@ class HistoryApiTests {
                     val jdbc = app.getBean(JdbcTemplate::class.java)
                     val port = requireNotNull((app as ServletWebServerApplicationContext).webServer).port
                     HttpClient.newHttpClient().use { exercise(jdbc, it, "http://127.0.0.1:$port/api/v1/properties") }
+                    checkHistory(jdbc, app.getBean(CheckConcludedEventHandler::class.java))
                 }
         }
+    }
+
+    private fun checkHistory(
+        jdbc: JdbcTemplate,
+        handler: CheckConcludedEventHandler,
+    ) {
+        val first = CheckConcludedEvent("p1", "C", Instant.parse("2026-12-16T06:35:00Z"), "ready", null, true)
+        handler.handle(first)
+        handler.handle(first.copy(property = "p2"))
+        handler.handle(first.copy(reservation = "D"))
+        jdbc
+            .update(
+                "INSERT INTO reservation_history(property_id,reservation_id,occurred_at,kind,result) VALUES ('p1','C',?, 'other','pending')",
+                java.sql.Timestamp.from(first.at),
+            )
+        handler.handle(first)
+        handler.handle(first.copy(scheduled = false))
+        for (result in listOf("failed", "superseded")) {
+            repeat(2) { handler.handle(first.copy(result = result)) }
+            repeat(2) { handler.handle(first) }
+        }
+        assertEquals(
+            listOf("ready", "ready", "failed", "failed", "ready", "superseded", "superseded", "ready"),
+            jdbc
+                .queryForList(
+                    "SELECT result FROM reservation_history WHERE property_id='p1' AND reservation_id='C' AND kind='recheck' ORDER BY history_id",
+                    String::class.java,
+                ),
+        )
+        assertEquals(
+            2,
+            jdbc
+                .queryForObject(
+                    "SELECT COUNT(*) FROM reservation_history WHERE (property_id='p2' AND reservation_id='C') OR reservation_id='D'",
+                    Int::class.java,
+                ),
+        )
     }
 
     private fun exercise(
