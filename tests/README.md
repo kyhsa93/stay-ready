@@ -2,6 +2,10 @@
 
 [시나리오](../docs/scenarios.md)의 지점 가, 2026-12-16 16시 입실, 객실 1203·1205호를 사용한다. 사건 시각과 변형 순서는 해당 행을 따른다. 준비 정책은 [요구사항](../docs/requirements.md), 관측 지점은 [설계](../docs/design.md)를 참조한다.
 
+## B등급 대체 객실과 승인 후 순환 (#499)
+
+SC-61·TC-61·AC-61은 `python -B -m pytest -q --tb=short tests/e2e/test_spare_rooms.py`로 확인한다. 신규·기존 당일 예제에서 서울 1318호·부산 919호의 등급·정비·빈 배정과 비예제 보존을 확인한다. 모의 원본에 승인 배정·권한·안내를 기록한 후 재등록과 다음 다섯 사건 단계를 실행해 배정 보존, 지점별 활성 예약 20건과 외부 사건 7종을 확인한다. 별도 Compose 검사 `RUN_PROFILE_CHECK=1 python -B -m pytest -q tests/example_upgrade.py`는 예제 40건과 객실 43개를 대조한다.
+
 ## 모의 외부 이벤트와 알림 센터 (#480·#492)
 
 SC-58·TC-58·AC-58은 [U12 검사](e2e/test_notifications.py)와 [Compose 실습 검사](example_notifications.py)의 test_live_notifications로 확인한다. 첫 검사는 지점 권한, 빈 응답, 내부 이벤트 제외, 수신 시각 동률 정렬과 최신 30건의 공개 필드를 확인한다. 두 번째 검사는 임시 프로젝트에서 서울·부산 각각 활성 20건, 약 100초 주기의 발신·수신 버전과 지점별 U12 최근 30건을 대조한다. 두 지점의 알림 센터에서 외부 이벤트 7종과 정비 4상태를 확인하고 수리, 교환 전 권한 회수와 새 배정의 발급·안내, 취소·보충 원본을 검사한다. 모바일 너비에서 운영자가 키보드로 센터를 열어 모두 읽은 후 다음 알림이 자동으로 도착하는지 확인하고 재기동 후 예약 건수를 다시 확인한다.
@@ -435,6 +439,8 @@ SC-11·36·41 / AC-11·36·41에서 `python -B -m pytest tests/secret_startup.py
 - 지점 제한 계정과 웹훅 발신자 회귀는 `bash tools/e2e/run.sh -k 'test_u01_properties or test_webhook_validation'`로 별도 확인한다.
 
 ### 서버 종료와 재시작 복구 #270
+
+SC-60·AC-60·TC-60 모의 출입 서비스 검사는 Docker와 E2E 의존성이 있는 환경에서 `python -B -m pytest -q tests/e2e/test_access_reissue.py`로 실행한다. 동일 배정의 권한 회수 후 동시 재발급, 과거 키 재전송, 재회수 후 새 권한 발급과 회수 이력 보존을 확인한다.
 
 SC-05·AC-05의 추가 검사다. JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.ShutdownTests`를 실행한다. 가상 작업 2개 중 하나는 종료 신호 후 250ms에 신규 인계 거부와 HTTP·DB 자원 생존을 확인하고 다른 하나는 WORKFLOW_SHUTDOWN_GRACE_MS=750 이후 인터럽트를 관찰한다. 측정값은 Gradle 테스트 XML의 shutdown interrupt ms에 남는다.
 
