@@ -7,6 +7,7 @@ import stayready.dispatch.application.Command
 import stayready.dispatch.application.Outcome
 import stayready.dispatch.application.command.ActiveOperationLock
 import stayready.dispatch.application.command.MatchConfirmationResult
+import stayready.dispatch.application.restores
 import stayready.shared.http.application.fieldText
 import stayready.shared.http.application.version
 import tools.jackson.databind.JsonNode
@@ -58,7 +59,7 @@ class ConfirmationMatcher(
                     ) {
                         return null
                     }
-                    if (!revoke && room.asString() != command.target) return null
+                    if (!revoke && room.asString() != command.target && !command.restores(room.asString())) return null
                     listOf("grantId")
                 }
 

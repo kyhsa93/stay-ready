@@ -15,7 +15,9 @@ class CancelRoomChangesCommandHandler(
     override fun execute(command: CancelRoomChangesCommand) {
         arrivalLock.withArrivalLock(command.property, command.reservation) {
             for (change in changes.findRoomChanges(command.property, command.reservation)) {
-                if (change.cancel(command.at)) changes.saveRoomChange(change)
+                val repaired = command.repaired
+                if (repaired != null && (change.id !in repaired.openChanges || change.originalRoom != repaired.review.room)) continue
+                if (change.cancel(command.at, repaired?.review?.generation)) changes.saveRoomChange(change)
             }
         }
     }

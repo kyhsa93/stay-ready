@@ -663,8 +663,8 @@ class CheckExecutorTests {
             assertEquals("101", saved.originalRoom)
             assertEquals(0L, saved.version)
             jdbc.update("UPDATE change_case SET row_version=row_version+1 WHERE change_id=?", saved.id)
-            assertTrue(saved.cancel(start))
-            assertFalse(saved.cancel(start))
+            assertTrue(saved.cancel(start, null))
+            assertFalse(saved.cancel(start, null))
             assertEquals("cancelled", saved.transitions.single().result)
             val stale = assertFailsWith<RuntimeException> { changes.saveRoomChange(saved) }
             assertTrue(generateSequence<Throwable>(stale) { it.cause }.any { it is OptimisticLockException })

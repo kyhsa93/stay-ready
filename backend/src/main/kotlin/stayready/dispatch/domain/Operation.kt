@@ -4,6 +4,11 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
+fun recoveryTarget(
+    room: String,
+    changeId: String,
+) = "restore-" + UUID.nameUUIDFromBytes(("${changeId.length}:$changeId$room").toByteArray())
+
 data class OperationRequest(
     val property: String,
     val reservation: String,
@@ -14,7 +19,11 @@ data class OperationRequest(
     val changeId: String?,
     val generation: Long?,
 ) {
-    internal fun allowedBy(arrival: OperationBasis) = arrival.permits(kind, basis, target, generation)
+    internal fun allowedBy(arrival: OperationBasis): Boolean {
+        val room = arrival.room
+        val recovered = kind == "access-grant" && room != null && changeId != null && target == recoveryTarget(room, changeId)
+        return arrival.permits(kind, basis, if (recovered) requireNotNull(room) else target, generation)
+    }
 }
 
 internal data class OperationState(

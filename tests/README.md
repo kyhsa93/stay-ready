@@ -675,3 +675,16 @@ SC/AC-02~06에서 지점별 시간대 조회와 예약별 잠금을 함께 사�
 ### TC-59 정기 검사 교착 복구 (#493)
 
 SC-59·AC-59는 E2E 실행 환경에서 `python -B -m pytest -q --tb=short tests/e2e/test_check_deadlock.py`로 재현한다. MySQL 트리거로 완료 쓰기에 1213을 1회 또는 3회 주입하고 롤백해도 증가하는 InnoDB AUTO_INCREMENT 값으로 시도 횟수를 확인한다. 실제 잠금 순환을 강제하지 않는다. 기동 전에 저장한 최신·구세대 검사 및 59초 된 검사로 재개 경계를 대조한다.
+
+### TC-60 원객실 수리와 권한 복구 (#498)
+
+SC-60·AC-60은 E2E 실행 환경에서 `python -B -m pytest -q --tb=short tests/e2e/test_room_recovery.py`로 확인한다. 후보 없음과 재고장, 검수 지연, 중복 수신, 회수 지연, 수리와 승인 선후를 재현한다. 상세 API의 사유와 변경 상태를 실제 모의 배정·안내·권한 원장 및 처리 이력과 대조한다. 동일 배정 재발급은 #500 계약을 사용한다.
+
+E2E test foundation CI에서 TC-60·61을 함께 실행한다. 로컬에서도 JDK 21과 Docker로 같은 검사를 실행할 수 있다.
+
+```sh
+(cd backend && bash gradlew bootJar)
+export E2E_START_COMMAND="python -B -m tools.e2e.stack"
+export E2E_CONTROL_COMMAND="python -B -m tools.e2e.control"
+python -B -m pytest -q --tb=short tests/e2e/test_room_recovery.py tests/e2e/test_access_reissue.py tests/e2e/test_spare_rooms.py
+```

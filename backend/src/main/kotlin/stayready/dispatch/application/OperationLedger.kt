@@ -1,6 +1,7 @@
 package stayready.dispatch.application
 
 import stayready.dispatch.application.command.ActiveOperationLock
+import stayready.dispatch.domain.recoveryTarget
 import java.time.Instant
 
 data class Command(
@@ -13,6 +14,13 @@ data class Command(
     val changeId: String? = null,
     val generation: Long? = null,
 )
+
+fun Command.restores(room: String) = kind == "access-grant" && changeId != null && target == recoveryTarget(room, changeId)
+
+fun recoveryReference(
+    room: String,
+    changeId: String,
+) = recoveryTarget(room, changeId)
 
 data class Attempt(
     val key: String,

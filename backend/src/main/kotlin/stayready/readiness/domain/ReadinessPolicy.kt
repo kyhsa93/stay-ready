@@ -28,6 +28,7 @@ class ReadinessPolicy(
         now: Instant,
         zone: ZoneId,
         expectedNotice: String? = null,
+        revoking: Boolean = false,
     ): Assessment {
         val conditions = mutableMapOf<String, Condition>()
 
@@ -109,6 +110,7 @@ class ReadinessPolicy(
         fresh("access", evidence.grants)?.let { grants ->
             val issue =
                 when {
+                    revoking -> "previous-grant-not-revoked"
                     grants.value.any { it.assignmentVersion != version && it.status != "revoked" } -> "previous-grant-not-revoked"
                     grants.value.any { it.roomId != room && it.status != "revoked" } -> "grant-room-mismatch"
                     grants.value.none { it.assignmentVersion == version && it.roomId == room && it.status == "active" } -> "grant-missing"

@@ -311,9 +311,25 @@ class RoomChange private constructor(
         return true
     }
 
-    fun cancel(at: Instant): Boolean {
+    fun cancel(
+        at: Instant,
+        repairedGeneration: Long?,
+    ): Boolean {
+        if (repairedGeneration != null) {
+            if (stage != ChangeStage.REVIEW &&
+                !(
+                    stage == ChangeStage.BLOCKED &&
+                        blockedReason in setOf("no-eligible-room", "candidate-source-unknown")
+                )
+            ) {
+                return false
+            }
+            if (children.any { it.status == "approved" } || confirmedAssignmentVersion != null) return false
+            lastAppliedGeneration = repairedGeneration
+        }
         if (stage == ChangeStage.COMPLETED || stage == ChangeStage.CANCELLED) return false
-        children.replaceAll { if (it.status == "pending") it.invalidate("reservation-cancelled") else it }
+        val reason = if (repairedGeneration == null) "reservation-cancelled" else "original-room-restored"
+        children.replaceAll { if (it.status == "pending") it.invalidate(reason) else it }
         stage = ChangeStage.CANCELLED
         blockedReason = null
         updatedAt = at

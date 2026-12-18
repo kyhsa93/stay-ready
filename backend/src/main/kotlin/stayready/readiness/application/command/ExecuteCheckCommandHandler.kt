@@ -43,6 +43,7 @@ class ExecuteCheckCommandHandler(
     private val notices: NoticeSource,
     private val eventBus: EventBus,
     private val controls: List<CheckControl> = emptyList(),
+    private val revocations: GrantRevocationState? = null,
 ) : CommandHandler<ExecuteCheckCommand, Boolean> {
     private val log = LoggerFactory.getLogger(javaClass)
     private val policy = ReadinessPolicy()
@@ -173,7 +174,12 @@ class ExecuteCheckCommandHandler(
             val blocked = queue.blockedReason(ticket)
             val now = clock.instant()
             val expectedNotice = work.noticeId.takeIf { evidence.reservation?.value?.assignmentVersion == ticket.assignmentVersion }
-            val assessment = policy.assess(evidence, now, work.zone, expectedNotice)
+            val revoking =
+                evidence.grants?.value.orEmpty().any {
+                    it.status == "active" && it.assignmentVersion == ticket.assignmentVersion &&
+                        revocations?.revoking(ticket, it.grantId) == true
+                }
+            val assessment = policy.assess(evidence, now, work.zone, expectedNotice, revoking)
             val checkIn =
                 evidence.reservation?.value?.checkInAt?.takeUnless {
                     assessment.conditions.getValue("reservation").status == "unknown"
