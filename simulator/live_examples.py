@@ -151,18 +151,18 @@ def condition(db, row, state, key, now):
                      data=dict(roomId=room, cleaned=clean, inspected=inspected, outOfService=broken)))
 
 
-def reservation_event(db, row, kind, now, **details):
+def reservation_event(db, row, kind, now, event_id=None, **details):
     rid = row["reservation_id"]
     version = row["reservation_version"] + 1
     data = dict(reservationId=rid, reservationVersion=version,
                 checkInDate=row["check_in_date"].isoformat(),
                 checkOutDate=row["check_out_date"].isoformat(), **details)
     enqueue(db, dict(producer="pms", eventType=kind, schemaVersion=1,
-                     eventId=f"live-{rid}-{version}", sourceId=rid, sourceVersion=version,
+                     eventId=event_id or f"live-{rid}-{version}", sourceId=rid, sourceVersion=version,
                      propertyId=row["property_id"], occurredAt=now.isoformat(), data=data))
 
 
-def update_booking(db, row, now, cancel=False):
+def update_booking(db, row, now, cancel=False, event_id=None):
     check_in = row["check_in_at"]
     status = "cancelled" if cancel else "confirmed"
     if not cancel:
@@ -171,7 +171,7 @@ def update_booking(db, row, now, cancel=False):
                   reservation_version=reservation_version+1,observed_at=UTC_TIMESTAMP(6)
                   WHERE property_id=%s AND reservation_id=%s""",
                (status, check_in, row["property_id"], row["reservation_id"]))
-    reservation_event(db, row, "ReservationCancelled" if cancel else "ReservationChanged", now,
+    reservation_event(db, row, "ReservationCancelled" if cancel else "ReservationChanged", now, event_id=event_id,
                       status=status, checkInAt=check_in.replace(tzinfo=timezone.utc).isoformat())
 
 
@@ -240,7 +240,7 @@ def cycle_room(db, prop, room):
                   WHERE a.property_id=%s AND a.room_id=%s AND m.status='confirmed' LIMIT 1 FOR UPDATE""",
                (prop, room))
     if db.fetchone():
-        raise OperationConflict("승인 후 다른 예약에 배정된 객실입니다")
+        return None
     return original
 
 
@@ -252,7 +252,7 @@ def change(runtime, prop):
         if not db.fetchone():
             return
         prefix = f"cycle-{prop}-"
-        db.execute("""SELECT event_id FROM event_outbox WHERE producer='housekeeping'
+        db.execute("""SELECT event_id FROM event_outbox WHERE producer IN ('housekeeping','pms')
                       AND event_id LIKE %s ORDER BY event_id DESC LIMIT 1""", (prefix + "%",))
         last = db.fetchone()
         suffix = last["event_id"][len(prefix):] if last else "000000000000"
@@ -269,10 +269,13 @@ def change(runtime, prop):
         if not seed or seed["check_in_date"] != today:
             return
         room = cycle_room(db, prop, rooms[0])
-        condition(db, room, STATES[step], f"{prefix}{count + 1:012}", now)
-        if step == 1:
-            update_booking(db, example(db, prop, rooms[3], {"SAMPLE-" + rooms[3]}), now)
-        elif step == 2:
+        key = f"{prefix}{count + 1:012}"
+        if room is not None:
+            condition(db, room, STATES[step], key, now)
+        if step == 1 or room is None:
+            booking = example(db, prop, rooms[3], {"SAMPLE-" + rooms[3]})
+            update_booking(db, booking, now, event_id=key if room is None else None)
+        if step == 2:
             swap(db, prop, (rooms[1], rooms[4]), now)
         elif step == 4:
             rid = "SAMPLE-" + rooms[2] + (f"-{cycle}" if cycle else "")

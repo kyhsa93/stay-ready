@@ -92,4 +92,30 @@ def test_cycle_after_approval(env):
             AND g.revoked_at IS NULL AND g.assignment_version=2 AND n.status='succeeded'""",
             (prop, rid)) == [dict(room_id=spare)]
         assert len(env.sql("SELECT * FROM mock_reservation WHERE property_id=%s AND status='confirmed'", (prop,))) == 20
+        occupant = "SAMPLE-" + str(int(original) + 5)
+        with runtime.transaction() as db:
+            db.execute("UPDATE mock_room_condition SET cleaned=1,inspected=1,out_of_service=0,"
+                       "source_version=source_version+1 WHERE property_id=%s AND room_id=%s", (prop, original))
+            db.execute("SELECT * FROM mock_reservation WHERE property_id=%s AND reservation_id=%s FOR UPDATE",
+                       (prop, occupant))
+            pms.replace_assignment(db, db.fetchone(), original, "approved")
+        protected = """SELECT m.*,a.*,c.* FROM mock_reservation m JOIN mock_assignment a
+                       USING(property_id,reservation_id) JOIN mock_room_condition c USING(property_id,room_id)
+                       WHERE m.property_id=%s AND m.reservation_id=%s"""
+        before = env.sql(protected, (prop, occupant))
+        assert len(before) == 1 and before[0]["room_id"] == original
+        for restart in (False, True):
+            if restart:
+                expand(env)
+                runtime = Runtime(env.variables)
+                runtime.start = datetime.now(timezone.utc)
+            prior = {e["event_id"] for e in env.sql(events, (prop,))}
+            for _ in range(5):
+                live_examples.change(runtime, prop)
+                assert env.sql(protected, (prop, occupant)) == before
+            assert {e["event_type"] for e in env.sql(events, (prop,)) if e["event_id"] not in prior} >= {
+                "ReservationChanged", "ReservationCancelled", "AssignmentChanged",
+                "AccessGrantPrepared", "AccessGrantRevoked", "GuestNoticeDispatched",
+            }
+            assert len(env.sql("SELECT * FROM mock_reservation WHERE property_id=%s AND status='confirmed'", (prop,))) == 20
     assert not available(env)
