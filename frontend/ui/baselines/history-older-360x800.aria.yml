@@ -43,38 +43,39 @@
   - region "처리 이력":
     - heading "처리 이력" [level=2]
     - button "이력 닫기" [expanded]
-    - list:
-      - listitem:
-        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
-        - strong: 재검증
-        - text: 준비 완료
-      - listitem:
-        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
-        - strong: 안내
-        - text: 성공
-      - listitem:
-        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
-        - strong: 발급
-        - text: 성공
-      - listitem:
-        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
-        - strong: 회수
-        - text: 성공
-      - listitem:
-        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
-        - strong: 배정
-        - text: 성공
-    - list:
-      - listitem:
-        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
-        - strong: 대체 객실
-        - text: /승인 \d+호/
-      - listitem:
-        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
-        - strong: 대체 객실
-        - text: /추천 \d+호/
-      - listitem:
-        - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
-        - strong: 객실 변경
-        - text: 검토 중 시설 고장
+    - group "처리 이력 목록":
+      - list:
+        - listitem:
+          - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+          - strong: 재검증
+          - text: 준비 완료
+        - listitem:
+          - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+          - strong: 안내
+          - text: 성공
+        - listitem:
+          - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+          - strong: 발급
+          - text: 성공
+        - listitem:
+          - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+          - strong: 회수
+          - text: 성공
+        - listitem:
+          - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+          - strong: 배정
+          - text: 성공
+      - list:
+        - listitem:
+          - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+          - strong: 대체 객실
+          - text: /승인 \d+호/
+        - listitem:
+          - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+          - strong: 대체 객실
+          - text: /추천 \d+호/
+        - listitem:
+          - time: /\d+\. \d+\. \d+\. \d+:\d+:\d+/
+          - strong: 객실 변경
+          - text: 검토 중 시설 고장
 - alert

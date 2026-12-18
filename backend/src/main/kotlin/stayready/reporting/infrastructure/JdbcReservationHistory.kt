@@ -14,9 +14,23 @@ class JdbcReservationHistory(
     private val jdbc: JdbcTemplate,
     private val arrivalLock: ArrivalLock,
 ) : HistoryProjection {
-    override fun appendCheck(entry: HistoryRow) {
+    override fun appendCheck(
+        entry: HistoryRow,
+        skipUnchanged: Boolean,
+    ) {
+        if (skipUnchanged && entry.sameAsLastCheck()) return
         entry.append(Timestamp.from(entry.occurredAt))
     }
+
+    private fun HistoryRow.sameAsLastCheck(): Boolean =
+        jdbc
+            .query(
+                "SELECT result,reason FROM reservation_history WHERE property_id=? AND reservation_id=? " +
+                    "AND kind='recheck' ORDER BY occurred_at DESC,history_id DESC LIMIT 1 FOR UPDATE",
+                { row, _ -> row.getString("result") == result && row.getString("reason") == reason },
+                propertyId,
+                reservationId,
+            ).singleOrNull() == true
 
     override fun record(entry: HistoryRow): Boolean =
         with(entry) {

@@ -9,4 +9,5 @@ data class CheckConcludedEvent(
     val at: Instant,
     val result: String,
     val reason: String?,
+    val scheduled: Boolean,
 ) : Event

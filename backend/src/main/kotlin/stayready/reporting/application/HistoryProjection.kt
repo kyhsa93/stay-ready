@@ -21,5 +21,8 @@ data class HistoryRow(
 interface HistoryProjection {
     fun record(entry: HistoryRow): Boolean
 
-    fun appendCheck(entry: HistoryRow)
+    fun appendCheck(
+        entry: HistoryRow,
+        skipUnchanged: Boolean,
+    )
 }

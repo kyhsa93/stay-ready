@@ -86,3 +86,46 @@ test("현재 입실 대상에서 제외된 예약도 U05로 취소 전 기록을
   ]);
   await expect(page.getByText("준비 조건")).toHaveCount(0);
 });
+
+test("긴 처리 이력에서 키보드로 다음 페이지를 열고 영역을 벗어난다", async ({
+  page,
+}) => {
+  await mockProperties(page);
+  await mockHistory(page, "recent");
+  await page.route("**/reservations/A/history**", async (route) => {
+    const next = new URL(route.request().url()).searchParams.has("cursor");
+    const items = Array.from({ length: next ? 10 : 50 }, (_, i) => ({
+      occurredAt: new Date(
+        Date.UTC(2026, 11, 16, 6, (next ? 9 : 59) - i),
+      ).toISOString(),
+      kind: "recheck",
+      result: "ready",
+      reason: null,
+      operationKey: null,
+      roomChangeId: null,
+    }));
+    await route.fulfill({ json: { items, nextCursor: next ? null : "next" } });
+  });
+  await page.goto("/properties/ga/arrivals/A");
+  await page.getByText("이력 보기").click();
+  const list = page.getByRole("group", { name: "처리 이력 목록" });
+  const rows = list.getByRole("listitem");
+  await expect(rows).toHaveCount(50);
+  const height = () =>
+    page.evaluate(() => document.documentElement.scrollHeight);
+  const before = await height();
+  await page.keyboard.press("Tab");
+  await expect(list).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(list.getByText("이전 기록 더 보기")).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(rows).toHaveCount(60);
+  await expect(list).toBeFocused();
+  expect(await height()).toBe(before);
+  await page.keyboard.press("End");
+  await expect(rows.last()).toBeInViewport();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByText("이력 닫기")).toBeFocused();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});

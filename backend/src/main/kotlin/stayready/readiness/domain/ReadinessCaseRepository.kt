@@ -1,5 +1,10 @@
 package stayready.readiness.domain
 
+data class CheckStatus(
+    val status: String,
+    val scheduled: Boolean,
+)
+
 interface ReadinessCaseRepository {
     fun lockCase(
         property: String,
@@ -33,7 +38,7 @@ interface ReadinessCaseRepository {
         reservation: String,
         id: String,
         generation: Long,
-    ): String?
+    ): CheckStatus?
 
     fun findCheckByGeneration(
         property: String,

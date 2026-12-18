@@ -62,6 +62,7 @@ internal data class FinishedCheck(
     val at: Instant,
     val conclusion: CheckBasis.Conclusion,
     val status: String,
+    val scheduled: Boolean,
     val verdict: String? = null,
     val error: String? = null,
     val replacement: String? = null,
@@ -129,18 +130,18 @@ class ReadinessCase private constructor(
 
     fun finish(
         ticket: CheckIdentity,
-        status: String?,
+        status: CheckStatus?,
         nextId: String?,
         at: Instant,
         decision: CheckDecision,
     ): Boolean {
-        if (status != "pending") return false
+        if (status?.status != "pending") return false
         val current = basis.matches(ticket.generation, ticket.version, ticket.assignment)
         val conclusion = basis.conclude(current, decision.verdict, decision.reason)
         finished =
             when {
                 basis.cancelled -> {
-                    FinishedCheck(ticket.id, at, conclusion, "completed", verdict = "excluded")
+                    FinishedCheck(ticket.id, at, conclusion, "completed", scheduled = status.scheduled, verdict = "excluded")
                 }
 
                 !current -> {
@@ -150,11 +151,11 @@ class ReadinessCase private constructor(
                         } else {
                             requireNotNull(nextId)
                         }
-                    FinishedCheck(ticket.id, at, conclusion, "superseded", replacement = replacement)
+                    FinishedCheck(ticket.id, at, conclusion, "superseded", status.scheduled, replacement = replacement)
                 }
 
                 decision.verdict == null -> {
-                    FinishedCheck(ticket.id, at, conclusion, "failed", error = requireNotNull(decision.reason))
+                    FinishedCheck(ticket.id, at, conclusion, "failed", status.scheduled, error = requireNotNull(decision.reason))
                 }
 
                 else -> {
@@ -167,7 +168,8 @@ class ReadinessCase private constructor(
                         at,
                         conclusion,
                         "completed",
-                        decision.verdict,
+                        scheduled = status.scheduled,
+                        verdict = decision.verdict,
                         priority = decision.priority,
                         findings = decision.findings,
                     )

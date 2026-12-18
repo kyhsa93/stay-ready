@@ -14,7 +14,11 @@ class CheckConcludedEventHandler(
 ) : EventHandler<CheckConcludedEvent> {
     override fun handle(event: CheckConcludedEvent) {
         with(event) {
-            history.appendCheck(HistoryRow(property, reservation, at, "recheck", result, reason))
+            history
+                .appendCheck(
+                    HistoryRow(property, reservation, at, "recheck", result, reason),
+                    scheduled && result !in setOf("failed", "superseded"),
+                )
         }
     }
 }
