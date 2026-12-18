@@ -3,6 +3,11 @@ on:
   pull_request:
     paths: &inputs
       - 'tests/e2e/**'
+      - 'backend/src/main/**'
+      - 'simulator/**'
+      - 'database/**'
+      - 'tools/e2e/**'
+      - 'contracts/access/**'
       - 'contracts/events/outbox-quarantine.sql'
       - '!tests/e2e/**/*.md'
       - '.github/workflows/e2e-foundation.yml'
@@ -26,3 +31,20 @@ jobs:
         run: python -m pytest tests/e2e --collect-only -q
       - name: Verify isolated MySQL and fixture constraints
         run: python -m pytest tests/e2e/test_foundation.py tests/e2e/test_webhooks.py::test_webhook_seed_integrity -q
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+      - name: 복구 검사용 서버 빌드
+        working-directory: backend
+        run: bash gradlew --no-daemon bootJar
+      - name: 고장 복구와 동일 배정 재발급 및 대체 객실 확인
+        env:
+          E2E_START_COMMAND: python -B -m tools.e2e.stack
+          E2E_CONTROL_COMMAND: python -B -m tools.e2e.control
+        run: |
+          python -B -m pytest -q --tb=short tests/e2e/test_room_recovery.py \
+            tests/e2e/test_access_reissue.py tests/e2e/test_spare_rooms.py

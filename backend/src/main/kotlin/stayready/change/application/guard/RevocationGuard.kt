@@ -2,6 +2,7 @@ package stayready.change.application.guard
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
+import stayready.change.application.command.RecoveryState
 import stayready.change.application.support.GrantReviewSources
 import stayready.dispatch.application.Attempt
 import stayready.dispatch.application.Command
@@ -16,11 +17,16 @@ class RevocationGuard(
     private val reviews: GrantReviewSources,
     private val clock: Clock,
     private val mapper: JsonMapper,
+    private val recovery: RecoveryState? = null,
 ) : DispatchGuard {
     private fun current(command: Command) =
         command.changeId?.let(reviews::find)?.takeIf {
             it.property == command.property && it.reservation == command.reservation
-        }
+        } ?: recovery
+            ?.current(command.property, command.reservation, clock.instant())
+            ?.takeIf {
+                it.recovered && it.review.changeId == command.changeId && command.target in it.revocations
+            }?.review
 
     override fun prepare(attempt: Attempt): Boolean {
         val command = attempt.command

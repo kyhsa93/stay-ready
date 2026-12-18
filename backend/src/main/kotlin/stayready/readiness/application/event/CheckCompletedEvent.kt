@@ -14,5 +14,15 @@ data class CheckCompletedEvent(
     val assessment: Assessment,
     val advice: ResponseAdvice,
 ) : Event {
+    val assigned get() = assessment.conditions.getValue("assignment").status == "met"
+    val missingAccess get() =
+        assessment.conditions.getValue("access").reasonCode == "grant-missing" &&
+            evidence.grants?.value?.all { it.status == "revoked" } == true
+    val revoked get() =
+        evidence.grants
+            ?.value
+            .orEmpty()
+            .filter { it.status == "revoked" }
+            .map { it.grantId }
     val cancelled get() = assessment.conditions.getValue("reservation").reasonCode == "cancelled"
 }
