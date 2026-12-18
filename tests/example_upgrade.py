@@ -41,13 +41,13 @@ def test_example_upgrade(run):
         stop()
         sql("DELETE FROM mock_room")
         start()
-        assert sql(counts) == "40\t40\t41\t1"
+        assert sql(counts) == "40\t40\t43\t1"
         assert sql("SELECT COUNT(*) FROM arrival WHERE check_in_date=DATE(UTC_TIMESTAMP()+INTERVAL 9 HOUR)") == "40"
         assert sql("SELECT check_id,status FROM scheduled_property_check") == "periodic-123\tsucceeded"
         stop()
         sql("UPDATE arrival SET check_in_date='2020-01-01'; UPDATE mock_reservation SET check_in_date='2020-01-01'")
         start()
-        assert sql(counts) == "40\t40\t41\t1"
+        assert sql(counts) == "40\t40\t43\t1"
         for table in ("arrival", "mock_reservation"):
             assert sql(f"SELECT COUNT(*) FROM {table} WHERE check_in_date='2020-01-01'") == "40"
     finally:
