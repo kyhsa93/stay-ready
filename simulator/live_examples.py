@@ -16,6 +16,11 @@ def expand(db):
     db.execute("SELECT property_id,name,time_zone FROM property ORDER BY property_id")
     if db.fetchall() != (("p1", "서울", "Asia/Seoul"), ("p2", "부산", "Asia/Seoul")):
         return
+    expand_bookings(db)
+    ensure_spares(db)
+
+
+def expand_bookings(db):
     db.execute("SELECT COUNT(*) FROM arrival")
     if db.fetchone()[0] != 5:
         return
@@ -49,6 +54,30 @@ def expand(db):
             raise
         db.execute("ROLLBACK TO SAVEPOINT extra_examples")
         logging.warning("추가 예제 키가 기존 데이터와 충돌해 등록을 건너뜁니다")
+
+
+def ensure_spares(db):
+    spares = {(prop, str(numbers.stop)) for prop, numbers in EXTRA.items()}
+    expected = {(p, room, "A") for p, group in BASE.items() for room in group}
+    expected.add(("p1", "1209", "A"))
+    expected.update((p, str(n), "B") for p, numbers in EXTRA.items() for n in numbers)
+    db.execute("SELECT property_id,room_id,grade FROM mock_room")
+    rooms = set(db.fetchall())
+    if not expected <= rooms <= expected | {(p, room, "B") for p, room in spares}:
+        return
+    db.execute("""SELECT m.property_id,m.reservation_id FROM mock_reservation m
+                  JOIN mock_guest_notice n USING(property_id,reservation_id)
+                  JOIN arrival a USING(property_id,reservation_id,check_in_date)
+                  WHERE n.operation_key=CONCAT(IF(m.required_grade='A','seed-notice-','live-notice-'),m.reservation_id)
+                  AND m.check_in_date=DATE(UTC_TIMESTAMP()+INTERVAL 9 HOUR)""")
+    seeded = set(db.fetchall())
+    if not all((p, "SAMPLE-" + room) in seeded for p, room, _ in expected if room != "1209"):
+        return
+    for prop, room in sorted(spares):
+        if (prop, room, "B") not in rooms:
+            db.execute("INSERT INTO mock_room VALUES (%s,%s,%s,'B')", (prop, room, room))
+            db.execute("INSERT INTO mock_room_condition VALUES (%s,%s,1,1,0,'staff',1,UTC_TIMESTAMP(6))",
+                       (prop, room))
 
 
 def add(db, prop, room, index, now, serial=0):
@@ -122,18 +151,18 @@ def condition(db, row, state, key, now):
                      data=dict(roomId=room, cleaned=clean, inspected=inspected, outOfService=broken)))
 
 
-def reservation_event(db, row, kind, now, **details):
+def reservation_event(db, row, kind, now, event_id=None, **details):
     rid = row["reservation_id"]
     version = row["reservation_version"] + 1
     data = dict(reservationId=rid, reservationVersion=version,
                 checkInDate=row["check_in_date"].isoformat(),
                 checkOutDate=row["check_out_date"].isoformat(), **details)
     enqueue(db, dict(producer="pms", eventType=kind, schemaVersion=1,
-                     eventId=f"live-{rid}-{version}", sourceId=rid, sourceVersion=version,
+                     eventId=event_id or f"live-{rid}-{version}", sourceId=rid, sourceVersion=version,
                      propertyId=row["property_id"], occurredAt=now.isoformat(), data=data))
 
 
-def update_booking(db, row, now, cancel=False):
+def update_booking(db, row, now, cancel=False, event_id=None):
     check_in = row["check_in_at"]
     status = "cancelled" if cancel else "confirmed"
     if not cancel:
@@ -142,7 +171,7 @@ def update_booking(db, row, now, cancel=False):
                   reservation_version=reservation_version+1,observed_at=UTC_TIMESTAMP(6)
                   WHERE property_id=%s AND reservation_id=%s""",
                (status, check_in, row["property_id"], row["reservation_id"]))
-    reservation_event(db, row, "ReservationCancelled" if cancel else "ReservationChanged", now,
+    reservation_event(db, row, "ReservationCancelled" if cancel else "ReservationChanged", now, event_id=event_id,
                       status=status, checkInAt=check_in.replace(tzinfo=timezone.utc).isoformat())
 
 
@@ -193,6 +222,28 @@ def swap(db, prop, rooms, now):
                               dict(body, noticeKind="room-change"))
 
 
+def cycle_room(db, prop, room):
+    rid = "SAMPLE-" + room
+    db.execute("""SELECT c.property_id,c.room_id,c.source_version FROM mock_room_condition c
+                  JOIN mock_reservation m ON m.property_id=c.property_id
+                  JOIN mock_assignment a ON a.property_id=m.property_id AND a.reservation_id=m.reservation_id
+                  JOIN mock_guest_notice n ON n.property_id=m.property_id AND n.reservation_id=m.reservation_id
+                  WHERE c.property_id=%s AND c.room_id=%s AND m.reservation_id=%s
+                  AND n.operation_key=CONCAT('live-notice-',m.reservation_id)
+                  AND m.status='confirmed' AND a.origin='approved' AND a.room_id=%s
+                  AND a.starts_on=m.check_in_date AND a.ends_on=m.check_out_date FOR UPDATE""",
+               (prop, room, rid, str(EXTRA[prop].stop)))
+    original = db.fetchone()
+    if not original:
+        return example(db, prop, room, {rid})
+    db.execute("""SELECT 1 FROM mock_assignment a JOIN mock_reservation m USING(property_id,reservation_id)
+                  WHERE a.property_id=%s AND a.room_id=%s AND m.status='confirmed' LIMIT 1 FOR UPDATE""",
+               (prop, room))
+    if db.fetchone():
+        return None
+    return original
+
+
 def change(runtime, prop):
     with runtime.transaction() as db:
         rooms = [str(i) for i in EXTRA[prop][:5]]
@@ -201,7 +252,7 @@ def change(runtime, prop):
         if not db.fetchone():
             return
         prefix = f"cycle-{prop}-"
-        db.execute("""SELECT event_id FROM event_outbox WHERE producer='housekeeping'
+        db.execute("""SELECT event_id FROM event_outbox WHERE producer IN ('housekeeping','pms')
                       AND event_id LIKE %s ORDER BY event_id DESC LIMIT 1""", (prefix + "%",))
         last = db.fetchone()
         suffix = last["event_id"][len(prefix):] if last else "000000000000"
@@ -217,11 +268,14 @@ def change(runtime, prop):
         seed = db.fetchone()
         if not seed or seed["check_in_date"] != today:
             return
-        room = example(db, prop, rooms[0], {"SAMPLE-" + rooms[0]})
-        condition(db, room, STATES[step], f"{prefix}{count + 1:012}", now)
-        if step == 1:
-            update_booking(db, example(db, prop, rooms[3], {"SAMPLE-" + rooms[3]}), now)
-        elif step == 2:
+        room = cycle_room(db, prop, rooms[0])
+        key = f"{prefix}{count + 1:012}"
+        if room is not None:
+            condition(db, room, STATES[step], key, now)
+        if step == 1 or room is None:
+            booking = example(db, prop, rooms[3], {"SAMPLE-" + rooms[3]})
+            update_booking(db, booking, now, event_id=key if room is None else None)
+        if step == 2:
             swap(db, prop, (rooms[1], rooms[4]), now)
         elif step == 4:
             rid = "SAMPLE-" + rooms[2] + (f"-{cycle}" if cycle else "")
