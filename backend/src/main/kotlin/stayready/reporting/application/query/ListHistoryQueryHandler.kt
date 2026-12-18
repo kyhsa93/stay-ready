@@ -27,9 +27,9 @@ class ListHistoryQueryHandler(
         }
     }
 
-    private fun encode(id: Long) = Base64.getUrlEncoder().withoutPadding().encodeToString("history:$id".toByteArray())
+    private fun encode(id: String) = Base64.getUrlEncoder().withoutPadding().encodeToString("history:$id".toByteArray())
 
-    private fun decode(cursor: String): Long {
+    private fun decode(cursor: String): String {
         val id =
             try {
                 Base64
@@ -37,11 +37,10 @@ class ListHistoryQueryHandler(
                     .decode(cursor)
                     .decodeToString()
                     .removePrefix("history:")
-                    .toLongOrNull()
             } catch (_: IllegalArgumentException) {
                 null
             }
-        if (id == null || id <= 0 || cursor != encode(id)) throw ApiFailure(400, "invalid-parameter", "이력 커서를 확인하세요.")
+        if (id.isNullOrEmpty() || cursor != encode(id)) throw ApiFailure(400, "invalid-parameter", "이력 커서를 확인하세요.")
         return id
     }
 }

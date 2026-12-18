@@ -24,7 +24,7 @@ import kotlin.test.assertFailsWith
 internal fun receiver(
     jdbc: JdbcTemplate,
     tx: Transactions,
-) = commandBusOf(ReceiveWebhookCommandHandler(WebhookReceiptRepositoryImpl(jdbc), tx))
+) = commandBusOf(ReceiveWebhookCommandHandler(WebhookReceiptRepositoryImpl(jdbc), tx, eventBusOf()))
 
 internal fun CommandBus.receive(
     event: Envelope,

@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { useOperatorQuery, type StayReady } from "@/shared/api";
 import { Button } from "@/shared/ui";
+import { eventTitle, eventRoom } from "./eventLabels";
 import styles from "./notifications.module.css";
 
 type Item = StayReady.components["schemas"]["Notification"];
@@ -11,24 +12,6 @@ const sources = {
   access: "출입 관리",
   messaging: "고객 안내",
 };
-const events = {
-  RoomConditionChanged: "정비 상태 변경",
-  ReservationChanged: "예약 변경",
-  ReservationCancelled: "예약 취소",
-  AssignmentChanged: "객실 배정 변경",
-  AccessGrantPrepared: "출입 권한 발급",
-  AccessGrantRevoked: "출입 권한 회수",
-  GuestNoticeDispatched: "고객 안내 발송",
-};
-function title(item: Item) {
-  if (item.eventType === "RoomConditionChanged") {
-    if (item.outOfService) return "객실 사용 불가";
-    if (item.cleaned === false) return "청소 필요";
-    if (item.inspected === false) return "검수 필요";
-    if (item.cleaned && item.inspected) return "청소·검수 완료";
-  }
-  return events[item.eventType];
-}
 function key(item: Item) {
   return JSON.stringify([item.producer, item.eventId]);
 }
@@ -119,7 +102,7 @@ export function Notifications({
       <Bell count={unread.length} onClick={() => dialog.current?.showModal()} />
       <div className={styles.live} role="status">
         {unread.length > 0 &&
-          "미확인 알림 " + unread.length + "건 · " + title(unread[0])}
+          "미확인 알림 " + unread.length + "건 · " + eventTitle(unread[0])}
       </div>
       <dialog className={styles.center} ref={dialog} aria-label="알림 센터">
         <div className={styles.bar}>
@@ -166,8 +149,8 @@ export function Notifications({
                       </time>
                     </div>
                     <strong>
-                      {item.roomId && item.roomId + "호 · "}
-                      {title(item)}
+                      {eventRoom(item) && eventRoom(item) + " · "}
+                      {eventTitle(item)}
                     </strong>
                     {item.reservationId && (
                       <small>예약 {item.reservationId}</small>

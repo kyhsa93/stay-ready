@@ -33,3 +33,27 @@ export const Cancelled: StoryObj<typeof meta> = {
     ],
   },
 };
+export const AssignmentEvent: StoryObj<typeof meta> = {
+  args: {
+    items: [
+      {
+        ...row,
+        kind: "external-event",
+        result: "received",
+        roomChangeId: null,
+        event: {
+          eventId: "move-1",
+          producer: "pms",
+          receivedAt: row.occurredAt,
+          reservationId: "A",
+          eventType: "AssignmentChanged",
+          roomId: "1305",
+          previousRoomId: "1302",
+          cleaned: null,
+          inspected: null,
+          outOfService: null,
+        },
+      },
+    ],
+  },
+};

@@ -5,6 +5,27 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import stayready.reporting.application.query.NotificationItem
 import stayready.reporting.application.query.NotificationReadPort
+import java.sql.ResultSet
+
+internal const val NOTIFICATION_FIELDS =
+    "e.event_id,e.producer,e.event_type,e.received_at," +
+        "JSON_VALUE(e.envelope_json,'$.data.reservationId') AS rid,JSON_VALUE(e.envelope_json,'$.data.roomId') AS room," +
+        "e.envelope_json->>'$.data.cleaned' AS cleaned,e.envelope_json->>'$.data.inspected' AS inspected," +
+        "e.envelope_json->>'$.data.outOfService' AS broken,JSON_VALUE(e.envelope_json,'$.data.previousRoomId') AS previous_room"
+
+internal fun ResultSet.notification() =
+    NotificationItem(
+        getString("event_id"),
+        getString("producer"),
+        getString("event_type"),
+        getTimestamp("received_at").toInstant(),
+        getString("rid"),
+        getString("room"),
+        getString("cleaned")?.toBooleanStrictOrNull(),
+        getString("inspected")?.toBooleanStrictOrNull(),
+        getString("broken")?.toBooleanStrictOrNull(),
+        getString("previous_room"),
+    )
 
 @Repository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
@@ -13,24 +34,10 @@ class JdbcNotificationListing(
 ) : NotificationReadPort {
     override fun latest(propertyId: String): List<NotificationItem> =
         jdbc.query(
-            "SELECT event_id,producer,event_type,received_at," +
-                "JSON_VALUE(envelope_json,'$.data.reservationId'),JSON_VALUE(envelope_json,'$.data.roomId')," +
-                "envelope_json->>'$.data.cleaned',envelope_json->>'$.data.inspected',envelope_json->>'$.data.outOfService' " +
-                "FROM event_inbox WHERE property_id=? AND producer IN ('pms','housekeeping','access','messaging') " +
+            "SELECT $NOTIFICATION_FIELDS FROM event_inbox e " +
+                "WHERE property_id=? AND producer IN ('pms','housekeeping','access','messaging') " +
                 "ORDER BY received_at DESC,producer,event_id LIMIT 30",
-            { row, _ ->
-                NotificationItem(
-                    row.getString(1),
-                    row.getString(2),
-                    row.getString(3),
-                    row.getTimestamp(4).toInstant(),
-                    row.getString(5),
-                    row.getString(6),
-                    row.getString(7)?.toBooleanStrictOrNull(),
-                    row.getString(8)?.toBooleanStrictOrNull(),
-                    row.getString(9)?.toBooleanStrictOrNull(),
-                )
-            },
+            { row, _ -> row.notification() },
             propertyId,
         )
 }

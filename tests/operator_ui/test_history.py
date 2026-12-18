@@ -5,7 +5,7 @@ import pytest
 INVALID = os.getenv("SR_SAMPLE") == "invalid"
 URL = "/api/v1/properties/p1/reservations/A/history"
 TIMELINE = [
-    ("15:34", "재검증", "준비 완료"),
+    ("15:34", "수동 재검사", "준비 완료"),
     ("15:33", "안내", "발송 성공"),
     ("15:32", "승인", "접수"),
     ("15:31", "추천", "1205호"),

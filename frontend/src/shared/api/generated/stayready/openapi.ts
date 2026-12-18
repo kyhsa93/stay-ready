@@ -279,6 +279,7 @@ export interface components {
             receivedAt: string;
             reservationId: string | null;
             roomId: string | null;
+            previousRoomId?: string | null;
             cleaned: boolean | null;
             inspected: boolean | null;
             outOfService: boolean | null;
@@ -325,6 +326,7 @@ export interface components {
             activeRoomChangeId: string | null;
         };
         History: {
+            event?: components["schemas"]["Notification"] | null;
             occurredAt: string;
             kind: string;
             result: string;

@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 export const historyCases = {
-  recent: "재검증",
+  recent: "수동 재검사",
+  events: "객실 배정 변경",
   older: "추천",
   blocked: "회수",
   cancelled: "취소",
@@ -23,6 +24,34 @@ function entry(
     roomChangeId: "change-1",
   };
 }
+const external = [
+  ["pms", "ReservationCancelled", null],
+  ["messaging", "GuestNoticeDispatched", "1305"],
+  ["access", "AccessGrantPrepared", "1305"],
+  ["pms", "AssignmentChanged", "1305"],
+  ["access", "AccessGrantRevoked", "1302"],
+  ["housekeeping", "RoomConditionChanged", "1302"],
+  ["pms", "ReservationChanged", null],
+].map(([producer, eventType, roomId], i) => {
+  const row = entry(37 - i, "external-event", "received");
+  const room = producer === "housekeeping";
+  return {
+    ...row,
+    roomChangeId: null,
+    event: {
+      producer,
+      eventType,
+      eventId: "event-" + i,
+      receivedAt: row.occurredAt,
+      roomId,
+      reservationId: room ? null : "A",
+      previousRoomId: eventType === "AssignmentChanged" ? "1302" : null,
+      cleaned: room ? true : null,
+      inspected: room ? true : null,
+      outOfService: room ? true : null,
+    },
+  };
+});
 const older = [
   entry(32, "room-proposal", "approved", "1205호"),
   entry(31, "room-proposal", "pending", "1205호"),
@@ -85,7 +114,7 @@ function detail(failed: boolean) {
 }
 export async function checkHistoryDetail(page: Page, mode: string) {
   const info = page.getByRole("region", { name: "입실 정보" });
-  if (mode === "cancelled") {
+  if (mode === "cancelled" || mode === "events") {
     await expect(info).toHaveCount(0);
     await expect(page.getByText("예약 취소")).toBeVisible();
     return;
@@ -114,7 +143,7 @@ export async function mockHistory(
     );
 
   const reads: string[] = [];
-  if (mode === "cancelled")
+  if (mode === "cancelled" || mode === "events")
     await page.route("**/api/v1/properties/ga/arrivals/A", (route) =>
       route.fulfill({
         status: 404,
@@ -134,15 +163,17 @@ export async function mockHistory(
         });
       const next = url.searchParams.get("cursor") === "next";
       const items =
-        mode === "cancelled"
-          ? [entry(33, "reservation", "cancelled"), ...older]
-          : mode === "empty"
-            ? []
-            : mode === "blocked"
-              ? blocked
-              : next
-                ? older
-                : recent;
+        mode === "events"
+          ? external
+          : mode === "cancelled"
+            ? [entry(33, "reservation", "cancelled"), ...older]
+            : mode === "empty"
+              ? []
+              : mode === "blocked"
+                ? blocked
+                : next
+                  ? older
+                  : recent;
       return route.fulfill({
         json: { items, nextCursor: items === recent ? "next" : null },
       });

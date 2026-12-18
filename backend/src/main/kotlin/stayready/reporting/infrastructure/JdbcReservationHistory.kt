@@ -7,6 +7,8 @@ import stayready.reporting.application.HistoryProjection
 import stayready.reporting.application.HistoryRow
 import stayready.shared.arrival.application.ArrivalLock
 import java.sql.Timestamp
+import java.time.Instant
+import java.time.ZoneId
 
 @Repository
 @ConditionalOnProperty(name = ["MYSQL_HOST"])
@@ -14,6 +16,28 @@ class JdbcReservationHistory(
     private val jdbc: JdbcTemplate,
     private val arrivalLock: ArrivalLock,
 ) : HistoryProjection {
+    override fun linkRoom(
+        property: String,
+        eventId: String,
+        at: Instant,
+    ) {
+        val zone = jdbc.queryForObject("SELECT time_zone FROM property WHERE property_id=?", String::class.java, property)
+        val day = at.atZone(ZoneId.of(zone)).toLocalDate()
+        val matches =
+            jdbc.queryForList(
+                "SELECT a.reservation_id FROM arrival a JOIN event_inbox e ON e.property_id=a.property_id " +
+                    "AND JSON_VALUE(e.envelope_json,'$.data.roomId')=a.room_id " +
+                    "WHERE e.producer='housekeeping' AND e.event_id=? AND a.property_id=? " +
+                    "AND a.check_in_date=? AND a.reservation_status='confirmed' LIMIT 2",
+                String::class.java,
+                eventId,
+                property,
+                day,
+            )
+        val reservation = matches.singleOrNull() ?: return
+        HistoryRow(property, reservation, at, "room-event-link", "received", eventId).append(Timestamp.from(at))
+    }
+
     override fun appendCheck(
         entry: HistoryRow,
         skipUnchanged: Boolean,

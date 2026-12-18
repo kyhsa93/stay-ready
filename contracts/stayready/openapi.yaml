@@ -315,7 +315,24 @@ paths:
               schema:
                 $ref: "#/components/schemas/HistoryPage"
               example:
-                items: []
+                items:
+                  - occurredAt: "2026-12-16T15:30:00+09:00"
+                    kind: external-event
+                    result: received
+                    reason: null
+                    operationKey: null
+                    roomChangeId: null
+                    event:
+                      producer: pms
+                      eventId: move-1
+                      eventType: AssignmentChanged
+                      receivedAt: "2026-12-16T15:30:00+09:00"
+                      reservationId: SAMPLE-1302
+                      previousRoomId: "1302"
+                      roomId: "1305"
+                      cleaned: null
+                      inspected: null
+                      outOfService: null
                 nextCursor: null
         "400":
           $ref: "#/components/responses/Error400"
@@ -1215,6 +1232,9 @@ components:
           type: [string, "null"]
         roomId:
           type: [string, "null"]
+        previousRoomId:
+          type: [string, "null"]
+          description: 배정 변경 전 객실. 정보가 없으면 생략하거나 null로 반환한다.
         cleaned:
           type: [boolean, "null"]
         inspected:
@@ -1400,6 +1420,11 @@ components:
         - operationKey
         - roomChangeId
       properties:
+        event:
+          description: 같은 지점 알림의 발신자와 이벤트 ID로 식별하는 외부 사건. 내부 이력은 생략하거나 null로 반환한다.
+          anyOf:
+            - $ref: "#/components/schemas/Notification"
+            - type: "null"
         occurredAt:
           type: string
           format: date-time

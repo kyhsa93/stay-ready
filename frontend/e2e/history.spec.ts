@@ -16,12 +16,23 @@ for (const [mode, ready] of Object.entries(historyCases)) {
     expect(reads).toEqual([]);
     await panel.getByText("이력 보기").click();
     const rows = panel.getByRole("listitem");
+    if (mode === "events") {
+      await expect(rows).toHaveText([
+        /예약 취소.*수신/,
+        /고객 안내 발송.*1305호/,
+        /출입 권한 발급.*1305호/,
+        /객실 배정 변경.*1302호 → 1305호/,
+        /출입 권한 회수.*1302호/,
+        /객실 사용 불가.*1302호/,
+        /예약 변경.*수신/,
+      ]);
+    }
     if (mode === "older") {
       await panel.getByText("이전 기록 더 보기").click();
       await expect(rows).toHaveCount(8);
       expect(reads).toEqual([path, path + "?cursor=next"]);
       await expect(rows).toHaveText([
-        /15:37.*재검증.*준비 완료/,
+        /15:37.*수동 재검사.*준비 완료/,
         /안내.*성공/,
         /발급.*성공/,
         /회수.*성공/,
@@ -58,7 +69,7 @@ for (const [mode, ready] of Object.entries(historyCases)) {
         calls.filter((x) => x === "/api/v1/properties/ga/arrivals/A"),
       ).toHaveLength(1);
     }
-    if (["older", "blocked", "cancelled"].includes(mode))
+    if (["events", "older", "blocked", "cancelled"].includes(mode))
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await panel.getByText("이력 닫기").click();
     await expect(rows).toHaveCount(0);

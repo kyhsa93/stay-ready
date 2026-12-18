@@ -19,6 +19,12 @@ data class HistoryRow(
 }
 
 interface HistoryProjection {
+    fun linkRoom(
+        property: String,
+        eventId: String,
+        at: Instant,
+    )
+
     fun record(entry: HistoryRow): Boolean
 
     fun appendCheck(

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type StayReady, useOperatorQuery } from "@/shared/api";
 import { Button, Badge } from "@/shared/ui";
 import { reasonLabel, reasonList } from "./reasons";
+import { eventTitle, eventRoom } from "./eventLabels";
 import styles from "./history.module.css";
 type Row = StayReady.components["schemas"]["History"];
 type Props = { propertyId: string; reservationId: string; timeZone: string };
@@ -16,7 +17,7 @@ const kinds = new Map(
     "access-grant": "발급",
     "guest-notice": "안내",
     "housekeeping-alert": "정비 담당자 알림",
-    recheck: "재검증",
+    recheck: "수동 재검사",
     fault: "고장",
   }),
 );
@@ -27,6 +28,8 @@ const labels = new Map(
     approved: "승인",
     invalidated: "무효",
     superseded: "대체됨",
+    failed: "실패",
+    received: "수신",
     scheduled: "예정",
     "in-flight": "진행 중",
     unknown: "미확인",
@@ -79,22 +82,31 @@ export function Timeline({
   });
   return (
     <ol className={styles.rows}>
-      {items.map(({ kind, result, reason, occurredAt }, i) => {
-        const tone = result.endsWith("failure")
-          ? "urgent"
-          : ["blocked", "unknown"].includes(result)
-            ? "watch"
-            : ["succeeded", "ready", "completed"].includes(result)
-              ? "ready"
-              : "normal";
+      {items.map(({ kind, result, reason, occurredAt, event }, i) => {
+        const name = event
+          ? eventTitle(event)
+          : kind === "recheck" && result === "failed"
+            ? "검사"
+            : (kinds.get(kind) ?? kind);
+        const detail = event
+          ? eventRoom(event)
+          : reason && historyReason(kind, result, reason);
+        const tone =
+          result === "failed" || result.endsWith("failure")
+            ? "urgent"
+            : ["blocked", "unknown"].includes(result)
+              ? "watch"
+              : ["succeeded", "ready", "completed"].includes(result)
+                ? "ready"
+                : "normal";
         return (
           <li key={i}>
             <time dateTime={occurredAt}>
               {clock.format(new Date(occurredAt))}
             </time>
-            <strong>{kinds.get(kind) ?? kind}</strong>
+            <strong>{name}</strong>
             <Badge tone={tone}>{labels.get(result) ?? result}</Badge>
-            {reason && <small>{historyReason(kind, result, reason)}</small>}
+            {detail && <small>{detail}</small>}
           </li>
         );
       })}
