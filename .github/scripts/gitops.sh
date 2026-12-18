@@ -36,7 +36,7 @@ for attempt in 1 2 3 4 5; do
   fi
   if [[ "$component" == chart ]]; then
     git ls-files -z -- chart/ | git update-index --force-remove -z --stdin
-    git read-tree --prefix=chart/ "$sha:deploy/stay-ready"
+    git read-tree --prefix=chart/ "$sha:deploy"
   fi
   git update-index --add --cacheinfo "100644,$blob,$file"
   commit=$(git commit-tree "$(git write-tree)" "$@" -m "chore(gitops): $component 리비전을 $sha 로 갱신")
