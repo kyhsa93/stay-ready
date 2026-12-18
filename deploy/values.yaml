@@ -8,7 +8,7 @@ frontend:
 backend:
   image:
     repository: ghcr.io/kyhsa93/stay-ready-backend
-    tag: ""
+    tag: "2cfc7032948d18a9955601b31183a9ddc33b6f89"
   serviceAccount: stayready-backend
   env:
     STAYREADY_SECRET_SOURCE: aws
