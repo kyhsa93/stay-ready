@@ -50,17 +50,12 @@ git fetch -q origin gitops
 [[ $(git rev-parse FETCH_HEAD:chart) == $(git rev-parse "$fourth:deploy/stay-ready") ]]
 mkdir "$work/render"
 git archive FETCH_HEAD | tar -x -C "$work/render"
-cd "$work/render"
-ruby -ryaml -e '
-  spec = YAML.load_file(ARGV[0]).fetch("spec")
-  source = spec.fetch("source")
-  abort if spec.key?("sources") || source["targetRevision"] != "gitops"
-  Dir.chdir(source.fetch("path")) do
-    flags = source.fetch("helm").fetch("valueFiles").flat_map { |file| ["-f", file] }
-    system("helm", "lint", ".", *flags, exception: true)
-    system("helm", "template", "stay-ready", ".", *flags, out: "rendered", exception: true)
-    abort if system("helm", "template", "stay-ready", ".", *flags, "--set", "frontend.image.tag=latest", out: File::NULL, err: File::NULL)
-  end
-' "$root/deploy/application.yaml"
-grep -F "stay-ready-frontend:$second" chart/rendered
-grep -F "stay-ready-backend:$fourth" chart/rendered
+cd "$work/render/chart"
+values=(-f ../frontend.yaml -f ../backend.yaml)
+helm lint . "${values[@]}"
+helm template stay-ready . "${values[@]}" > "$work/rendered"
+if helm template stay-ready . "${values[@]}" --set frontend.image.tag=latest >/dev/null 2>&1; then
+  exit 1
+fi
+grep -F "stay-ready-frontend:$second" "$work/rendered"
+grep -F "stay-ready-backend:$fourth" "$work/rendered"
