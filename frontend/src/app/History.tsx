@@ -15,6 +15,7 @@ const kinds = new Map(
     "access-revocation": "회수",
     "access-grant": "발급",
     "guest-notice": "안내",
+    "housekeeping-alert": "정비 담당자 알림",
     recheck: "재검증",
     fault: "고장",
   }),

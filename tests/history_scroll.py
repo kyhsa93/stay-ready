@@ -20,6 +20,9 @@ def test_history_scroll(width, height):
                             kind="recheck", result="ready", reason=None,
                             operationKey=None, roomChangeId=None)
                        for minute in (range(9, -1, -1) if second else range(59, 9, -1))]
+            if not second:
+                for entry, state in zip(entries[:3], ("succeeded", "in-flight", "scheduled")):
+                    entry.update(kind="housekeeping-alert", result=state, operationKey="alert-1203")
             route.fulfill(json=dict(items=entries, nextCursor=None if second else "next"))
 
         page.route("**/reservations/SAMPLE-1203/history**", history)
@@ -28,6 +31,10 @@ def test_history_scroll(width, height):
         panel.get_by_text("이력 보기").click()
         rows = panel.get_by_role("listitem")
         expect(rows).to_have_count(50)
+        for index, state in enumerate(("성공", "진행 중", "예정")):
+            expect(rows.nth(index)).to_contain_text("정비 담당자 알림")
+            expect(rows.nth(index)).to_contain_text(state)
+        expect(panel).not_to_contain_text("housekeeping-alert")
         assert panel.bounding_box()["height"] <= height
         body_height = page.evaluate("document.documentElement.scrollHeight")
         panel.get_by_text("이력 닫기").focus()
