@@ -2,6 +2,17 @@
 
 [시나리오](../docs/scenarios.md)의 지점 가, 2026-12-16 16시 입실, 객실 1203·1205호를 사용한다. 사건 시각과 변형 순서는 해당 행을 따른다. 준비 정책은 [요구사항](../docs/requirements.md), 관측 지점은 [설계](../docs/design.md)를 참조한다.
 
+## 모의 정비 변경과 알림 센터 (#480)
+
+SC-58·TC-58·AC-58은 [U12 검사](e2e/test_notifications.py)와 [Compose 실습 검사](example_notifications.py)로 확인한다. 첫 검사는 지점 권한, 빈 응답, 내부 이벤트 제외, 수신 시각 동률 정렬과 최신 30건의 공개 필드를 확인한다. 두 번째 검사는 임시 프로젝트에서 서울·부산 각각 20건, 모의 정비 원본과 양쪽 웹훅 수신을 대조한다. 모바일 너비에서 운영자가 키보드로 센터를 열어 모두 읽은 후 다음 알림이 자동으로 도착하는지 확인하고 재기동 후 예약 건수를 다시 확인한다.
+
+저장소 루트에서 JDK 21, Docker, Python 및 [화면 검사 의존성](operator_ui/requirements.txt)과 Chromium을 준비한다.
+
+```sh
+bash tools/e2e/run.sh -k test_u12_notifications
+RUN_PROFILE_CHECK=1 python -B -m pytest -q tests/example_notifications.py
+```
+
 ## 외부 호출과 데이터베이스 경계 (#272)
 
 JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.IoBoundaryTests`로 [releaseBeforeQuerySubmitAndRecovery](kotlin/IoBoundaryTests.kt)를 실행한다. SC-42·AC-42 입실 검사와 SC-04·05·44의 인계 및 조회 복구에서 모의 HTTP 응답을 보류한 동안 Hikari 활성 연결이 0인지 검사한다. 별도 연결로 예약·검사·변경 행을 잠그고 인계 및 복구 때는 작업·시도 행도 FOR UPDATE NOWAIT로 잠근 뒤 롤백한다. 부모와 출입 조회 자식의 트랜잭션 부재, 회수 PUT 1건과 성공 확인 GET 1건을 확인한다.
@@ -584,7 +595,7 @@ SC/AC-01·02·11·30 (#455)의 기존 볼륨 검사는 `RUN_PROFILE_CHECK=1 pyth
 
 | 모드 | 원본과 전달 | 운영 화면과 효과 |
 | --- | --- | --- |
-| 기본 | 모의 서비스 실행, 생성기 없음 | 신규 및 업무 데이터가 없는 기본 지점 DB에 서울 3건·부산 2건. 기존 볼륨은 [예제 진단](../tools/examples.sql) 참고 |
+| 기본 | 모의 서비스에서 10초마다 교대 정비 변경 | 당일 기본 5건과 추가 35건으로 지점별 20건. 기존 볼륨은 [예제 진단](../tools/examples.sql) 참고 |
 | demo | 생성기 재시작 후에도 정비 고장 1건, 수신 1건 | 승인 전 신규 안내 0건, 승인 후 1203호 권한 회수와 1205호 안내 성공 1건, 준비 완료 |
 | random | A·R001 취소 2건, 전달 시도 2건, 수신 2건 | 입실 대상 0건, 신규 안내 0건 |
 | chaos | 같은 순번·대상 및 15시 30분 02초·04초 계획, 전달 시도 4건, 수신 2건 | 입실 대상 0건, 신규 안내 0건 |

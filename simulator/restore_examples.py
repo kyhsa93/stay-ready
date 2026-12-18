@@ -4,6 +4,7 @@ from pathlib import Path
 import pymysql
 from pymysql.constants import CLIENT
 
+from .live_examples import expand
 from .runtime import Runtime
 
 
@@ -42,9 +43,11 @@ def main():
                 raise TimeoutError("예제 등록 잠금을 획득하지 못했습니다")
             try:
                 if eligible(cursor):
-                    cursor.execute(Path("/examples.sql").read_text(encoding="utf-8"))
+                    cursor.execute(Path("/examples.sql").read_text(encoding="utf-8").strip().removesuffix("COMMIT;"))
                     while cursor.nextset():
                         pass
+                expand(cursor)
+                connection.commit()
             finally:
                 connection.rollback()
                 cursor.execute("SELECT RELEASE_LOCK('stayready.examples')")

@@ -59,6 +59,46 @@ paths:
           $ref: "#/components/responses/Error403"
         "404":
           $ref: "#/components/responses/Error404"
+  /api/v1/properties/{propertyId}/notifications:
+    get:
+      operationId: U12
+      summary: 외부 이벤트 알림
+      description: 지점 운영자에게 수신 시각 내림차순으로 최근 외부 이벤트를 최대 30건 반환한다. 동률이면 발신자와 이벤트 ID 오름차순으로 정렬한다.
+      tags:
+        - 운영
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: 조회 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationFeed"
+              example:
+                items:
+                  - eventId: e1
+                    producer: housekeeping
+                    eventType: RoomConditionChanged
+                    receivedAt: "2026-12-16T15:30:01+09:00"
+                    reservationId: null
+                    roomId: "1203"
+                    cleaned: true
+                    inspected: true
+                    outOfService: true
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
   /api/v1/properties/{propertyId}/readiness-summary:
     get:
       operationId: U02
@@ -1128,6 +1168,59 @@ components:
         timeZone:
           type: string
           minLength: 1
+    NotificationFeed:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 30
+          items:
+            $ref: "#/components/schemas/Notification"
+    Notification:
+      type: object
+      additionalProperties: false
+      required:
+        - eventId
+        - producer
+        - eventType
+        - receivedAt
+        - reservationId
+        - roomId
+        - cleaned
+        - inspected
+        - outOfService
+      properties:
+        eventId:
+          type: string
+          minLength: 1
+        producer:
+          type: string
+          enum: [pms, housekeeping, access, messaging]
+        eventType:
+          type: string
+          enum:
+            - ReservationChanged
+            - ReservationCancelled
+            - AssignmentChanged
+            - RoomConditionChanged
+            - AccessGrantPrepared
+            - AccessGrantRevoked
+            - GuestNoticeDispatched
+        receivedAt:
+          type: string
+          format: date-time
+        reservationId:
+          type: [string, "null"]
+        roomId:
+          type: [string, "null"]
+        cleaned:
+          type: [boolean, "null"]
+        inspected:
+          type: [boolean, "null"]
+        outOfService:
+          type: [boolean, "null"]
     Summary:
       type: object
       required:

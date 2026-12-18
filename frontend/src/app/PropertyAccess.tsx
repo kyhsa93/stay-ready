@@ -1,4 +1,5 @@
 "use client";
+import { Notifications } from "./Notifications";
 import { ReadinessSummary } from "./ReadinessSummary";
 import Link from "next/link";
 import { useOperatorQuery, type StayReady } from "@/shared/api";
@@ -85,6 +86,11 @@ export function PropertyAccess({
     );
   return (
     <>
+      <Notifications
+        key={propertyId}
+        propertyId={propertyId}
+        timeZone={property.timeZone}
+      />
       <Link href="/" prefetch={false}>
         ← 지점 선택
       </Link>

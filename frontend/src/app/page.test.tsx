@@ -62,6 +62,7 @@ it("지점을 바꾸면 이전 예약이 즉시 사라진다", async () => {
   };
   get
     .mockResolvedValueOnce(pages)
+    .mockResolvedValueOnce({ data: { items: [] } })
     .mockResolvedValueOnce(counts)
     .mockResolvedValueOnce({
       data: {
@@ -78,6 +79,7 @@ it("지점을 바꾸면 이전 예약이 즉시 사라진다", async () => {
         ],
       },
     })
+    .mockResolvedValueOnce({ data: { items: [] } })
     .mockResolvedValueOnce(counts)
     .mockReturnValueOnce(next.promise);
   const view = render(<PropertyAccess propertyId="ga" />);

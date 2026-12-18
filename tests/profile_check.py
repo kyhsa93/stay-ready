@@ -218,45 +218,51 @@ def verify_examples(page, address, sql, capture):
     for prop in ("p1", "p2"):
         page.goto(f"http://{address}/")
         page.get_by_role("link").filter(has_text=properties[prop]).click()
-        summary = api(f"/{prop}/readiness-summary")
-        assert summary["localDate"] == day
-        rows = sql(
+        panel = page.get_by_role("region", name="입실 준비 현황")
+        listing = page.get_by_role("region", name="오늘의 입실 예약")
+        query = (
             "SELECT reservation_id,room_id,readiness FROM arrival "
             f"WHERE property_id='{prop}' AND check_in_date='{day}' AND reservation_status='confirmed'"
         )
-        expected = {tuple(line.split("\t")) for line in rows.splitlines()}
-        assert {row[2] for row in expected} == set(labels)
-        assert summary["total"] == len(expected)
-        assert summary["ready"] == sum(r[2] == "ready" for r in expected)
-        assert summary["notReady"] == summary["total"] - summary["ready"]
-        panel = page.get_by_role("region", name="입실 준비 현황")
-        for label, key in (
-            ("전체", "total"),
-            ("준비 완료", "ready"),
-            ("미준비", "notReady"),
-        ):
-            expect(
-                panel.get_by_text(f"{label} {summary[key]}건", exact=True)
-            ).to_be_visible()
-        items = api(f"/{prop}/arrivals")["items"]
-        assert {
-            (i["reservationId"], i["roomId"], i["readiness"]) for i in items
-        } == expected
-        expect(page.get_by_role("listitem")).to_have_count(len(expected))
-        for rid, room, status in sorted(expected):
-            row = page.get_by_role("listitem").filter(
-                has=page.get_by_text(f"예약 {rid}", exact=True)
-            )
-            expect(row).to_contain_text(f"{room}호")
-            expect(row).to_contain_text(labels[status])
-            if status == "not-ready":
-                reason = "객실 사용 불가" if rid == "SAMPLE-1207" else "청소 미완료"
-                expect(row).to_contain_text(reason)
-                expect(row).not_to_contain_text("out-of-service")
-                expect(row).not_to_contain_text("cleaning-incomplete")
+        expected = set()
+
+        def consistent():
+            rows = {tuple(line.split("\t")) for line in sql(query).splitlines()}
+            summary = api(f"/{prop}/readiness-summary")
+            items = api(f"/{prop}/arrivals")["items"]
+            assert summary["localDate"] == day
+            assert len(rows) == len(items) == summary["total"] == 20
+            assert {row[2] for row in rows} == set(labels)
+            assert summary["notReady"] == summary["total"] - summary["ready"]
+            if summary["ready"] != sum(r[2] == "ready" for r in rows):
+                return False
+            if {(i["reservationId"], i["roomId"], i["readiness"]) for i in items} != rows:
+                return False
+            for label, key in (("전체", "total"), ("준비 완료", "ready"), ("미준비", "notReady")):
+                if not panel.get_by_text(f"{label} {summary[key]}건", exact=True).is_visible():
+                    return False
+            visible = listing.get_by_role("listitem").all_inner_texts()
+            if len(visible) != len(rows):
+                return False
+            for rid, room, status in rows:
+                text = next((row for row in visible if f"예약 {rid}" in row), "")
+                if f"{room}호" not in text or labels[status] not in text:
+                    return False
+                if status == "not-ready":
+                    reason = "객실 사용 불가" if rid == "SAMPLE-1207" else "청소 미완료"
+                    if reason not in text:
+                        return False
+                    assert "out-of-service" not in text and "cleaning-incomplete" not in text
+            expected.update(rows)
+            return True
+
+        until(consistent, 25)
         capture("default-" + prop)
-        for rid, room, status in sorted(expected):
+        for rid, room, _ in sorted(expected):
             detail = api(f"/{prop}/arrivals/{rid}")
+            status = sql(f"SELECT readiness FROM arrival WHERE property_id='{prop}' AND reservation_id='{rid}'")
+            if status != detail["readiness"]:
+                detail = api(f"/{prop}/arrivals/{rid}")
             assert (detail["reservationId"], detail["roomId"], detail["readiness"]) == (
                 rid,
                 room,

@@ -240,6 +240,8 @@ CREATE TABLE event_inbox (
     FOREIGN KEY (property_id) REFERENCES property(property_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
+CREATE INDEX inbox_notifications ON event_inbox(property_id,received_at DESC,producer,event_id);
+
 CREATE TABLE subscriber_receipt (
     subscriber VARCHAR(128) NOT NULL CHECK (subscriber IN ('readiness', 'room-change')),
     producer VARCHAR(128) NOT NULL,

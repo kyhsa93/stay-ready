@@ -2,6 +2,8 @@
   - strong: StayReady
   - text: 운영자 모드
 - main:
+  - button "알림 센터"
+  - status
   - link "← 지점 선택":
     - /url: /
   - heading "지점 가 · 입실 예정" [level=1]

@@ -6,6 +6,8 @@ export async function mockProperties(page: Page) {
   await page.route("**/api/v1/properties**", async (route) => {
     const url = new URL(route.request().url());
     calls.push(url.pathname + url.search);
+    if (url.pathname.endsWith("/notifications"))
+      return route.fulfill({ json: { items: [] } });
     const second = url.searchParams.get("cursor") === "next";
     if (url.pathname === "/api/v1/properties") {
       return route.fulfill({
