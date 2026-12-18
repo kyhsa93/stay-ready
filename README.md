@@ -2,7 +2,7 @@
 
 비대면 숙박 시설의 운영자가 **입실 전에 문제가 생긴 예약을 찾고 객실 변경을 끝까지 확인**할 수 있도록 돕습니다. 예약·배정·정비·출입·안내 기록을 대조해 미준비 사유를 보여 줍니다. 운영자가 대체 객실을 승인하면 배정 변경과 이전 권한 회수를 확인한 뒤 새 출입 권한을 발급하고 변경 안내를 보냅니다.
 
-[빠른 실행](#빠른-실행) · [5분 시연](docs/demo.md) · [검증 결과](docs/verification.md) · [기술 선택](docs/decisions.md) · [운영 제약](docs/limitations.md) · [AI 활용](docs/ai-usage.md)
+[빠른 실행](#빠른-실행) · [Argo CD와 Helm](deploy/README.md) · [5분 시연](docs/demo.md) · [검증 결과](docs/verification.md) · [기술 선택](docs/decisions.md) · [운영 제약](docs/limitations.md) · [AI 활용](docs/ai-usage.md)
 
 ![서울 입실 목록에서 고장 예약과 청소 미완료 예약을 구분하는 화면](docs/screens/list.png)
 
