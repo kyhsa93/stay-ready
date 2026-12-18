@@ -9,11 +9,14 @@ import stayready.shared.arrival.application.ArrivalLock
 import stayready.shared.arrival.infrastructure.JdbcArrivalLock
 import stayready.shared.persistence.infrastructure.MySqlConfiguration
 import stayready.shared.transaction.application.Transactions
+import java.sql.SQLException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class MySqlTransactionsTests {
     @Test
@@ -33,6 +36,11 @@ class MySqlTransactionsTests {
                 val jdbc = context.getBean(JdbcTemplate::class.java)
                 val lock = context.getBean(ArrivalLock::class.java)
                 val tx = context.getBean(Transactions::class.java)
+                val deadlock = IllegalStateException(SQLException("deadlock", "40001", 1213))
+                tx.write { assertFalse(tx.rolledBackByDeadlock(deadlock)) }
+                assertTrue(tx.rolledBackByDeadlock(deadlock))
+                assertFalse(tx.rolledBackByDeadlock(IllegalStateException(SQLException("timeout", "HY000", 1205))))
+                assertFalse(tx.rolledBackByDeadlock(IllegalStateException(SQLException("other", "40001", 0))))
                 assertEquals(
                     0,
                     jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()", Int::class.java),
