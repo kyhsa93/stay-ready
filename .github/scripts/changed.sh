@@ -1,6 +1,6 @@
 set -euo pipefail
 component=$1
-if [[ "$component" == chart ]]; then component=deploy; fi
+[[ "$component" == frontend || "$component" == backend ]] || exit 1
 before=$2
 after=$3
 if [[ -n "$before" && "$before" != 0000000000000000000000000000000000000000 ]]; then

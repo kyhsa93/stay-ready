@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [frontend, backend, chart]
+        component: [frontend, backend]
     env:
       COMPONENT: ${{ matrix.component }}
     steps:
@@ -29,13 +29,13 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: bash .github/scripts/changed.sh "$COMPONENT" "$BEFORE" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-      - if: matrix.component != 'chart' && steps.changes.outputs.changed == 'true'
+      - if: steps.changes.outputs.changed == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - if: matrix.component != 'chart' && steps.changes.outputs.changed == 'true'
+      - if: steps.changes.outputs.changed == 'true'
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}-$COMPONENT:$GITHUB_SHA"
           docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$image" "$COMPONENT"
