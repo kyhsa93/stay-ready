@@ -25,6 +25,7 @@ def test_event_history(env):
         (property_id,reservation_id,operation_key,occurred_at,kind,result)
         VALUES ('p1','A','k1',NOW(),'guest-notice','transient-failure'),
                ('p1','A','k1',NOW(),'guest-notice','succeeded'),
+               ('p1','A',NULL,NOW(),'room-change','rechecking'),
                ('p1','A',NULL,NOW(),'reservation','cancelled')""")
 
     assert call(env, "GET", path, actor="unauthorized").status_code == 401

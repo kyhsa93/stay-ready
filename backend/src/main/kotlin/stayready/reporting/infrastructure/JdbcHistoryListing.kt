@@ -88,6 +88,7 @@ class JdbcHistoryListing(
                 a.history_id,NULL AS source,NULL AS eid
             FROM audit a LEFT JOIN manual m ON a.occurred_at=m.finished_at AND a.result=m.result
             WHERE a.kind<>'room-event-link'
+              AND NOT (a.kind='room-change' AND a.result='rechecking')
               AND (a.kind<>'recheck' OR a.result='failed' OR a.sequence_no<=m.total)
               AND NOT EXISTS (
                 SELECT 1 FROM external_events x WHERE
