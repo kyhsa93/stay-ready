@@ -8,8 +8,8 @@ export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.org
 git init -q --bare -b main remote
 git clone -q remote source
 cd source
-mkdir frontend backend deploy
-cp -R "$root/deploy/stay-ready" deploy/
+mkdir frontend backend
+cp -R "$root/deploy" deploy
 touch frontend/app backend/app
 git add .
 git commit -qm initial
@@ -20,7 +20,7 @@ second=$(git rev-parse HEAD)
 echo b > backend/app
 git commit -qam backend
 third=$(git rev-parse HEAD)
-echo >> deploy/stay-ready/values.yaml
+echo >> deploy/values.yaml
 git commit -qam chart
 fourth=$(git rev-parse HEAD)
 git push -q origin main
@@ -47,7 +47,7 @@ bash "$scripts/gitops.sh" chart "$fourth"
 bash "$scripts/gitops.sh" chart "$first"
 bash "$scripts/gitops.sh" backend "$fourth"
 git fetch -q origin gitops
-[[ $(git rev-parse FETCH_HEAD:chart) == $(git rev-parse "$fourth:deploy/stay-ready") ]]
+[[ $(git rev-parse FETCH_HEAD:chart) == $(git rev-parse "$fourth:deploy") ]]
 mkdir "$work/render"
 git archive FETCH_HEAD | tar -x -C "$work/render"
 cd "$work/render/chart"

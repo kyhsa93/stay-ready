@@ -1,6 +1,6 @@
 # Argo CD와 Helm으로 앱 배포
 
-Argo CD Application은 이 저장소 밖에서 관리한다. main의 [차트](stay-ready)는 변경될 때마다 gitops의 chart/에 복사된다. 이 차트에서 Deployment와 ClusterIP Service를 각각 두 개 생성하고 gitops 브랜치 루트의 frontend.yaml과 backend.yaml에서 이미지 태그를 읽는다. 한 네임스페이스에 한 릴리스를 설치한다. 프론트엔드가 허용하는 내부 주소는 `http://backend:8080`이다.
+Argo CD Application은 이 저장소 밖에서 관리한다. main의 `deploy/`가 [Helm 차트](Chart.yaml) 루트다. 이 디렉터리가 변경되면 GitHub Actions가 내용을 gitops 브랜치의 `chart/`에 복사한다. 이 차트에서 Deployment와 ClusterIP Service를 각각 두 개 생성하고 gitops 브랜치 루트의 frontend.yaml과 backend.yaml에서 이미지 태그를 읽는다. 한 네임스페이스에 한 릴리스를 설치한다. 프론트엔드가 허용하는 내부 주소는 `http://backend:8080`이다.
 
 ## 첫 실행
 
