@@ -231,7 +231,8 @@ def verify_examples(page, address, sql, capture):
             summary = api(f"/{prop}/readiness-summary")
             items = api(f"/{prop}/arrivals")["items"]
             assert summary["localDate"] == day
-            assert len(rows) == len(items) == summary["total"] == 20
+            if not (len(rows) == len(items) == summary["total"] == 20):
+                return False
             assert {row[2] for row in rows} == set(labels)
             assert summary["notReady"] == summary["total"] - summary["ready"]
             if summary["ready"] != sum(r[2] == "ready" for r in rows):
@@ -244,38 +245,61 @@ def verify_examples(page, address, sql, capture):
             visible = listing.get_by_role("listitem").all_inner_texts()
             if len(visible) != len(rows):
                 return False
+            reasons = {i["reservationId"]: i["reasonCodes"] for i in items}
+            labels_by_reason = {
+                "out-of-service": "객실 사용 불가",
+                "cleaning-incomplete": "청소 미완료",
+                "inspection-incomplete": "검수 미완료",
+                "grant-missing": "현재 권한 누락",
+                "no-eligible-room": "배정 가능한 대체 객실 없음",
+            }
             for rid, room, status in rows:
                 text = next((row for row in visible if f"예약 {rid}" in row), "")
                 if f"{room}호" not in text or labels[status] not in text:
                     return False
                 if status == "not-ready":
-                    reason = "객실 사용 불가" if rid == "SAMPLE-1207" else "청소 미완료"
-                    if reason not in text:
+                    if not reasons[rid] or any(
+                        code not in labels_by_reason or labels_by_reason[code] not in text for code in reasons[rid]
+                    ):
                         return False
-                    assert "out-of-service" not in text and "cleaning-incomplete" not in text
+                    assert all(code not in text for code in reasons[rid])
             expected.update(rows)
             return True
 
         until(consistent, 25)
         capture("default-" + prop)
-        for rid, room, _ in sorted(expected):
-            detail = api(f"/{prop}/arrivals/{rid}")
-            status = sql(f"SELECT readiness FROM arrival WHERE property_id='{prop}' AND reservation_id='{rid}'")
-            if status != detail["readiness"]:
-                detail = api(f"/{prop}/arrivals/{rid}")
-            assert (detail["reservationId"], detail["roomId"], detail["readiness"]) == (
-                rid,
-                room,
-                status,
-            )
-            page.get_by_role("link", name=f"예약 {rid} 상세 보기", exact=True).click()
+        def check_detail(slot):
+            live = sql(query + f" AND SUBSTRING_INDEX(reservation_id,'-',2)='{slot}'")
+            if len(live.splitlines()) != 1:
+                return False
+            rid, room, status = live.split("\t")
+            link = page.get_by_role("link", name=f"예약 {rid} 상세 보기", exact=True)
+            expect(listing).to_be_visible()
+            if not link.is_visible():
+                page.reload()
+                return False
+            link.click()
             info = page.get_by_role("region", name="입실 정보")
-            expect(
-                info.get_by_role("heading", name=f"예약 {rid} · {room}호")
-            ).to_be_visible()
+            expect(info).to_be_visible()
+            current = sql(query + f" AND reservation_id='{rid}'")
+            if current != live:
+                page.go_back()
+                return False
+            detail = api(f"/{prop}/arrivals/{rid}")
+            if sql(query + f" AND reservation_id='{rid}'") != live:
+                page.go_back()
+                return False
+            assert (detail["reservationId"], detail["roomId"], detail["readiness"]) == (rid, room, status)
+            expect(info.get_by_role("heading", name=f"예약 {rid} · {room}호")).to_be_visible()
             expect(info.get_by_text(labels[status], exact=True)).to_be_visible()
             capture(f"default-{prop}-{status}")
             page.go_back()
+            return True
+
+        slots = {"-".join(rid.split("-")[:2]) for rid, _, _ in expected}
+        assert len(slots) == 20
+        for slot in sorted(slots):
+            until(lambda: check_detail(slot), 25)
 
 
 @pytest.mark.skipif(os.getenv("RUN_DEFAULT_SEED") != "1", reason="서울 자정 검증")
