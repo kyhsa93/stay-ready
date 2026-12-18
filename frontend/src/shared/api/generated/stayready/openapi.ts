@@ -15,6 +15,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/properties/{propertyId}/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["U12"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/properties/{propertyId}/readiness-summary": {
         parameters: {
             query?: never;
@@ -252,6 +268,20 @@ export interface components {
             id: string;
             name: string;
             timeZone: string;
+        };
+        NotificationFeed: {
+            items: components["schemas"]["Notification"][];
+        };
+        Notification: {
+            eventId: string;
+            producer: "pms" | "housekeeping" | "access" | "messaging";
+            eventType: "ReservationChanged" | "ReservationCancelled" | "AssignmentChanged" | "RoomConditionChanged" | "AccessGrantPrepared" | "AccessGrantRevoked" | "GuestNoticeDispatched";
+            receivedAt: string;
+            reservationId: string | null;
+            roomId: string | null;
+            cleaned: boolean | null;
+            inspected: boolean | null;
+            outOfService: boolean | null;
         };
         Summary: {
             localDate: string;
@@ -635,6 +665,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PropertyPage"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+        };
+    };
+    U12: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                propertyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationFeed"];
                 };
             };
             400: components["responses"]["Error400"];

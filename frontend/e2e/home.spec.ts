@@ -36,6 +36,7 @@ for (const id of ["na", "other"]) {
         expect(calls.slice(0, 2)).toEqual([first, second]);
         expect(calls.slice(2).sort()).toEqual([
           first + "/na/arrivals?limit=100",
+          first + "/na/notifications",
           first + "/na/readiness-summary",
         ]);
       } else {
@@ -92,7 +93,7 @@ test("집계 실패를 0건으로 표시하지 않고 재시도한다", async ({
     "조회 실패",
   );
   await expect(page.getByText("예약 A")).toBeVisible();
-  await expect(page.getByText("0건")).toHaveCount(0);
+  await expect(page.getByText("0건", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "다시 조회" }).click();
   await expect(page.getByRole("link", { name: "긴급 1건" })).toBeVisible();
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);

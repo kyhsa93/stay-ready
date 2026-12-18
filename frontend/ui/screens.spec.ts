@@ -1,3 +1,4 @@
+import { notifications } from "./notifications";
 import { mockArrivalSample } from "./arrivalSamples";
 import { startCheck } from "./recheck";
 import { sample } from "./evaluation";
@@ -72,8 +73,18 @@ for (const scenario of scenarios) {
         await mockHistory(page, scenario.name.slice(8), {
           persistentError: true,
         });
+      if (scenario.name.startsWith("notifications-"))
+        await notifications(page, scenario.name.slice(14));
       await mockArrivalSample(page, scenario.name);
       const response = await page.goto(scenario.path);
+      if (scenario.name.startsWith("notifications-")) {
+        await expect(
+          page
+            .getByRole("region", { name: "오늘의 입실 예약" })
+            .getByText("예약 A", { exact: true }),
+        ).toBeVisible();
+        await page.getByRole("button", { name: /알림 센터/ }).click();
+      }
       const fullPage = scenario.name !== "arrivals-many";
       if (!fullPage) {
         await page.getByRole("button", { name: "더 보기" }).click();

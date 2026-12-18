@@ -4,7 +4,8 @@ import { useCallback, useSyncExternalStore } from "react";
 import type { operations } from "./generated/stayready/openapi";
 import { operatorClient } from "./operator";
 
-type Read = "U01" | "U02" | "U03" | "U04" | "U05" | "U06" | "U08" | "U10";
+type Read =
+  "U01" | "U02" | "U03" | "U04" | "U05" | "U06" | "U08" | "U10" | "U12";
 type Query = {
   [K in Read]: {
     session: string;
@@ -24,6 +25,11 @@ function read(query: Query, signal: AbortSignal) {
         params: query.params,
         signal,
       });
+    case "U12":
+      return operatorClient.GET(
+        "/api/v1/properties/{propertyId}/notifications",
+        { params: query.params, signal },
+      );
     case "U02":
       return operatorClient.GET(
         "/api/v1/properties/{propertyId}/readiness-summary",
@@ -79,7 +85,9 @@ function createEntry(query: Query) {
     state = next;
     listeners.forEach((listener) => listener());
   }
-  const periodic = ["U02", "U03", "U04", "U05"].includes(query.operation);
+  const periodic = ["U02", "U03", "U04", "U05", "U12"].includes(
+    query.operation,
+  );
   const job = query.operation === "U06" || query.operation === "U08";
   let online = navigator.onLine;
   let paused = document.hidden || !online;

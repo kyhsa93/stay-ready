@@ -32,6 +32,31 @@ const page = <T extends z.ZodType>(item: T) =>
   z.object({ items: z.array(item), nextCursor: id.nullable() });
 const schemas = {
   PropertyPage: page(z.object({ id, name: id, timeZone: id })),
+  NotificationFeed: z.object({
+    items: z
+      .array(
+        z.object({
+          eventId: id,
+          producer: z.enum(["pms", "housekeeping", "access", "messaging"]),
+          eventType: z.enum([
+            "ReservationChanged",
+            "ReservationCancelled",
+            "AssignmentChanged",
+            "RoomConditionChanged",
+            "AccessGrantPrepared",
+            "AccessGrantRevoked",
+            "GuestNoticeDispatched",
+          ]),
+          receivedAt: time,
+          reservationId: id.nullable(),
+          roomId: id.nullable(),
+          cleaned: z.boolean().nullable(),
+          inspected: z.boolean().nullable(),
+          outOfService: z.boolean().nullable(),
+        }),
+      )
+      .max(30),
+  }),
   Summary: z.object({
     localDate: z.iso.date(),
     asOf: time,
@@ -134,6 +159,7 @@ const schemas = {
 const base = "/api/v1/properties";
 const routes = [
   ["GET", base, "PropertyPage"],
+  ["GET", "/api/v1/properties/{propertyId}/notifications", "NotificationFeed"],
   ["GET", "/api/v1/properties/{propertyId}/readiness-summary", "Summary"],
   ["GET", "/api/v1/properties/{propertyId}/arrivals", "ArrivalPage"],
   ["GET", "/api/v1/properties/{propertyId}/arrivals/{reservationId}", "Detail"],
