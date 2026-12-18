@@ -1,8 +1,11 @@
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pymysql
 
+from . import access, messaging, pms
+from .assignment import lock_assignment
+from .commands import OperationConflict
 from .outbox import enqueue
 
 BASE = {"p1": ("1203", "1205", "1207"), "p2": ("801", "802")}
@@ -48,15 +51,16 @@ def expand(db):
         logging.warning("추가 예제 키가 기존 데이터와 충돌해 등록을 건너뜁니다")
 
 
-def add(db, prop, room, index, now):
+def add(db, prop, room, index, now, serial=0):
     day = (now + timedelta(hours=9)).date()
     end = day + timedelta(days=1 + index % 3)
     check_in = datetime.combine(day, datetime.min.time()) + timedelta(hours=6, minutes=15 * index)
-    rid = "SAMPLE-" + room
+    rid = "SAMPLE-" + room + (f"-{serial}" if serial else "")
     clean = index % 3 != 0
     verdict = "ready" if clean else "not-ready"
-    db.execute("INSERT INTO mock_room VALUES (%s,%s,%s,'B')", (prop, room, room))
-    db.execute("INSERT INTO mock_room_condition VALUES (%s,%s,%s,1,0,'staff',1,%s)", (prop, room, clean, now))
+    if not serial:
+        db.execute("INSERT INTO mock_room VALUES (%s,%s,%s,'B')", (prop, room, room))
+        db.execute("INSERT INTO mock_room_condition VALUES (%s,%s,%s,1,0,'staff',1,%s)", (prop, room, clean, now))
     db.execute("INSERT INTO mock_reservation VALUES (%s,%s,1,1,'confirmed','B',%s,%s,%s,%s)",
                (prop, rid, check_in, day, end, now))
     db.execute("INSERT INTO mock_assignment(property_id,reservation_id,room_id,starts_on,ends_on,origin) "
@@ -82,36 +86,150 @@ def add(db, prop, room, index, now):
                    "cleaning-incomplete" if issue else None, now, now))
 
 
+STATES = ((False, False, False), (True, False, False), (True, True, False),
+          (True, True, True), (True, True, False))
+
+
+def example(db, prop, room, expected):
+    db.execute("""SELECT m.*,a.room_id,c.cleaned,c.inspected,c.out_of_service,c.source_version
+                  FROM mock_reservation m JOIN mock_assignment a USING(property_id,reservation_id)
+                  JOIN mock_room_condition c USING(property_id,room_id)
+                  JOIN mock_room r USING(property_id,room_id)
+                  JOIN mock_guest_notice n USING(property_id,reservation_id)
+                  WHERE m.property_id=%s AND a.room_id=%s AND a.origin='import'
+                  AND m.status='confirmed' AND m.required_grade='B' AND r.grade='B'
+                  AND a.starts_on=m.check_in_date AND a.ends_on=m.check_out_date
+                  AND m.check_in_date=DATE(UTC_TIMESTAMP()+INTERVAL 9 HOUR)
+                  AND n.operation_key=CONCAT('live-notice-',m.reservation_id)
+                  FOR UPDATE""", (prop, room))
+    rows = db.fetchall()
+    if len(rows) != 1 or rows[0]["reservation_id"] not in expected:
+        raise OperationConflict("자동 순환 대상이 아닌 예약입니다")
+    row = rows[0]
+    lock_assignment(db, prop, row["reservation_id"], room, row["assignment_version"])
+    return row
+
+
+def condition(db, row, state, key, now):
+    prop, room = row["property_id"], row["room_id"]
+    clean, inspected, broken = state
+    db.execute("""UPDATE mock_room_condition SET cleaned=%s,inspected=%s,out_of_service=%s,
+                  source_version=source_version+1,observed_at=UTC_TIMESTAMP(6)
+                  WHERE property_id=%s AND room_id=%s""", (*state, prop, room))
+    enqueue(db, dict(producer="housekeeping", eventType="RoomConditionChanged",
+                     eventId=key, sourceId=room, sourceVersion=row["source_version"] + 1,
+                     schemaVersion=1, propertyId=prop, occurredAt=now.isoformat(),
+                     data=dict(roomId=room, cleaned=clean, inspected=inspected, outOfService=broken)))
+
+
+def reservation_event(db, row, kind, now, **details):
+    rid = row["reservation_id"]
+    version = row["reservation_version"] + 1
+    data = dict(reservationId=rid, reservationVersion=version,
+                checkInDate=row["check_in_date"].isoformat(),
+                checkOutDate=row["check_out_date"].isoformat(), **details)
+    enqueue(db, dict(producer="pms", eventType=kind, schemaVersion=1,
+                     eventId=f"live-{rid}-{version}", sourceId=rid, sourceVersion=version,
+                     propertyId=row["property_id"], occurredAt=now.isoformat(), data=data))
+
+
+def update_booking(db, row, now, cancel=False):
+    check_in = row["check_in_at"]
+    status = "cancelled" if cancel else "confirmed"
+    if not cancel:
+        check_in += timedelta(minutes=5 if row["reservation_version"] % 2 else -5)
+    db.execute("""UPDATE mock_reservation SET status=%s,check_in_at=%s,
+                  reservation_version=reservation_version+1,observed_at=UTC_TIMESTAMP(6)
+                  WHERE property_id=%s AND reservation_id=%s""",
+               (status, check_in, row["property_id"], row["reservation_id"]))
+    reservation_event(db, row, "ReservationCancelled" if cancel else "ReservationChanged", now,
+                      status=status, checkInAt=check_in.replace(tzinfo=timezone.utc).isoformat())
+
+
+def revoke(db, row):
+    prop, rid = row["property_id"], row["reservation_id"]
+    version = row["assignment_version"]
+    db.execute("""SELECT grant_id,room_id,assignment_version FROM mock_access_grant
+                  WHERE property_id=%s AND reservation_id=%s AND revoked_at IS NULL FOR UPDATE""",
+               (prop, rid))
+    grants = db.fetchall()
+    if len(grants) != 1 or grants[0]["room_id"] != row["room_id"] or grants[0]["assignment_version"] != version:
+        raise OperationConflict("예제의 현재 권한이 일치하지 않습니다")
+    access.revoke(db, ("access", prop, f"live-revoke-{rid}-{version}"), rid,
+                  dict(reservationId=rid, roomId=row["room_id"], assignmentVersion=version,
+                       grantId=grants[0]["grant_id"]))
+
+
+def ensure_ready(db, row, now):
+    if row["out_of_service"]:
+        raise OperationConflict("고장 객실을 배정할 수 없습니다")
+    if not row["cleaned"] or not row["inspected"]:
+        condition(db, row, STATES[2], f"ready-{row['room_id']}-{row['source_version'] + 1}", now)
+
+
+def swap(db, prop, rooms, now):
+    ids = {"SAMPLE-" + room for room in rooms}
+    pair = [example(db, prop, room, ids) for room in rooms]
+    if pair[0]["check_out_date"] != pair[1]["check_out_date"]:
+        raise OperationConflict("배정 교환 기간이 일치하지 않습니다")
+    for row in pair:
+        ensure_ready(db, row, now)
+        revoke(db, row)
+        db.execute("DELETE FROM mock_assignment WHERE property_id=%s AND reservation_id=%s AND origin='import'",
+                   (prop, row["reservation_id"]))
+        if db.rowcount != 1:
+            raise OperationConflict("단일 배정만 교환할 수 있습니다")
+    for row, room in zip(pair, reversed(rooms)):
+        rid = row["reservation_id"]
+        version = row["assignment_version"] + 1
+        pms.replace_assignment(db, row, room, "import")
+        body = dict(reservationId=rid, assignmentVersion=version, roomId=room)
+        reservation_event(db, row, "AssignmentChanged", now, previousRoomId=row["room_id"],
+                          roomId=room, assignmentVersion=version)
+        access.prepare(db, ("access", prop, f"live-grant-{rid}-{version}"), rid,
+                       dict(body, checkInDate=row["check_in_date"].isoformat(),
+                            checkOutDate=row["check_out_date"].isoformat()))
+        messaging.send_notice(db, ("messaging", prop, f"live-move-{rid}-{version}"), rid,
+                              dict(body, noticeKind="room-change"))
+
+
 def change(runtime, prop):
     with runtime.transaction() as db:
-        db.execute("""SELECT c.room_id,c.cleaned,c.inspected,c.out_of_service,c.source_version
-                      FROM mock_room_condition c JOIN mock_guest_notice n USING(property_id,room_id)
-                      JOIN mock_reservation m USING(property_id,reservation_id)
-                      JOIN mock_assignment a USING(property_id,reservation_id,room_id)
-                      WHERE c.property_id=%s AND c.room_id IN %s
-                      AND m.reservation_id=CONCAT('SAMPLE-',c.room_id)
-                      AND n.operation_key=CONCAT('live-notice-',m.reservation_id)
-                      AND a.starts_on=m.check_in_date AND a.ends_on=m.check_out_date
-                      AND m.check_in_date=DATE(UTC_TIMESTAMP()+INTERVAL 9 HOUR)
-                      AND m.status='confirmed' AND m.required_grade='B'
-                      ORDER BY c.source_version,c.room_id LIMIT 1""",
-                   (prop, tuple(map(str, EXTRA[prop]))))
-        row = db.fetchone()
-        if not row:
+        rooms = [str(i) for i in EXTRA[prop][:5]]
+        db.execute("SELECT room_id FROM mock_room WHERE property_id=%s AND room_id=%s FOR UPDATE",
+                   (prop, rooms[0]))
+        if not db.fetchone():
             return
-        room = row["room_id"]
-        version = row["source_version"] + 1
-        clean = not row["cleaned"]
-        db.execute("UPDATE mock_room_condition SET cleaned=%s,source_version=%s,observed_at=UTC_TIMESTAMP(6) "
-                   "WHERE property_id=%s AND room_id=%s AND source_version=%s",
-                   (clean, version, prop, room, row["source_version"]))
-        if not db.rowcount:
+        prefix = f"cycle-{prop}-"
+        db.execute("""SELECT event_id FROM event_outbox WHERE producer='housekeeping'
+                      AND event_id LIKE %s ORDER BY event_id DESC LIMIT 1""", (prefix + "%",))
+        last = db.fetchone()
+        suffix = last["event_id"][len(prefix):] if last else "000000000000"
+        if len(suffix) != 12 or not suffix.isascii() or not suffix.isdigit():
+            raise OperationConflict("예제 순번이 올바르지 않습니다")
+        count = int(suffix)
+        cycle, step = divmod(count, len(STATES))
+        now = runtime.clock.astimezone(timezone.utc)
+        db.execute("SELECT DATE(UTC_TIMESTAMP()+INTERVAL 9 HOUR) AS today")
+        today = db.fetchone()["today"]
+        db.execute("SELECT check_in_date FROM mock_reservation WHERE property_id=%s AND reservation_id=%s",
+                   (prop, "SAMPLE-" + rooms[0]))
+        seed = db.fetchone()
+        if not seed or seed["check_in_date"] != today:
             return
-        enqueue(db, dict(producer="housekeeping", eventType="RoomConditionChanged",
-                         eventId=f"live-{prop}-{room}-{version}", sourceId=room, sourceVersion=version,
-                         schemaVersion=1, propertyId=prop, occurredAt=runtime.clock.isoformat(),
-                         data=dict(roomId=room, cleaned=clean, inspected=bool(row["inspected"]),
-                                   outOfService=bool(row["out_of_service"]))))
+        room = example(db, prop, rooms[0], {"SAMPLE-" + rooms[0]})
+        condition(db, room, STATES[step], f"{prefix}{count + 1:012}", now)
+        if step == 1:
+            update_booking(db, example(db, prop, rooms[3], {"SAMPLE-" + rooms[3]}), now)
+        elif step == 2:
+            swap(db, prop, (rooms[1], rooms[4]), now)
+        elif step == 4:
+            rid = "SAMPLE-" + rooms[2] + (f"-{cycle}" if cycle else "")
+            old = example(db, prop, rooms[2], {rid})
+            ensure_ready(db, old, now)
+            revoke(db, old)
+            update_booking(db, old, now, cancel=True)
+            add(db, prop, rooms[2], 2, now.replace(tzinfo=None), cycle + 1)
 
 
 def run(runtime, stop):
@@ -121,5 +239,5 @@ def run(runtime, stop):
                 return
             try:
                 change(runtime, prop)
-            except pymysql.MySQLError:
-                logging.exception("예제 정비 변경 실패")
+            except (pymysql.MySQLError, OperationConflict):
+                logging.exception("예제 이벤트 생성 실패")

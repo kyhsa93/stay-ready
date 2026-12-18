@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 import pymysql
@@ -37,11 +37,47 @@ def test_live_examples(env, monkeypatch):
         with pytest.raises(pymysql.OperationalError):
             live_examples.change(runtime, "p1")
     assert not env.sql("SELECT * FROM mock_room_condition WHERE source_version>1")
-    for prop in ("p1", "p2", "p1"):
-        live_examples.change(runtime, prop)
-    assert env.sql("SELECT room_id FROM mock_room_condition WHERE source_version=2 ORDER BY room_id") == [
-        dict(room_id=room) for room in ("1301", "1302", "901")
-    ]
-    assert env.sql("SELECT event_id FROM event_outbox ORDER BY event_id") == [
-        dict(event_id=e) for e in ("live-p1-1301-2", "live-p1-1302-2", "live-p2-901-2")
-    ]
+    with runtime.transaction() as db:
+        db.execute("UPDATE mock_room_condition SET cleaned=0 WHERE room_id IN ('902','905','903')")
+    protected = env.sql("SELECT * FROM mock_room_condition WHERE room_id IN ('1203','1205','1207','1209','801','802') ORDER BY room_id")
+    for step in range(10):
+        if step == 2:
+            with monkeypatch.context() as patch:
+                patch.setattr(live_examples.messaging, "enqueue", fail)
+                with pytest.raises(pymysql.OperationalError):
+                    live_examples.change(runtime, "p1")
+            assert not env.sql("SELECT * FROM mock_access_grant WHERE revoked_at IS NOT NULL")
+            assert not env.sql("SELECT * FROM mock_reservation WHERE assignment_version > 1")
+            assert not env.sql("SELECT * FROM event_outbox WHERE producer='access'")
+        if step == 5:
+            runtime = Runtime(env.variables)
+            runtime.start = datetime.now(timezone.utc)
+        for prop in ("p1", "p2"):
+            live_examples.change(runtime, prop)
+    assert env.sql("SELECT COUNT(*) AS n FROM mock_reservation WHERE status='confirmed'") == [{"n": 40}]
+    assert protected == env.sql("SELECT * FROM mock_room_condition WHERE room_id IN ('1203','1205','1207','1209','801','802') ORDER BY room_id")
+    for prop, base in (("p1", 1301), ("p2", 901)):
+        events = env.sql("SELECT event_type FROM event_outbox WHERE property_id=%s", (prop,))
+        assert {e["event_type"] for e in events} == {
+            "RoomConditionChanged", "ReservationChanged", "ReservationCancelled", "AssignmentChanged",
+            "AccessGrantRevoked", "AccessGrantPrepared", "GuestNoticeDispatched",
+        }
+        assert env.sql("""SELECT reservation_id FROM mock_reservation
+                          WHERE property_id=%s AND status='cancelled' ORDER BY reservation_id""", (prop,)) == [
+            {"reservation_id": f"SAMPLE-{base+2}{suffix}"} for suffix in ("", "-1")
+        ]
+        assert env.sql("""SELECT a.room_id,m.assignment_version FROM mock_reservation m
+                          JOIN mock_assignment a USING(property_id,reservation_id)
+                          JOIN mock_access_grant g USING(property_id,reservation_id,room_id,assignment_version)
+                          JOIN mock_guest_notice n USING(property_id,reservation_id,room_id,assignment_version)
+                          WHERE m.property_id=%s AND m.assignment_version>1 AND n.status='succeeded'
+                          AND g.revoked_at IS NULL ORDER BY a.room_id""", (prop,)) == [
+            {"room_id": str(base + offset), "assignment_version": 3} for offset in (1, 4)
+        ]
+        assert env.sql("""SELECT event_id FROM event_outbox WHERE producer='housekeeping'
+                          AND property_id=%s AND event_id LIKE 'cycle-%%' ORDER BY event_id""", (prop,)) == [
+            {"event_id": f"cycle-{prop}-{n:012}"} for n in range(1, 11)
+        ]
+    runtime.start += timedelta(days=1)
+    live_examples.change(runtime, "p1")
+    assert not env.sql("SELECT * FROM event_outbox WHERE event_id='cycle-p1-000000000011'")

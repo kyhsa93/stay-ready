@@ -30,23 +30,23 @@ def test_example_approval(run):
         ).stdout.strip()
 
     def verify_ledger():
-        assert sql("SELECT COUNT(*) FROM change_case") == "1"
+        assert sql("SELECT COUNT(*) FROM change_case WHERE reservation_id='SAMPLE-1207'") == "1"
         assert sql("SELECT COUNT(*) FROM proposal_approval") == "1"
-        assert sql("SELECT room_id,status FROM mock_guest_notice WHERE notice_kind <> 'initial'") == new + "\tsucceeded"
+        assert sql("SELECT room_id,status FROM mock_guest_notice WHERE reservation_id='SAMPLE-1207' AND notice_kind <> 'initial'") == new + "\tsucceeded"
         assert sql(
             "SELECT g.room_id FROM mock_access_grant g JOIN change_case c USING(property_id,reservation_id) "
-            "WHERE revoked_at IS NOT NULL"
+            "WHERE c.reservation_id='SAMPLE-1207' AND revoked_at IS NOT NULL"
         ) == old
         assert sql(
             "SELECT g.room_id FROM mock_access_grant g JOIN change_case c USING(property_id,reservation_id) "
-            "WHERE revoked_at IS NULL"
+            "WHERE c.reservation_id='SAMPLE-1207' AND revoked_at IS NULL"
         ) == new
 
     try:
         origin = start(run)
         query = (
             "SELECT property_id,reservation_id,original_room_id,p.room_id,c.change_id,p.proposal_id "
-            "FROM change_case c JOIN room_proposal p USING(change_id) WHERE p.status='pending' LIMIT 1"
+            "FROM change_case c JOIN room_proposal p USING(change_id) WHERE c.reservation_id='SAMPLE-1207' AND p.status='pending'"
         )
         until(lambda: sql(query), 30)
         case = sql(query)
@@ -88,7 +88,7 @@ def test_example_approval(run):
             expect(dialog).not_to_be_visible()
             assert page.request.get(origin + approval).status == 404
             assert sql("SELECT COUNT(*) FROM mock_assignment WHERE origin='approved'") == "0"
-            assert sql("SELECT COUNT(*) FROM mock_guest_notice WHERE notice_kind <> 'initial'") == "0"
+            assert sql("SELECT COUNT(*) FROM mock_guest_notice WHERE reservation_id='SAMPLE-1207' AND notice_kind <> 'initial'") == "0"
             review()
             dialog.get_by_role("button", name="승인", exact=True).click()
             expect(page.get_by_role("heading", name="준비 완료", exact=True)).to_be_visible(timeout=90000)

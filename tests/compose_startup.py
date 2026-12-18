@@ -245,7 +245,7 @@ def test_repeat_default(run):
             if cycle == 0:
                 sql("UPDATE mock_reservation SET reservation_version=426 WHERE reservation_id='SAMPLE-1207'")
             assert sql("SELECT reservation_version FROM mock_reservation WHERE reservation_id='SAMPLE-1207'") == "426"
-            assert sql("SELECT COUNT(*) FROM mock_reservation") == "40"
+            assert sql("SELECT COUNT(*) FROM mock_reservation WHERE status='confirmed'") == "40"
             run("", "down", timeout=90)
             assert not docker("ps", "-aq", "--filter", selector)
             assert not docker("network", "ls", "-q", "--filter", selector)

@@ -2,8 +2,10 @@ WITH sample AS (
     SELECT a.check_in_date, m.reservation_id AS source_id, m.check_in_date AS source_date
     FROM arrival a
     LEFT JOIN mock_reservation m USING (property_id, reservation_id)
-    WHERE (a.property_id = 'p1' AND a.reservation_id REGEXP '^SAMPLE-(120[357]|13(0[1-9]|1[0-7]))$')
-       OR (a.property_id = 'p2' AND a.reservation_id REGEXP '^SAMPLE-(80[12]|9(0[1-9]|1[0-8]))$')
+    WHERE a.reservation_status = 'confirmed' AND (
+           (a.property_id = 'p1' AND a.reservation_id REGEXP '^SAMPLE-(120[357]|13(0[1-9]|1[0-7])|1303-[1-9][0-9]*)$')
+        OR (a.property_id = 'p2' AND a.reservation_id REGEXP '^SAMPLE-(80[12]|9(0[1-9]|1[0-8])|903-[1-9][0-9]*)$')
+       )
 ), summary AS (
     SELECT COUNT(*) AS arrivals, COUNT(source_id) AS sources,
            COUNT(CASE WHEN check_in_date = DATE(UTC_TIMESTAMP() + INTERVAL 9 HOUR)
