@@ -89,7 +89,7 @@ def prepare(db, identity, reservation, body):
         raise OperationConflict("숙박 기간이 다릅니다")
     db.execute(
         """SELECT 1 FROM mock_access_grant WHERE property_id=%s
-        AND reservation_id=%s AND assignment_version=%s LIMIT 1""",
+        AND reservation_id=%s AND assignment_version=%s AND revoked_at IS NULL LIMIT 1 FOR UPDATE""",
         (prop, rid, version),
     )
     if db.fetchone():

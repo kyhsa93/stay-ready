@@ -436,6 +436,8 @@ SC-11·36·41 / AC-11·36·41에서 `python -B -m pytest tests/secret_startup.py
 
 ### 서버 종료와 재시작 복구 #270
 
+SC-60·AC-60·TC-60 모의 출입 서비스 검사는 Docker와 E2E 의존성이 있는 환경에서 `python -B -m pytest -q tests/e2e/test_access_reissue.py`로 실행한다. 동일 배정의 권한 회수 후 동시 재발급, 과거 키 재전송, 재회수 후 새 권한 발급과 회수 이력 보존을 확인한다.
+
 SC-05·AC-05의 추가 검사다. JDK 21과 Docker에서 `cd backend && ./gradlew test --tests stayready.ShutdownTests`를 실행한다. 가상 작업 2개 중 하나는 종료 신호 후 250ms에 신규 인계 거부와 HTTP·DB 자원 생존을 확인하고 다른 하나는 WORKFLOW_SHUTDOWN_GRACE_MS=750 이후 인터럽트를 관찰한다. 측정값은 Gradle 테스트 XML의 shutdown interrupt ms에 남는다.
 
 루트에서 `bash tools/e2e/run.sh -k sigterm_after_notice_acceptance`로 모의 안내 서비스가 1205호 안내를 접수하고 응답만 보류한 동안 JVM에 SIGTERM을 보낸다. 같은 MySQL과 모의 서비스를 유지하고 JVM만 재시작해 이력 GET 우선, PUT 1회, 변경 안내 1건, 객실 변경 완료 및 미전달·격리 내부 이벤트 0건을 검사한다. SC-06·40·44 회귀는 기존 TC-06·40·44를 함께 실행한다.
