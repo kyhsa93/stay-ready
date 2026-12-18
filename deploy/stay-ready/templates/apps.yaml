@@ -1,0 +1,73 @@
+{{- range $name, $port := dict "frontend" 3000 "backend" 8080 }}
+{{- $app := index $.Values $name }}
+{{- if not (regexMatch "^[0-9a-f]{40}$" (toString $app.image.tag)) }}
+{{- fail (printf "%s.image.tag requires a full commit SHA" $name) }}
+{{- end }}
+{{- $labels := dict "app.kubernetes.io/name" $name "app.kubernetes.io/instance" $.Release.Name }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- toYaml $labels | nindent 4 }}
+spec:
+  selector: {{- toYaml $labels | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $port }}
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- toYaml $labels | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- toYaml $labels | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- toYaml $labels | nindent 8 }}
+    spec:
+      enableServiceLinks: false
+      {{- if eq $name "backend" }}
+      serviceAccountName: {{ $app.serviceAccount | quote }}
+      {{- else }}
+      automountServiceAccountToken: false
+      {{- end }}
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ printf "%s:%s" $app.image.repository $app.image.tag | quote }}
+          ports:
+            - name: http
+              containerPort: {{ $port }}
+          env:
+            {{- if eq $name "frontend" }}
+            - name: STAYREADY_API_ORIGIN
+              value: http://backend:8080
+            - name: STAYREADY_OPERATOR_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $app.operatorSecret | quote }}
+                  key: STAYREADY_OPERATOR_TOKEN
+            {{- else }}
+            {{- range $key, $value := $app.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: {{ ternary "/" "/actuator/health" (eq $name "frontend") }}
+              port: http
+            timeoutSeconds: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources: {{- toYaml $app.resources | nindent 12 }}
+{{- end }}

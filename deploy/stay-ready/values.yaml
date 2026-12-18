@@ -1,0 +1,21 @@
+imagePullSecrets: []
+frontend:
+  image:
+    repository: ghcr.io/kyhsa93/stay-ready-frontend
+    tag: ""
+  operatorSecret: stayready-operator
+  resources: {}
+backend:
+  image:
+    repository: ghcr.io/kyhsa93/stay-ready-backend
+    tag: ""
+  serviceAccount: stayready-backend
+  env:
+    STAYREADY_SECRET_SOURCE: aws
+    STAYREADY_SECRET_ID: stayready/runtime
+    AWS_REGION: ap-northeast-2
+    MYSQL_HOST: database
+    MYSQL_PORT: "3306"
+    MYSQL_USER: stayready
+    MYSQL_DATABASE: stayready
+  resources: {}

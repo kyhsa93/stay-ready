@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: stay-ready
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/kyhsa93/stay-ready.git
+      targetRevision: main
+      path: deploy/stay-ready
+      helm:
+        valueFiles:
+          - $images/frontend.yaml
+          - $images/backend.yaml
+    - repoURL: https://github.com/kyhsa93/stay-ready.git
+      targetRevision: gitops
+      ref: images
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: stay-ready
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
