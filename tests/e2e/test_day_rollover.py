@@ -1,5 +1,3 @@
-"""TC-62 일반 예제의 서울 자정 경계와 재기동."""
-
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -35,7 +33,6 @@ def boot(env, when, seed=False, expand=True, barrier=None):
 
 
 def check_today(env, when):
-    # 격리 환경에서는 취소 웹훅을 소비하지 않으므로 PMS의 확정 예약과 입실 행을 대조한다.
     rows = env.sql("""SELECT r.property_id,COUNT(*) AS total,COUNT(a.reservation_id) AS matched
         FROM mock_reservation r LEFT JOIN arrival a
         ON a.property_id=r.property_id AND a.reservation_id=r.reservation_id
