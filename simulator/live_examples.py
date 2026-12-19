@@ -12,15 +12,91 @@ BASE = {"p1": ("1203", "1205", "1207"), "p2": ("801", "802")}
 EXTRA = {"p1": range(1301, 1318), "p2": range(901, 919)}
 
 
+def original_day(db):
+    base = {(p, room, "A") for p, group in BASE.items() for room in group}
+    extra = {(p, str(n), "B") for p, group in EXTRA.items() for n in group}
+    spares = {(p, str(group.stop), "B") for p, group in EXTRA.items()}
+    db.execute("""SELECT r.property_id,r.room_id,r.grade,c.source_version FROM mock_room r
+                  LEFT JOIN mock_room_condition c USING(property_id,room_id)
+                  WHERE r.room_id NOT REGEXP '-D[0-9]{8}$'""")
+    rows = db.fetchall()
+    if any(row[3] is None for row in rows):
+        return None
+    rooms = {row[:3] for row in rows}
+    expected = base if rooms == base | {("p1", "1209", "A")} else base | extra
+    if rooms - spares != expected | {("p1", "1209", "A")}:
+        return None
+    for table in ("arrival", "mock_reservation"):
+        db.execute(f"""SELECT 1 FROM {table}
+                       WHERE reservation_id NOT REGEXP '^SAMPLE-[0-9]+(-D[0-9]{{8}})?(-[1-9][0-9]*)?$'
+                       LIMIT 1""")
+        if db.fetchone():
+            return None
+    ids = {(p, "SAMPLE-" + room, grade) for p, room, grade in expected}
+    db.execute("""SELECT m.property_id,m.reservation_id,m.required_grade,m.check_in_date
+                  FROM mock_reservation m
+                  JOIN arrival a USING(property_id,reservation_id,check_in_date,check_out_date)
+                  JOIN mock_assignment b USING(property_id,reservation_id)
+                  JOIN mock_guest_notice n USING(property_id,reservation_id)
+                  JOIN mock_access_grant g USING(property_id,reservation_id)
+                  WHERE m.reservation_id REGEXP '^SAMPLE-[0-9]+$'
+                  AND n.operation_key=CONCAT(IF(m.required_grade='A','seed-notice-','live-notice-'),m.reservation_id)
+                  AND g.prepare_key=CONCAT(IF(m.required_grade='A','seed-grant-','live-grant-'),m.reservation_id)
+                  AND m.check_in_date=DATE(m.check_in_at+INTERVAL 9 HOUR)
+                  AND a.check_in_date=DATE(a.check_in_at+INTERVAL 9 HOUR)
+                  AND b.starts_on=m.check_in_date AND b.ends_on=m.check_out_date""")
+    rows = db.fetchall()
+    if {row[:3] for row in rows} != ids or len({row[3] for row in rows}) != 1:
+        return None
+    return rows[0][3]
+
+
 def expand(db):
-    db.execute("SELECT property_id,name,time_zone FROM property ORDER BY property_id")
+    db.execute("SELECT property_id,name,time_zone FROM property ORDER BY property_id FOR UPDATE")
     if db.fetchall() != (("p1", "서울", "Asia/Seoul"), ("p2", "부산", "Asia/Seoul")):
         return
-    expand_bookings(db)
-    ensure_spares(db)
+    db.execute("SELECT UTC_TIMESTAMP(6)")
+    now = db.fetchone()[0]
+    today = (now + timedelta(hours=9)).date()
+    first = original_day(db)
+    if not first or first > today:
+        return
+    if first == today:
+        expand_bookings(db, now)
+        ensure_spares(db)
+        return ""
+    tag = f"-D{today:%Y%m%d}"
+    db.execute("SELECT 1 FROM arrival WHERE check_in_date=%s LIMIT 1", (today,))
+    if db.fetchone():
+        return
+    db.execute("SELECT 1 FROM mock_reservation WHERE check_in_date=%s LIMIT 1", (today,))
+    if db.fetchone():
+        return
+    db.execute("SAVEPOINT daily_examples")
+    try:
+        for prop, numbers in EXTRA.items():
+            for room in BASE[prop]:
+                add(db, prop, room + tag, 0, now, grade="A")
+            for i, number in enumerate(numbers):
+                add(db, prop, str(number) + tag, i, now)
+            spare(db, prop, str(numbers.stop) + tag, "B")
+        spare(db, "p1", "1209" + tag, "A")
+    except pymysql.IntegrityError as exc:
+        if exc.args[0] != 1062:
+            raise
+        db.execute("ROLLBACK TO SAVEPOINT daily_examples")
+        logging.warning("당일 예제 키가 기존 데이터와 충돌해 등록을 건너뜁니다")
+        return
+    return tag
 
 
-def expand_bookings(db):
+def spare(db, prop, room, grade):
+    db.execute("INSERT INTO mock_room VALUES (%s,%s,%s,%s)", (prop, room, room, grade))
+    db.execute("INSERT INTO mock_room_condition VALUES (%s,%s,1,1,0,'staff',1,UTC_TIMESTAMP(6))",
+               (prop, room))
+
+
+def expand_bookings(db, now):
     db.execute("SELECT COUNT(*) FROM arrival")
     if db.fetchone()[0] != 5:
         return
@@ -42,8 +118,6 @@ def expand_bookings(db):
                   AND a.check_in_date=DATE(UTC_TIMESTAMP()+INTERVAL 9 HOUR)""")
     if set(db.fetchall()) != {(p, "SAMPLE-" + room) for p, room in rooms}:
         return
-    db.execute("SELECT UTC_TIMESTAMP(6)")
-    now = db.fetchone()[0]
     db.execute("SAVEPOINT extra_examples")
     try:
         for prop, numbers in EXTRA.items():
@@ -75,44 +149,60 @@ def ensure_spares(db):
         return
     for prop, room in sorted(spares):
         if (prop, room, "B") not in rooms:
-            db.execute("INSERT INTO mock_room VALUES (%s,%s,%s,'B')", (prop, room, room))
-            db.execute("INSERT INTO mock_room_condition VALUES (%s,%s,1,1,0,'staff',1,UTC_TIMESTAMP(6))",
-                       (prop, room))
+            spare(db, prop, room, "B")
 
 
-def add(db, prop, room, index, now, serial=0):
+def add(db, prop, room, index, now, serial=0, grade="B"):
     day = (now + timedelta(hours=9)).date()
     end = day + timedelta(days=1 + index % 3)
     check_in = datetime.combine(day, datetime.min.time()) + timedelta(hours=6, minutes=15 * index)
     rid = "SAMPLE-" + room + (f"-{serial}" if serial else "")
+    number = room.split("-")[0]
+    broken = number == "1207"
     clean = index % 3 != 0
-    verdict = "ready" if clean else "not-ready"
+    prefix = "live"
+    if grade == "A":
+        check_in += timedelta(hours=1)
+        clean = number not in ("1205", "802")
+        prefix = "seed"
+    verdict = "ready" if clean and not broken else "not-ready"
+    priority = "urgent" if broken else "normal" if clean else "watch"
     if not serial:
-        db.execute("INSERT INTO mock_room VALUES (%s,%s,%s,'B')", (prop, room, room))
-        db.execute("INSERT INTO mock_room_condition VALUES (%s,%s,%s,1,0,'staff',1,%s)", (prop, room, clean, now))
-    db.execute("INSERT INTO mock_reservation VALUES (%s,%s,1,1,'confirmed','B',%s,%s,%s,%s)",
-               (prop, rid, check_in, day, end, now))
+        db.execute("INSERT INTO mock_room VALUES (%s,%s,%s,%s)", (prop, room, room, grade))
+        db.execute("INSERT INTO mock_room_condition VALUES (%s,%s,%s,1,%s,'staff',1,%s)", (prop, room, clean, broken, now))
+    db.execute("INSERT INTO mock_reservation VALUES (%s,%s,1,1,'confirmed',%s,%s,%s,%s,%s)",
+               (prop, rid, grade, check_in, day, end, now))
     db.execute("INSERT INTO mock_assignment(property_id,reservation_id,room_id,starts_on,ends_on,origin) "
                "VALUES (%s,%s,%s,%s,%s,'import')", (prop, rid, room, day, end))
     db.execute("INSERT INTO mock_access_grant VALUES (%s,%s,%s,1,%s,%s,NULL,%s,NULL,1)",
-               (prop, "g-" + rid, rid, room, "live-grant-" + rid, now))
+               (prop, "g-" + rid, rid, room, prefix + "-grant-" + rid, now))
     db.execute("INSERT INTO mock_guest_notice VALUES (%s,%s,%s,1,%s,'initial','succeeded',NULL,%s,%s,1)",
-               (prop, "live-notice-" + rid, rid, room, "n-" + rid, now))
+               (prop, prefix + "-notice-" + rid, rid, room, "n-" + rid, now))
     db.execute("INSERT INTO arrival(property_id,reservation_id,reservation_version,assignment_version,"
                "room_id,required_room_grade,check_in_at,check_in_date,check_out_date,"
                "reservation_status,readiness,priority,last_checked_at,check_generation) "
-               "VALUES (%s,%s,1,1,%s,'B',%s,%s,%s,'confirmed',%s,%s,%s,1)",
-               (prop, rid, room, check_in, day, end, verdict, "normal" if clean else "watch", now))
+               "VALUES (%s,%s,1,1,%s,%s,%s,%s,%s,'confirmed',%s,%s,%s,1)",
+               (prop, rid, room, grade, check_in, day, end, verdict, priority, now))
     check = "live-" + rid
     db.execute("INSERT INTO readiness_check(check_id,property_id,reservation_id,generation,trigger_kind,"
                "assignment_version,notice_id,requested_at,finished_at,status,verdict) "
                "VALUES (%s,%s,%s,1,'scheduled',1,%s,%s,%s,'completed',%s)",
                (check, prop, rid, "n-" + rid, now, now, verdict))
     for kind in ("reservation", "assignment", "housekeeping", "access", "notice"):
-        issue = not clean and kind == "housekeeping"
+        issue = "cleaning-incomplete" if not clean and kind == "housekeeping" else None
+        if broken and kind == "assignment":
+            issue = "out-of-service"
         db.execute("INSERT INTO condition_observation(check_id,condition_kind,status,reason_code,observed_at,last_confirmed_at)"
                    " VALUES (%s,%s,%s,%s,%s,%s)", (check, kind, "unmet" if issue else "met",
-                   "cleaning-incomplete" if issue else None, now, now))
+                   issue, now, now))
+    if broken:
+        problem, change = "fault-" + room, "change-" + room
+        db.execute("""INSERT INTO readiness_problem(problem_id,property_id,reservation_id,target_key,reason_code,opened_at)
+                      VALUES (%s,%s,%s,%s,'out-of-service',%s)""", (problem, prop, rid, room, now))
+        db.execute("""INSERT INTO change_case(change_id,property_id,reservation_id,problem_id,original_room_id,stage,created_at,updated_at)
+                      VALUES (%s,%s,%s,%s,%s,'review',%s,%s)""", (change, prop, rid, problem, room, now, now))
+        db.execute("""INSERT INTO reservation_history(property_id,reservation_id,change_id,occurred_at,kind,result,reason)
+                      VALUES (%s,%s,%s,%s,'room-change','review','out-of-service')""", (prop, rid, change, now))
 
 
 STATES = ((False, False, False), (True, False, False), (True, True, False),
@@ -222,7 +312,7 @@ def swap(db, prop, rooms, now):
                               dict(body, noticeKind="room-change"))
 
 
-def cycle_room(db, prop, room):
+def cycle_room(db, prop, room, tag):
     rid = "SAMPLE-" + room
     db.execute("""SELECT c.property_id,c.room_id,c.source_version FROM mock_room_condition c
                   JOIN mock_reservation m ON m.property_id=c.property_id
@@ -232,7 +322,7 @@ def cycle_room(db, prop, room):
                   AND n.operation_key=CONCAT('live-notice-',m.reservation_id)
                   AND m.status='confirmed' AND a.origin='approved' AND a.room_id=%s
                   AND a.starts_on=m.check_in_date AND a.ends_on=m.check_out_date FOR UPDATE""",
-               (prop, room, rid, str(EXTRA[prop].stop)))
+               (prop, room, rid, str(EXTRA[prop].stop) + tag))
     original = db.fetchone()
     if not original:
         return example(db, prop, room, {rid})
@@ -246,12 +336,21 @@ def cycle_room(db, prop, room):
 
 def change(runtime, prop):
     with runtime.transaction() as db:
-        rooms = [str(i) for i in EXTRA[prop][:5]]
+        db.execute("SELECT UTC_TIMESTAMP(6) AS observed")
+        now = db.fetchone()["observed"].replace(tzinfo=timezone.utc)
+        today = (now + timedelta(hours=9)).date()
+        tag = pms.example_tag(db, prop, today.isoformat())
+        if tag is None:
+            with db.connection.cursor(pymysql.cursors.Cursor) as cursor:
+                tag = expand(cursor)
+            if tag is None:
+                return
+        rooms = [str(i) + tag for i in EXTRA[prop][:5]]
         db.execute("SELECT room_id FROM mock_room WHERE property_id=%s AND room_id=%s FOR UPDATE",
                    (prop, rooms[0]))
         if not db.fetchone():
             return
-        prefix = f"cycle-{prop}-"
+        prefix = f"cycle{tag}-{prop}-"
         db.execute("""SELECT event_id FROM event_outbox WHERE producer IN ('housekeeping','pms')
                       AND event_id LIKE %s ORDER BY event_id DESC LIMIT 1""", (prefix + "%",))
         last = db.fetchone()
@@ -260,15 +359,12 @@ def change(runtime, prop):
             raise OperationConflict("예제 순번이 올바르지 않습니다")
         count = int(suffix)
         cycle, step = divmod(count, len(STATES))
-        now = runtime.clock.astimezone(timezone.utc)
-        db.execute("SELECT DATE(UTC_TIMESTAMP()+INTERVAL 9 HOUR) AS today")
-        today = db.fetchone()["today"]
         db.execute("SELECT check_in_date FROM mock_reservation WHERE property_id=%s AND reservation_id=%s",
                    (prop, "SAMPLE-" + rooms[0]))
         seed = db.fetchone()
         if not seed or seed["check_in_date"] != today:
             return
-        room = cycle_room(db, prop, rooms[0])
+        room = cycle_room(db, prop, rooms[0], tag)
         key = f"{prefix}{count + 1:012}"
         if room is not None:
             condition(db, room, STATES[step], key, now)

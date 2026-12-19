@@ -3,10 +3,11 @@ from pathlib import Path
 
 import pymysql
 import pytest
+import requests
 from pymysql.constants import CLIENT
 
 from simulator import live_examples
-from simulator.runtime import Runtime
+from simulator.runtime import Runtime, running
 
 
 def test_live_examples(env, monkeypatch):
@@ -81,3 +82,15 @@ def test_live_examples(env, monkeypatch):
     runtime.start += timedelta(days=1)
     live_examples.change(runtime, "p1")
     assert not env.sql("SELECT * FROM event_outbox WHERE event_id='cycle-p1-000000000011'")
+
+    today = (runtime.clock + timedelta(hours=9)).date()
+    with running(runtime):
+        for prop, grade, spare in (("p1", "A", "1209"), ("p1", "B", "1318"), ("p2", "B", "919")):
+            response = requests.get(
+                env.urls["pms"] + f"/api/v1/properties/{prop}/available-rooms",
+                headers={"Authorization": "Bearer " + env.tokens["worker"]},
+                params=dict(grade=grade, checkInDate=today.isoformat(),
+                            checkOutDate=(today + timedelta(days=1)).isoformat()),
+                timeout=2,
+            )
+            assert response.json()["items"] == [dict(roomId=f"{spare}-D{today:%Y%m%d}", grade=grade)]

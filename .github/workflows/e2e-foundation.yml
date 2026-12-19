@@ -47,4 +47,4 @@ jobs:
           E2E_CONTROL_COMMAND: python -B -m tools.e2e.control
         run: |
           python -B -m pytest -q --tb=short tests/e2e/test_room_recovery.py \
-            tests/e2e/test_access_reissue.py tests/e2e/test_spare_rooms.py
+            tests/e2e/test_access_reissue.py tests/e2e/test_spare_rooms.py tests/e2e/test_day_rollover.py
