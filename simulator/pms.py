@@ -111,6 +111,20 @@ def reservation(runtime, property_id, reservation_id):
     )
 
 
+def example_tag(db, prop, start):
+    marker = {"p1": "SAMPLE-1203", "p2": "SAMPLE-801"}.get(prop)
+    if marker is None:
+        return None
+    tag = "-D" + start.replace("-", "")
+    db.execute("""SELECT m.reservation_id FROM mock_reservation m
+                  JOIN mock_guest_notice n USING(property_id,reservation_id)
+                  WHERE m.property_id=%s AND m.check_in_date=%s AND m.reservation_id IN (%s,%s)
+                  AND n.operation_key=CONCAT('seed-notice-',m.reservation_id)""",
+               (prop, start, marker, marker + tag))
+    seed = db.fetchone()
+    return seed["reservation_id"][len(marker):] if seed else None
+
+
 def available_rooms(runtime, request):
     try:
         params = parse_qs(
@@ -141,17 +155,19 @@ def available_rooms(runtime, request):
     def load():
         take_candidate(runtime, request.property_id, filters["grade"], start, end)
         with runtime.transaction() as db:
+            tag = example_tag(db, request.property_id, start)
+            pattern = "^[0-9]+" + tag + "$" if tag is not None else ".*"
             db.execute(
                 """SELECT room.room_id AS roomId,room.grade
                 FROM mock_room room
-                WHERE room.property_id=%s AND room.grade=%s
+                WHERE room.property_id=%s AND room.grade=%s AND room.room_id REGEXP %s
                 AND NOT EXISTS (
                     SELECT 1 FROM mock_assignment a
                     JOIN mock_reservation r USING(property_id,reservation_id)
                     WHERE a.property_id=room.property_id AND a.room_id=room.room_id
                     AND r.status='confirmed' AND a.starts_on<%s AND a.ends_on>%s
                 ) ORDER BY room.room_id""",
-                (request.property_id, filters["grade"], end, start),
+                (request.property_id, filters["grade"], pattern, end, start),
             )
             return dict(
                 sourceVersion=None,

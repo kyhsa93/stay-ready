@@ -688,3 +688,10 @@ export E2E_START_COMMAND="python -B -m tools.e2e.stack"
 export E2E_CONTROL_COMMAND="python -B -m tools.e2e.control"
 python -B -m pytest -q --tb=short tests/e2e/test_room_recovery.py tests/e2e/test_access_reissue.py tests/e2e/test_spare_rooms.py
 ```
+
+### TC-62 · SC-62 · AC-62 (#504)
+
+기존 E2E 환경에서 `python -B -m pytest -q --tb=short tests/e2e/test_day_rollover.py`를 실행한다.
+격리 MySQL 세션의 서울 23시 59분 59초와 자정에 실제 순환을 실행해 이전 승인·다박 원장과 두 지점의 7종 사건을 대조한다.
+기존 5건과 40건, 며칠 뒤 재기동, 같은 날 동시 기동, 초기 안내 키 누락을 별도로 검증한다.
+승인 배정은 모의 PMS에 직접 반영하며 실제 화면 승인과 후보 조회는 Compose에서 따로 확인한다.
