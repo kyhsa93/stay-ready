@@ -8,8 +8,18 @@ permissions:
 jobs:
   diagnose-approval:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: virtual-load-pair
+            selection: test_virtual_load
+          - suite: full
+            selection: ''
+    name: diagnose-${{ matrix.suite }}
     env:
+      E2E_SELECTION: ${{ matrix.selection }}
       RUN_VIRTUAL_LOAD: '1'
       LOAD_COUNT: '64'
       PMS_COUNT: '8'
@@ -105,4 +115,4 @@ jobs:
                   reporter.write_line(line)
           PY
           export PYTHONPATH="$RUNNER_TEMP${PYTHONPATH:+:$PYTHONPATH}"
-          bash tools/e2e/run.sh -k test_approval_load -p approval_diagnostic --tb=short --show-capture=no
+          bash tools/e2e/run.sh -k "$E2E_SELECTION" -p approval_diagnostic --tb=short --show-capture=no
