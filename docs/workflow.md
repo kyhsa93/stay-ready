@@ -36,6 +36,19 @@ PR과 main 푸시에서 각 워크플로의 `paths`에 해당하는 변경이 �
 - 문서에도 비밀값이 포함될 수 있어 Gitleaks는 경로로 제한하지 않는다. 이슈와 커밋 검사는 PR 내용에 의존하므로 기존 PR 이벤트를 유지한다.
 - 경로로 생략되는 워크플로를 필수 상태 검사로 지정하면 병합이 대기 상태에 머물 수 있다. 대규모 변경에서는 GitHub의 경로 필터가 처음 300개 파일만 평가하므로 실행 목록을 확인한다.
 
+### 전체 HTTP E2E 회귀 검사
+
+**E2E full regression**은 기존 **E2E test foundation**과 별도 실행한다. 매일 03:17 KST(18:17 UTC)에 main에서 예약 실행하며 Actions에서 수동 실행할 수 있다. 워크플로 파일 자체를 변경한 PR 및 main 푸시에서도 실행한다. 일반 제품 변경 PR에는 기존 빠른 검사를 유지한다. 예약 실행은 GitHub Actions의 부하에 따라 지연될 수 있다.
+
+전체 검사는 Docker의 격리 MySQL, JDK 21과 Python 3.12 환경에서 다음 명령의 모든 자동 수집 케이스를 실행한다. 가상 스레드 부하 검사 두 건도 활성화한다. 별도 성능 벤치마크와 TC-19 비교 실험은 이 자동 수집 범위에 포함하지 않는다.
+
+```sh
+RUN_VIRTUAL_LOAD=1 LOAD_COUNT=64 PMS_COUNT=8 bash tools/e2e/run.sh
+```
+
+수집 0건, 실패, 오류, 건너뜀이 있으면 검사를 실패시키고 테스트 건수를 Actions 실행 요약에 기록한다. 잡 제한 시간은 360분이다.
+
+
 ## REST API 계약 검사
 
 2단계에서 sr_architect는 API별로 `contracts/<서비스>/openapi.yaml`을 작성한다. contracts/ 또는 .github/rest/ 변경이 있는 PR과 main 푸시에서 **REST API contracts**가 실행된다. 이 검사는 실행 중인 서버와 계약의 일치 여부까지 확인하지 않는다. 5단계에서 실제 API의 응답을 대조한다.
